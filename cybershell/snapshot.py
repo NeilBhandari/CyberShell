@@ -8,7 +8,9 @@ import re
 from collections import Counter
 from pathlib import Path
 
+from . import languages
 from .dependencies import unpinned
+from .languages import TYPES as TYPES
 from .scope import check_link, filtered
 
 SKIP = {
@@ -24,33 +26,6 @@ SKIP = {
     "env",
     "site-packages",
 }
-TYPES = {
-    ".html": "HTML",
-    ".css": "CSS",
-    ".md": "Markdown",
-    ".mjs": "JavaScript",
-    ".vue": "Vue",
-    ".sh": "Shell",
-    ".py": "Python",
-    ".tsx": "TypeScript",
-    ".ts": "TypeScript",
-    ".js": "JavaScript",
-    ".jsx": "JavaScript",
-    ".go": "Go",
-    ".rs": "Rust",
-    ".java": "Java",
-    ".cs": "C#",
-    ".rb": "Ruby",
-    ".json": "JSON",
-    ".toml": "TOML",
-    ".yaml": "YAML",
-    ".yml": "YAML",
-    ".cpp": "C++",
-    ".c": "C",
-    ".php": "PHP",
-    ".swift": "Swift",
-    ".kt": "Kotlin",
-}
 MANIFESTS = {
     "requirements.txt",
     "pyproject.toml",
@@ -64,10 +39,55 @@ SECRET = re.compile(
 )
 
 
+SENSITIVE = r"(?:password|passwd|api[_-]?key|token|credential|secret|private[_-]?key)"
+XML_SECRET = re.compile(r"(?i)<([\w:.-]*" + SENSITIVE + r"[\w:.-]*)\b[^>]*>")
+ENV_SECRET = re.compile(
+    r"(?i)^\s*(?:ENV|ARG|export|set)\s+[\w-]*" + SENSITIVE + r"[\w-]*\s+\S"
+)
+BLOCK_SECRET = re.compile(
+    r"""(?i)\b[\w-]*"""
+    + SENSITIVE
+    + r"""[\w-]*["']?\s*[:=]\s*(?:<<-?\s*["']?(\w+)|(@["'])|(\x22{3}|\x27{3}|\x60)|([|>][-+]?))"""
+)
+
+
 def redact(text):
-    return "\n".join(
-        "[REDACTED]" if SECRET.search(line) else line for line in text.split("\n")
-    )
+    result = []
+    end = None
+    indent = None
+    for line in text.split("\n"):
+        if (
+            indent is not None
+            and line.strip()
+            and len(line) - len(line.lstrip()) <= indent
+        ):
+            indent = None
+        if end or indent is not None:
+            result.append("[REDACTED]")
+            if end and end in line.strip():
+                end = None
+            continue
+        xml = XML_SECRET.search(line)
+        block = BLOCK_SECRET.search(line)
+        if xml:
+            closer = "</" + xml[1] + ">"
+            if not xml[0].endswith("/>") and closer not in line[xml.end() :]:
+                end = closer
+        elif block:
+            if block[4]:
+                indent = len(line) - len(line.lstrip())
+            elif block[1]:
+                end = block[1]
+            elif block[2]:
+                end = block[2][1] + "@"
+            elif block[3] not in line[block.end() :]:
+                end = block[3]
+        result.append(
+            "[REDACTED]"
+            if xml or block or ENV_SECRET.search(line) or SECRET.search(line)
+            else line
+        )
+    return "\n".join(result)
 
 
 def digest(s):
@@ -174,7 +194,11 @@ def scan_entries(entries, *, disk_hashes=None, root=None, include_untracked=Fals
             any(d.startswith(".") or d.lower() in SKIP for d in rel.split("/")[:-1])
             or name.startswith(".")
             or name in {"labels.json", "comparison.json"}
-            or (name not in MANIFESTS and p.suffix.lower() not in TYPES)
+            or (
+                name not in MANIFESTS
+                and name not in languages.NAMES
+                and p.suffix.lower() not in TYPES
+            )
             or not re.fullmatch(r"[\w ./@+-]{1,230}", rel)
             or re.search(
                 r"(?i)(secrets?|credentials?|auth\.json|private.key|service.account)",
@@ -196,8 +220,15 @@ def scan_entries(entries, *, disk_hashes=None, root=None, include_untracked=Fals
             disk_hashes[rel] = hashlib.sha256(raw).hexdigest()
         hashes[rel] = digest(text)
         files[rel] = redact(text)
-        if rel.endswith((".py", ".json")) and "[REDACTED]" in files[rel]:
-            masked_checks[rel] = analyze(rel, text, raw_local=True)
+        if (
+            languages.coverage(rel) != "Masking only"
+            and "[REDACTED]" in files[rel]
+            and name != "requirements.txt"
+        ):
+            try:
+                masked_checks[rel] = analyze(rel, text, raw_local=True)
+            except languages.ParserFailure:
+                masked_checks[rel] = None
     if not files:
         raise ValueError(
             "No eligible source files. Check ignore rules or opt in to untracked files."
@@ -207,9 +238,7 @@ def scan_entries(entries, *, disk_hashes=None, root=None, include_untracked=Fals
         "maskedChecks": masked_checks,
         "skipped": skipped + stats["excluded"],
         **stats,
-        "languages": dict(
-            Counter(TYPES.get(Path(p).suffix, "Manifest") for p in files).most_common()
-        ),
+        "languages": dict(Counter(languages.language(p) for p in files).most_common()),
         "manifests": [p for p in files if Path(p).name in MANIFESTS][:40],
         "entrypoints": [
             p
@@ -253,7 +282,9 @@ def analyze(path, source, *, raw_local=False):
                 "A value matched a protection rule. Its validity is unknown.",
                 "Check the original locally. Keep live credentials outside source control.",
             )
-    if path.endswith(".py") and (raw_local or "[REDACTED]" not in source):
+    if languages.language(path) == "Python" and (
+        raw_local or "[REDACTED]" not in source
+    ):
         try:
             tree = ast.parse(source)
             for node in ast.walk(tree):
@@ -296,7 +327,7 @@ def analyze(path, source, *, raw_local=False):
                 "Correct the syntax and rerun tests.",
             )
         except (ValueError, RecursionError, OverflowError):
-            raise ValueError("Source too complex to parse safely.")
+            raise languages.ParserFailure("Source too complex to parse safely.")
     if Path(path).name == "requirements.txt":
         for n, line in enumerate(lines, 1):
             if unpinned(line):
@@ -309,9 +340,11 @@ def analyze(path, source, *, raw_local=False):
                     "Installations may differ without a separate lock.",
                     "Use a reviewed lock file for deployments.",
                 )
-    if path.endswith(".json") and (raw_local or "[REDACTED]" not in source):
+    if languages.language(path) == "JSON" and (raw_local or "[REDACTED]" not in source):
         try:
             json.loads(source)
+        except RecursionError as exc:
+            raise languages.ParserFailure("JSON nesting too deep.") from exc
         except json.JSONDecodeError as e:
             add(
                 e.lineno,
@@ -322,7 +355,33 @@ def analyze(path, source, *, raw_local=False):
                 "Strict JSON parsers reject this file.",
                 "Check the syntax or use a JSONC-aware parser.",
             )
+    if raw_local or "[REDACTED]" not in source:
+        languages.check(path, source, add)
+    for item in issues:
+        if languages.parser_for(path) and item["title"].endswith(" syntax error"):
+            item["status"] = "Needs review"
+            if languages.language(path) in (
+                "SQL",
+                "MATLAB",
+                "Shell",
+                "C",
+                "C++",
+                "Vue",
+                "Svelte",
+                "Astro",
+            ):
+                item["severity"] = "Medium"
     return issues[:51]
+
+
+def checked(path, source, masked):
+    try:
+        if masked.get(path, []) is not None:
+            return analyze(path, source) + masked.get(path, []), True
+    except languages.ParserFailure:
+        pass
+    # Preserve redaction observations even when a native grammar fails.
+    return [dict(i, path=path) for i in analyze("masked.md", source)], False
 
 
 def context_windows(files, role, issues):

@@ -113,7 +113,19 @@ def entries(archive):
 
 def fetch(url):
     repo = slug(url)
-    data = download(repo)
+    return unpack(repo, download(repo))
+
+
+def at(repo, revision):
+    if not re.fullmatch("[0-9a-f]{40}", revision):
+        raise ValueError("Expected a full commit ID.")
+    _, sha, source = unpack(repo, download(repo, revision))
+    if sha != revision:
+        raise ValueError("Downloaded revision does not match the pull request.")
+    return source
+
+
+def unpack(repo, data):
     try:
         with zipfile.ZipFile(data) as archive:
             sha = archive.comment.decode("ascii", errors="replace")

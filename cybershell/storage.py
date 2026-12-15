@@ -6,7 +6,7 @@ import time
 from collections import Counter
 from typing import Literal
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from .issues import FINISHED
 from .models import Strict
@@ -19,7 +19,7 @@ class Selection(Strict):
 
 
 class Confirmation(Selection):
-    token: str
+    token: str = Field(validation_alias=AliasChoices("previewId", "token"))
     confirm: str
     loseChanges: bool = False
 
@@ -126,6 +126,8 @@ def plan(store, req):
                 )
             )
             keys.add(("project", req.project))
+            if store.get("suites", req.project) is not None:
+                keys.add(("suites", req.project))
             keys.update(
                 ("issue", r["id"])
                 for r in store.all("issue")

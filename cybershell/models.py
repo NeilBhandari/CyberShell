@@ -79,6 +79,8 @@ class Audit(Strict):
     incremental: bool = False
     calls: int | None = Field(default=None, ge=1, le=24)
     tests: bool = False
+    savedTests: list[str] = Field(default_factory=list, max_length=12)
+    webCheck: Literal["off", "types", "tests", "both"] = "off"
     consent: bool = False
     benchmark: bool = False
 

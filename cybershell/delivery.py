@@ -163,14 +163,14 @@ def details(store, project):
     )
 
 
-def gh(repo, route, data=None):
+def gh(repo, route, data=None, *, git_api=True):
     # No shell, checkout, local hooks, tokens in arguments or inherited GH_HOST.
     args = [
         "gh",
         "api",
         "--hostname",
         "github.com",
-        "repos/" + repo + "/git/" + route,
+        "repos/" + repo + ("/git/" if git_api else "/") + route,
         "--method",
         "GET" if data is None else "POST",
     ]

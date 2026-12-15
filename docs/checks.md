@@ -1,0 +1,109 @@
+# What CyberShell checks
+
+Start with **Quick** when you want a local pass. It reads eligible files, runs the checks below and masks possible secrets. The installed grammar pack works offline. The app does not install packages or execute the project during these checks. Review **File coverage** on the completed audit to tell which files were parsed, carried over or only masked.
+
+## Local rules
+
+- Python and Python stubs use the installed interpreter’s AST. These checks cover syntax, duplicate literal dictionary keys and mutable defaults. The requirements check covers simple Python requirements.
+- JSON uses the standard decoder plus a duplicate-key check. JavaScript, TypeScript and YAML also flag repeated simple literal keys. Computed keys, escapes, merges, YAML aliases and schema rules need a closer look.
+- Tree-sitter reports the first region it cannot parse in each block. A parser warning is a lead. Dialects, macros, language versions and incomplete files can confuse it. For example, SQL dialects vary, `.h` uses a C++ fallback, and `.m` is treated as MATLAB.
+- HTML, Astro, Vue and Svelte also check supported inline script and style bodies. External links are never fetched. Template expressions, framework compilation and unsupported block types are outside the check.
+- A file that times out during syntax analysis gets a coverage warning. A partial check cannot clear a proposed patch. Markdown gets masking and is eligible for optional AI review.
+- If a GitHub project predates these checks, reimport its URL to refresh the stored snapshot. Save any pending copy first.
+
+## File types
+
+| Language or format | Extensions | Bundled grammar |
+| --- | --- | --- |
+| Astro | `.astro` | `astro` |
+| Bicep | `.bicep` | `bicep` |
+| C | `.c`, `.h` | `c` |
+| C# | `.cs` | `csharp` |
+| C++ | `.cpp`, `.cc`, `.cxx`, `.hpp`, `.hxx`, `.hh` | `cpp` |
+| Clojure | `.clj`, `.cljs`, `.cljc` | `clojure` |
+| CMake | `.cmake` | `cmake` |
+| CSS | `.css` | `css` |
+| CUDA | `.cu`, `.cuh` | `cuda` |
+| D | `.d` | `d` |
+| Dart | `.dart` | `dart` |
+| Elixir | `.ex`, `.exs` | `elixir` |
+| Erlang | `.erl`, `.hrl` | `erlang` |
+| F# | `.fs`, `.fsx` | `fsharp` |
+| Fish | `.fish` | `fish` |
+| GDScript | `.gd` | `gdscript` |
+| GLSL | `.glsl`, `.vert`, `.frag` | `glsl` |
+| Go | `.go` | `go` |
+| GraphQL | `.gql`, `.graphql` | `graphql` |
+| Groovy | `.groovy`, `.gradle` | `groovy` |
+| Haskell | `.hs` | `haskell` |
+| HCL | `.hcl`, `.tf` | `hcl` |
+| HTML | `.html`, `.htm` | `html` |
+| Java | `.java` | `java` |
+| JavaScript | `.js`, `.jsx`, `.mjs`, `.cjs` | `javascript` |
+| Julia | `.jl` | `julia` |
+| Kotlin | `.kt`, `.kts` | `kotlin` |
+| Lua | `.lua` | `lua` |
+| Luau | `.luau` | `luau` |
+| MATLAB | `.m` | `matlab` |
+| Nix | `.nix` | `nix` |
+| OCaml | `.ml` | `ocaml` |
+| Pascal | `.pas` | `pascal` |
+| Perl | `.pl`, `.pm` | `perl` |
+| PHP | `.php` | `php` |
+| PowerShell | `.ps1`, `.psm1`, `.psd1` | `powershell` |
+| Prisma | `.prisma` | `prisma` |
+| Protobuf | `.proto` | `proto` |
+| R | `.r` | `r` |
+| Ruby | `.rb` | `ruby` |
+| Rust | `.rs` | `rust` |
+| Scala | `.scala` | `scala` |
+| SCSS | `.scss` | `scss` |
+| Shell | `.sh`, `.bash` | `bash` |
+| Solidity | `.sol` | `solidity` |
+| SQL | `.sql` | `sql` |
+| Svelte | `.svelte` | `svelte` |
+| Swift | `.swift` | `swift` |
+| TOML | `.toml` | `toml` |
+| TypeScript | `.ts`, `.mts`, `.cts` | `typescript` |
+| TypeScript | `.tsx` | `tsx` |
+| Verilog | `.v`, `.sv` | `verilog` |
+| VHDL | `.vhd`, `.vhdl` | `vhdl` |
+| Vue | `.vue` | `vue` |
+| XML | `.xml`, `.xsd`, `.xsl`, `.svg`, `.csproj`, `.fsproj`, `.vbproj` | `xml` |
+| YAML | `.yaml`, `.yml` | `yaml` |
+| Zig | `.zig` | `zig` |
+| Container recipes | `Dockerfile`, `Containerfile` | `dockerfile` |
+| Make | `Makefile` | `make` |
+| CMake | `CMakeLists.txt` | `cmake` |
+| Go module | `go.mod` | `gomod` |
+| Ruby | `Gemfile`, `Rakefile` | `ruby` |
+| Groovy | `Jenkinsfile` | `groovy` |
+
+## Optional runners
+
+Build either image from the CyberShell repository root. Use a trusted checkout of CyberShell. Both images are opt-in.
+
+```bash
+docker build -t cybershell-py:2 runner
+docker build -t cybershell-web:1 -f runner/web/Dockerfile .
+```
+
+Refresh Settings and open **New audit**. Select the checks you need. The app never runs uploaded code on the host. Containers still share a kernel. See the [threat model](../SECURITY.md).
+
+**TypeScript compiler** checks application TS and TSX with a fixed strict ES2022 profile, React JSX, and the image’s bundled declarations. It skips test, config and declaration-only entry points. It does not load a project’s plugins, settings or dependencies. Missing declarations, masked inputs and missing evidence can produce an inconclusive result. Errors link back to source by file, line and TypeScript code. A clean result covers these settings only.
+
+**Node project tests** runs `node:test` files ending in `.test` or `.spec` plus `.js`, `.mjs`, `.cjs`, `.ts`, `.mts` or `.cts`. Use explicit imports and TypeScript that Node can strip. The image does not install packages from the project. Test identities include the path, parent suites and case name. Empty suites, only-skipped files and lost cases cannot prove that a fix worked. Jest, Vitest and Playwright projects still need their own test environments.
+
+**pytest** includes eligible Python source, newly generated cases and the saved tests you select. Saved files have separate names and never enter the selected repository. Approval covers the full displayed file. Input and expected result are human notes. A prior failing baseline is labeled separately from unverified code. Reruns check recorded case identities, including parameter hashes. Backup the database if you want to preserve these records.
+
+## CI
+
+Use the CLI from a trusted CyberShell installation. Pass absolute paths to two existing checkouts, with the common ancestor as the base. Choose an unused output path. The command reads working files and honors the same ignore rules as the app.
+
+```bash
+python -m cybershell.ci /work/proposed --base /work/base --output /work/evidence.zip
+```
+
+Without `--base`, all High or Critical observations count. With a base, only new ones block the comparison. Exit codes are 0 for passed, 1 for blocked, and 2 for inconclusive or invalid input. A lost path, additional skipped files, incomplete checks or no changed file with a substantive check can prevent a pass. Compare the skipped counts and review file scope before relying on the result. The CLI never runs project tests or calls a model. A completed comparison produces `report.md` and `evidence.json` in the ZIP. Invalid paths or unreadable inputs can stop before export.
+
+**Repositories → Review a PR** uses this same comparison on public, open GitHub pull requests within the archive and API limits. It fetches the common ancestor and proposed commit by SHA. A result stays available in memory for up to 20 minutes and at most four previews are kept. Download the ZIP before posting. Posting requires a second action and consumes the preview. This review never merges a branch or changes repository protection settings.

@@ -4,6 +4,11 @@ pydantic==2.14.4
 pytest==9.2.0
 packaging==26.4
 pathspec==0.12.1
+tree-sitter==0.25.2
+tree-sitter-language-pack==0.13.0
+tree-sitter-c-sharp==0.24.0
+tree-sitter-embedded-template==0.25.0
+tree-sitter-yaml==0.7.2
 httpx==0.28.1
 ruff==0.17.7
 pywin32==312; sys_platform == "win32"

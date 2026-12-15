@@ -1,3 +1,4 @@
+import { PullReview, ProjectChecks, SavedTests } from "./ReviewTools";
 import { ModelFields, UsageModels, listed } from "./ModelFields";
 import { Workspace, ExportButton } from "./Actions";
 import { destination, paid } from "./api";
@@ -98,6 +99,8 @@ function App() {
     [budget, limit] = useState(7),
     [incremental, inc] = useState(false),
     [tests, test] = useState(false),
+    [webCheck, setWeb] = useState("off"),
+    [savedTests, setSaved] = useState<string[]>([]),
     [consent, agree] = useState(false),
     [scope, setScope] = useState<import("./api").Scope>(),
     [scopeError, scopeFail] = useState(""),
@@ -114,6 +117,9 @@ function App() {
   ]);
   useEffect(() => {
     setScope(undefined);
+    setSaved([]);
+    setWeb("off");
+    test(false);
     scopeFail("");
     if (modal !== "New audit" || !project) return;
     let live = true;
@@ -360,6 +366,8 @@ function App() {
               calls: budget,
               incremental,
               tests,
+              savedTests: tests ? savedTests : [],
+              webCheck,
               consent,
               settingsVersion: data.settingsVersion,
               sourceScope: scope?.scope,
@@ -579,7 +587,15 @@ function App() {
   ];
   const available = listed(health, settings);
   return (
-    <Workspace.Provider value={{ data, refresh, docker: !!health?.docker, go }}>
+    <Workspace.Provider
+      value={{
+        data,
+        refresh,
+        docker: !!health?.docker,
+        webDocker: !!health?.webDocker,
+        go,
+      }}
+    >
       <div
         className={
           "app " + (collapsed ? "compact " : "") + (mobile ? "mobile" : "")
@@ -706,13 +722,16 @@ function App() {
                   </button>
                 </div>
               ) : page === "Repositories" ? (
-                <button
-                  className="primary"
-                  onClick={() => open("Import repository")}
-                >
-                  <Plus />
-                  Import repository
-                </button>
+                <div className="inline wrap">
+                  <PullReview />
+                  <button
+                    className="primary"
+                    onClick={() => open("Import repository")}
+                  >
+                    <Plus />
+                    Import repository
+                  </button>
+                </div>
               ) : page === "Agents" ? (
                 <button onClick={() => go("Settings")}>
                   <SlidersHorizontal />
@@ -846,6 +865,7 @@ function App() {
                         View code
                       </a>
                       <ExportButton project={p} />
+                      <SavedTests project={p.id} />
                       <label className="btn">
                         <Upload />
                         Trivy JSON
@@ -1008,6 +1028,10 @@ function App() {
                       {health?.docker
                         ? "Docker · pytest ready"
                         : "Docker · pytest image unavailable"}
+                      <br />
+                      {health?.webDocker
+                        ? "Docker · TypeScript and Node ready"
+                        : "Docker · Web image unavailable"}
                     </small>
                   </div>
                   <div className="grid">
@@ -1251,6 +1275,7 @@ function App() {
                 <label className="check">
                   <input
                     type="checkbox"
+                    disabled={webCheck !== "off"}
                     checked={incremental}
                     onChange={(e) => inc(e.target.checked)}
                   />
@@ -1261,11 +1286,33 @@ function App() {
                     type="checkbox"
                     disabled={!health?.docker}
                     checked={tests}
-                    onChange={(e) => test(e.target.checked)}
+                    onChange={(e) => {
+                      test(e.target.checked);
+                      setSaved([]);
+                      agree(false);
+                    }}
                   />
                   Run pytest in Docker{" "}
                   {health?.docker ? "" : "· Image unavailable"}
                 </label>
+                {scope && (
+                  <ProjectChecks
+                    python={tests}
+                    scope={scope}
+                    saved={savedTests}
+                    choose={(ids) => {
+                      setSaved(ids);
+                      agree(false);
+                    }}
+                    web={webCheck}
+                    setWeb={(v) => {
+                      setWeb(v);
+                      agree(false);
+                      if (v !== "off") inc(false);
+                    }}
+                    ready={!!health?.webDocker}
+                  />
+                )}
                 {scope ? (
                   <details className="scope-panel">
                     <summary>
@@ -1279,7 +1326,10 @@ function App() {
                     {mode !== "Quick" && (
                       <p>
                         {destination(settings)} may receive paths, masked
-                        excerpts and findings{tests ? " with test results" : ""}
+                        excerpts and findings
+                        {tests || webCheck !== "off"
+                          ? " with test results"
+                          : ""}
                         .{" "}
                         {settings.secondary &&
                           "The second reviewer at " +
@@ -1296,7 +1346,10 @@ function App() {
                     )}
                     <div className="scope-list">
                       {scope.paths.map((path) => (
-                        <code key={path}>{path}</code>
+                        <div key={path}>
+                          <code>{path}</code>
+                          <small>{scope.coverage?.[path]}</small>
+                        </div>
                       ))}
                     </div>
                   </details>

@@ -1,3 +1,4 @@
+import { Evidence, KeepTest } from "./ReviewTools";
 import { Decisions } from "./Decisions";
 import { FixAction, ExportButton, Workspace } from "./Actions";
 import { useState, useContext } from "react";
@@ -258,6 +259,7 @@ export function AuditView({
               <FileDown />
               Export report
             </a>
+            <Evidence run={r} />
           </div>
         </div>
         {r.fix && (
@@ -451,7 +453,16 @@ export function AuditView({
       {tab === "Tests" && (
         <>
           <section className="card pad">
-            <h3>Isolated pytest</h3>
+            <h3>
+              {r.webCheck && r.webCheck !== "off"
+                ? "Isolated project checks"
+                : "Isolated pytest"}
+            </h3>
+            {r.retained?.map((t) => (
+              <p key={t.id}>
+                Saved test · {t.input} → {t.expected} · {t.id.slice(0, 8)}
+              </p>
+            ))}
             {r.tests.map((t) => (
               <div key={t.name}>
                 <h4>
@@ -471,8 +482,8 @@ export function AuditView({
             ))}
             {!r.tests.length && (
               <p>
-                No isolated test run recorded. Enable pytest for a Python audit
-                with the local Docker image available.
+                No isolated test run recorded. Enable pytest, TypeScript or Node
+                checks in New audit with the matching Docker image.
               </p>
             )}
           </section>
@@ -488,6 +499,7 @@ export function AuditView({
                 </button>
               </div>
               <pre>{r.generated}</pre>
+              <KeepTest run={r} />
             </section>
           )}
         </>

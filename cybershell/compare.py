@@ -1,0 +1,171 @@
+"""Compare source without checking it out, running project code or calling models."""
+
+import json
+import re
+import time
+
+import httpx
+
+from . import delivery, evidence, github, issues, languages
+from .engine import merge
+from .snapshot import checked, digest, scope_id
+
+
+def quick(source, revision=None):
+    files, hashes, summary = source
+    findings = []
+    truncated = False
+    checks = {}
+    masked = summary.get("maskedChecks", {})
+    for path, src in sorted(files.items()):
+        checks[path] = languages.coverage(path)
+        items, ok = checked(path, src, masked)
+        if not ok:
+            truncated = True
+            checks[path] = "Parser unavailable · masking only"
+        if len(items) > 50 or len(findings) + len(items) > 200:
+            truncated = True
+        for item in items[:50]:
+            if len(findings) < 200:
+                merge(findings, item)
+    run = dict(
+        id=scope_id(hashes)[:12],
+        project="comparison",
+        mode="Quick",
+        revision=revision,
+        state="Partial" if truncated else "Completed",
+        hashes=hashes,
+        architecture=summary,
+        coverage=checks,
+        findings=findings,
+        tests=[],
+        tools=evidence.versions(),
+    )
+    issues.identify(run, files)
+    return evidence.audit(run, {})
+
+
+def compare(before, after):
+    old, new = ({f["id"]: f for f in x["findings"]} for x in (before, after))
+    paths = {f["path"] for f in after["files"]}
+    groups = {"new": [], "persistent": [], "resolved": [], "unconfirmed": []}
+    for key in new:
+        groups["persistent" if key in old else "new"].append(key)
+    for key in old.keys() - new.keys():
+        certain = old[key]["path"] in paths and after["state"] == "Completed"
+        groups["resolved" if certain else "unconfirmed"].append(key)
+    for group in groups.values():
+        group.sort()
+    stale = (
+        any(v["state"] != "Completed" for v in (before, after)) or groups["unconfirmed"]
+    )
+    prior = {f["path"]: f["sha256"] for f in before["files"]}
+    lost = len(prior.keys() - paths)
+    checked = sum(
+        1
+        for f in after["files"]
+        if prior.get(f["path"]) != f["sha256"]
+        and f["check"] != "Masking only"
+        and not f["check"].startswith("Parser unavailable")
+    )
+    reasons = []
+    if not checked:
+        reasons.append("No changed file received a syntax or dependency check.")
+    if lost:
+        reasons.append(f"{lost} previously eligible files are missing or excluded.")
+    if stale:
+        reasons.append("At least one check or prior finding is unconfirmed.")
+    if after["skipped"] > before["skipped"]:
+        reasons.append("More files were skipped in the proposed revision.")
+    blocked = any(new[k]["severity"] in ("High", "Critical") for k in groups["new"])
+    return dict(
+        kind="comparison",
+        schema=1,
+        tools=after["tools"],
+        base=before,
+        head=after,
+        groups=groups,
+        limitations=reasons,
+        changedChecked=checked,
+        state="Blocked" if blocked else "Inconclusive" if reasons else "Passed",
+    )
+
+
+def metadata(repo, route):
+    try:
+        with httpx.stream(
+            "GET",
+            "https://api.github.com/repos/" + repo + "/" + route,
+            headers={"Accept-Encoding": "identity"},
+            follow_redirects=False,
+            timeout=15,
+            trust_env=False,
+        ) as res:
+            res.raise_for_status()
+            data = bytearray()
+            start = time.monotonic()
+            for chunk in res.iter_raw(65536):
+                if len(data) + len(chunk) > 4_000_000 or time.monotonic() - start > 35:
+                    raise ValueError()
+                data.extend(chunk)
+            return json.loads(data)
+    except (httpx.HTTPError, ValueError, RecursionError) as exc:
+        raise ValueError(
+            "Could not read public pull request metadata. Check the URL, size and GitHub rate limit."
+        ) from exc
+
+
+def revisions(repo, number):
+    obj = metadata(repo, "pulls/" + number)
+    try:
+        base, head = obj["base"]["sha"], obj["head"]["sha"]
+        if obj["state"] == "open" and all(
+            re.fullmatch("[a-f0-9]{40}", v) for v in (base, head)
+        ):
+            return base, head
+    except (TypeError, KeyError):
+        pass
+    raise ValueError("Choose an open public pull request with available commits.")
+
+
+def review(url):
+    m = re.fullmatch(
+        r"(https://github\.com/[^/]+/[^/]+)/pull/([1-9][0-9]{0,8})/?", url.strip()
+    )
+    if not m:
+        raise ValueError("Paste a public GitHub pull request URL ending in /pull/123.")
+    repo = github.slug(m[1])
+    number = m[2]
+    base, head = revisions(repo, number)
+    try:
+        common = metadata(repo, "compare/" + base + "..." + head + "?per_page=1")[
+            "merge_base_commit"
+        ]["sha"]
+        if not re.fullmatch("[a-f0-9]{40}", common):
+            raise KeyError()
+    except (KeyError, TypeError) as exc:
+        raise ValueError("GitHub did not return the common ancestor.") from exc
+    result = compare(
+        quick(github.at(repo, common), common), quick(github.at(repo, head), head)
+    )
+    counts = " · ".join(f"{len(v)} {k}" for k, v in result["groups"].items())
+    post = f"CyberShell Quick · **{result['state']}**\n\n{counts}\n\nCompared {common} to {head}. Only eligible files checked. No project tests or AI reviews ran. New High or Critical findings block this check."
+    if result["limitations"]:
+        post += "\n\n" + " ".join(result["limitations"])
+    result.update(repo=repo, number=number, target=base, comment=post)
+    result["reviewId"] = digest(json.dumps(result, sort_keys=True))
+    return result
+
+
+def publish(result, confirmation):
+    repo, number = result["repo"], result["number"]
+    if confirmation != repo + "#" + number:
+        raise ValueError("Type the exact repository and pull request number.")
+    if revisions(repo, number) != (result["target"], result["head"]["revision"]):
+        raise ValueError("The pull request changed. Review the new commits first.")
+    delivery.gh(
+        repo,
+        "issues/" + number + "/comments",
+        {"body": result["comment"]},
+        git_api=False,
+    )

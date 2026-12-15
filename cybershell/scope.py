@@ -106,14 +106,11 @@ def filtered(entries, root=None, include_untracked=False, stats=None):
                     add(path.relative_to(base).as_posix(), lambda: path.open("rb"))
             if folder == base:
                 break
-    for path, opener, *_ in rows:
-        if path.split("/")[-1] in IGNORE:
-            add(prefix + path, opener)
 
-    def ignored(path):
+    def ignored(path, directory_only=False):
         parts = path.split("/")
         # A negation cannot reopen a file beneath an excluded directory.
-        for end in range(1, len(parts) + 1):
+        for end in range(1, len(parts) + (0 if directory_only else 1)):
             for name in IGNORE:
                 for start in reversed(range(end)):
                     spec = rules.get(("/".join(parts[:start]), name))
@@ -127,6 +124,13 @@ def filtered(entries, root=None, include_untracked=False, stats=None):
                         if verdict is False:
                             break
         return False
+
+    # Excluded directories cannot re-open themselves with a nested rule.
+    for path, opener, *_ in sorted(rows, key=lambda row: row[0].count("/")):
+        if path.split("/")[-1] in IGNORE:
+            directory = (prefix + path).rpartition("/")[0]
+            if not directory or not ignored(prefix + path, directory_only=True):
+                add(prefix + path, opener)
 
     if stats is not None:
         stats.update(

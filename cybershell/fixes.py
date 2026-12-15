@@ -120,6 +120,12 @@ def start_fix(store, parent, issue, req):
     )
     run["settings"]["retries"] = 0
     run["generated"] = parent.get("generated", "")
+    run["retained"] = parent.get("retained", [])
+    run["savedTests"] = parent.get("savedTests", [])
+    run["webCheck"] = parent.get("webCheck", "off")
+    if run["webCheck"] != "off":
+        run["executePython"] = parent.get("executePython", False)
+        run["executeTests"] = True
     if parent.get("tests") and not req.tests:
         raise ValueError("Repeat the original isolated tests to review this fix.")
     run.update(
@@ -128,6 +134,7 @@ def start_fix(store, parent, issue, req):
         fix=dict(
             audit=parent["id"],
             previousAttempt=prior["id"] if prior else None,
+            issueKey=issues.key_for(parent, f),
             originalStatus=f["status"],
             issue=issue,
             title=f["title"],
@@ -189,6 +196,8 @@ def candidate(source, f, changes):
         path=f["path"],
         before=old,
         after=new,
+        beforeHash=digest(source),
+        afterHash=digest(after),
         diff=unified(f["path"], source, after),
         rationale=change["rationale"][:1200],
         state="Checking",
@@ -266,7 +275,12 @@ class FixEngine(Engine):
             preexisting=prior[:25],
             before=excerpt(source, f["line"]),
             originalTests=[
-                {"state": t["state"], "summary": t["summary"][:1200]}
+                {
+                    "state": t["state"],
+                    "summary": "Saved test logs withheld."
+                    if r.get("retained")
+                    else t["summary"][:1200],
+                }
                 for t in parent.get("tests", [])[:1]
             ],
             reproducer=r["generated"][:6000],
@@ -381,8 +395,12 @@ class FixEngine(Engine):
                         title="Regression test failed",
                         role="QA",
                         status="Needs review",
-                        origin="Isolated pytest",
-                        evidence=(", ".join(regressions) or test["summary"])[:900],
+                        origin="Isolated pytest"
+                        if r.get("webCheck", "off") == "off"
+                        else "Isolated project checks",
+                        evidence="A saved suite or project test regressed."
+                        if r.get("retained")
+                        else (", ".join(regressions) or test["summary"])[:900],
                         impact="A previously passing case failed on the edited copy.",
                         fix="Compare the failing test with the proposed change.",
                         explanation="A previously passing test failed after the edit.",
@@ -401,7 +419,13 @@ class FixEngine(Engine):
                     after=excerpt(after, f["line"]),
                     diff=patch["diff"],
                     tests=[
-                        {k: v for k, v in t.items() if k != "cases"} for t in r["tests"]
+                        {
+                            k: v
+                            for k, v in t.items()
+                            if k in ("state", "counts", "name")
+                            or (k == "summary" and not r.get("retained"))
+                        }
+                        for t in r["tests"]
                     ],
                     comparison=patch.get("comparison", "Not run"),
                     checksAfter=checks[:20],
@@ -437,7 +461,13 @@ class FixEngine(Engine):
                     if f["origin"] == "Local checks"
                     else "Model review only. Verify the result manually. "
                 )
-                + ("Pytest passed. " if r["tests"] else "Pytest not run. ")
+                + (
+                    "Selected checks passed. "
+                    if r.get("webCheck", "off") != "off"
+                    else "Pytest passed. "
+                    if r["tests"]
+                    else "Pytest not run. "
+                )
                 + "Review the diff before applying."
             )
         else:

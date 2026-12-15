@@ -16,6 +16,21 @@ That’s the part I want to double-check. Was shipping supposed to cost 500 or 8
 
 You can try the sample without an API key. I use Luna by default for AI reviews. You can switch models in **Settings** or add a second reviewer if you want another opinion.
 
+## What can I check?
+
+I’d start with **Quick**. It works offline after setup. Expand **Review scope** before you start to see what CyberShell can check in each file, then open **File coverage** for the results.
+
+| Files | What runs locally |
+| --- | --- |
+| Python | Syntax, duplicate dictionary keys, mutable defaults and requirement pins |
+| JavaScript, JSX, TypeScript, TSX | Syntax and duplicate literal object keys |
+| JSON and YAML | Syntax and duplicate keys in supported mappings |
+| HTML, Vue, Svelte and Astro | Markup plus supported inline JS, TS, CSS and SCSS blocks |
+| Go, Rust, Java, C, C++, C#, Swift, Kotlin, Ruby, PHP, SQL, PowerShell and [more](docs/checks.md) | Syntax checks using bundled grammars |
+| Markdown and other indexed files without a parser | Masking and optional AI review of selected excerpts |
+
+A parser finding labeled **Needs review** can be a dialect difference. Run your own build to confirm it. If you want to actually run tests, you can turn on pytest, the TypeScript compiler or Node tests separately in **New audit**. [See the setup and limits](docs/checks.md).
+
 ## Run locally
 
 Use Python 3.12–3.14 and Node.js 22.12+ or 24. The development environment used Python 3.14, Node 24 and Codex CLI 0.162.1 and 0.177.4 on Windows. Quick audits work without a Codex login or Docker. The server checks the installed CLI's status and model catalog for the settings screen.
@@ -164,7 +179,7 @@ Enable **Settings → Secondary reviewer** for a second opinion. Choose any supp
 
 | Mode | Work | Default allowance |
 | --- | --- | --- |
-| Quick | Inventory, local Python and JSON checks, requirements and redaction observations, attached Trivy records | No model calls |
+| Quick | File inventory, language checks, masking, attached Trivy records and any selected Docker checks | No model calls |
 | Standard | Quick plus planning, selected specialists, test generation and evidence review | Up to 7 attempts |
 | Deep | Standard plus broader performance eligibility and QA patch proposals, with optional regression runs | Up to 7 attempts |
 | Solo benchmark | One independent Luna review without local findings | 1 attempt |
@@ -192,6 +207,18 @@ An issue has a repository-specific identity in addition to each audit’s findin
 - Prune audit history by age. The latest audit, interrupted work, pending proposals, active copies, rollback chains, linked source audits and decision records are retained. Pruned evidence is no longer available through previous audit links.
 - Remove an imported repository to discard its local records, snapshots, history, working copies and backups. This also clears the shared analysis cache. Save approved changes first. Losing a backup permanently removes the ability to roll back that write through CyberShell. Original files, GitHub repositories and stored provider keys stay untouched. SQLite may reuse freed pages without immediately shrinking the database file.
 
+### Compare a pull request
+
+Open **Repositories → Review a PR** and paste a public GitHub PR URL. I usually start with **New** to see what changed, then look at **Persistent** for anything that was already there. **Resolved** lists findings that disappeared on files we could recheck. Missing files go under **Unconfirmed** when they had findings.
+
+This is a read-only Quick review of the common ancestor and the proposed commit. It never runs PR code. New High or Critical findings block the check. Missing coverage can make the result inconclusive. To share it, open **Preview public comment**, read the summary, type the destination and click **Post public comment**. Posting needs GitHub CLI access. CyberShell checks the revisions again and leaves the merge to you.
+
+### Save a test or share the results
+
+- Open **Tests → Keep regression test** on an audit with generated pytest code. Read the whole file and record an example input and expected result. Approve it separately from the patch. Select the saved test when you enable pytest on a later audit. Manage it under **Repositories → Saved tests**.
+- **Evidence ZIP** saves a Markdown summary and JSON with the file hashes, tools, test IDs, outcomes and decisions. It leaves out source, patches, test logs and written notes. The file names and model IDs can still be sensitive, so check before you share.
+- [Run the same comparison in CI](docs/checks.md#ci) to get a ZIP without opening the app.
+
 ### Optional integrations
 
 - **Docker and pytest** — Build the local runner with `docker build -t cybershell-py:2 runner`. Recheck Settings, then enable isolated pytest when creating a Python audit. The runner receives sanitized Python files and generated tests. It has no project dependencies beyond the image. The container path needs validation on your Docker installation. See [isolation details](SECURITY.md).
@@ -215,6 +242,6 @@ The browser suite starts its own temporary server on port 8718. Set `CHROME_CHAN
 
 ## Scope
 
-This is a single-user local engineering tool. Python has the strongest checks. Other supported source types receive inventory and selected contextual review. Security work is limited to defensive hygiene, masked observations and existing scanner evidence. There is no active target scanning, exploit generation, automated deployment or automatic PR creation. The release uses versioned working copies in local SQLite and exportable unified diffs. Git worktrees, coverage collection, full dependency resolution, stronger workload isolation and larger controlled evaluations remain future work.
+This is a single-user local engineering tool. The depth of a check depends on the language, available tools and files in scope. Security work is limited to defensive hygiene, masked observations and existing scanner evidence. There is no active target scanning, exploit generation, automated deployment or automatic PR creation. The release uses versioned working copies in local SQLite and exportable unified diffs. Git worktrees, coverage collection, full dependency resolution, stronger workload isolation and larger controlled evaluations remain future work.
 
-The SQLite database under `.cybershell/` is private local state. It contains sensitive audit material. Set `CYBERSHELL_DB` to override its path. Git ignores the database, generated build, virtual environment and local dependencies. The included results and screenshot use only the bundled sample.
+The SQLite database under `.cybershell/` is private local state. It contains sensitive audit material. Set `CYBERSHELL_DB` to override its path. Git ignores the database, generated build, virtual environment and local dependencies. The included results and screenshots use only the bundled sample.

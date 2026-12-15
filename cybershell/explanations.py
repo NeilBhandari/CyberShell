@@ -3,6 +3,7 @@
 import re
 
 LOCAL = {
+    "Duplicate object key": "One key has two values. A reader can silently drop the first one.",
     "Mutable default argument": "Python creates the default once, so later calls reuse it.",
     "Duplicate dictionary key": "A dictionary keeps only the last value assigned to each key.",
     "Python syntax error": "Python can’t run the file because it can’t read this statement.",
@@ -14,6 +15,14 @@ LOCAL = {
 
 def explanation(finding):
     """Older audits have no explanation. Use their saved evidence without another model call."""
+    if (
+        finding["origin"] == "Local checks"
+        and finding["title"].endswith(" syntax error")
+        and finding["title"] != "Python syntax error"
+    ):
+        return (
+            "The parser couldn’t read this code. Check the syntax and language version."
+        )
     if finding["origin"] == "Trivy import":
         return "Trivy matched this package version to a published advisory."
     if finding["origin"] == "Local checks" and finding["title"] in LOCAL:

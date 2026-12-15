@@ -1,5 +1,6 @@
 import hashlib
 import io
+import json
 import subprocess
 import zipfile
 
@@ -101,6 +102,20 @@ def test_fix_copy_zip_restore_and_patch(client, monkeypatch, tmp_path):
     original = source()
     assert "items=[]" in original
     assert approve(client, r).is_success and "items=None" in source()
+
+    def proof(key):
+        with zipfile.ZipFile(
+            io.BytesIO(client.get(f"/api/audits/{key}/evidence").content)
+        ) as z:
+            return json.loads(z.read("evidence.json"))
+
+    candidate = proof(r["id"])
+    decision = candidate["decisions"][0]
+    assert decision["beforeHash"] == digest(original)
+    assert decision["afterHash"] == digest(source())
+    parent = proof(candidate["parentAudit"])
+    item = next(x for x in parent["findings"] if x["id"] == decision["id"])
+    assert item["decision"] == "Fixed" and item["history"][-1]["via"] == r["id"]
     assert not approve(client, r).is_success
     assert client.get(url + "export").status_code == 409
     with zipfile.ZipFile(

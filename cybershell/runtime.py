@@ -89,6 +89,7 @@ def status(provider="chatgpt", *, connection=None, stop=lambda: False, cli=None)
         "models": {},
         "version": cli["version"],
         "docker": False,
+        "webDocker": False,
     }
     with tempfile.TemporaryDirectory() as tmp:
 
@@ -105,6 +106,10 @@ def status(provider="chatgpt", *, connection=None, stop=lambda: False, cli=None)
 
         try:
             if shutil.which("docker"):
+                result["webDocker"] = (
+                    check("docker", "image", "inspect", "cybershell-web:1").returncode
+                    == 0
+                )
                 result["docker"] = (
                     check("docker", "image", "inspect", "cybershell-py:2").returncode
                     == 0

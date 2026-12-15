@@ -9,12 +9,13 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import issues
+from . import evidence, issues, languages, retained
 from .models import ROOT, SAMPLE, SPECIALISTS, Audit, Settings
 from .runtime import Blocked, Codex
 from .snapshot import (
     MANIFESTS,
     analyze,
+    checked,
     context_windows,
     digest,
     project_source,
@@ -22,7 +23,7 @@ from .snapshot import (
     scope_id,
     visible,
 )
-from .tools import compare_tests, run_tests
+from .tools import combined, compare_tests, run_tests
 
 
 def identifier():
@@ -38,10 +39,14 @@ def create(store, req: Audit, *, persist=True):
         or req.mode == "Deep"
         or req.incremental
         or req.tests
+        or req.savedTests
+        or req.webCheck != "off"
     ):
         raise ValueError("Benchmarks use the unchanged sample and fixed settings.")
     if req.mode != "Quick" and not req.consent:
         raise ValueError("Confirm sending bounded context to Codex.")
+    if req.savedTests and not req.tests:
+        raise ValueError("Saved tests require isolated pytest.")
     config = Settings() if req.benchmark else store.settings()
     if req.calls and not req.benchmark:
         config.calls = req.calls
@@ -54,7 +59,10 @@ def create(store, req: Audit, *, persist=True):
         head=None if req.benchmark else project.get("head"),
         revision=project.get("revision"),
         started=time.time(),
-        executeTests=req.tests,
+        retained=retained.selection(store, req.project, req.savedTests),
+        tools=evidence.versions(),
+        executeTests=req.tests or req.webCheck != "off",
+        executePython=req.tests,
         duration=0,
         state="Queued",
         error="",
@@ -149,6 +157,8 @@ def patches(findings, changes, files):
                 path=path,
                 before=old,
                 after=new,
+                beforeHash=digest(source),
+                afterHash=digest(after),
                 diff=diff,
                 rationale=redact(change["rationale"])[:1200],
                 state="Pending",
@@ -420,6 +430,12 @@ class Engine:
             project.pop("head", None)
         if r.get("head") != project.get("head"):
             raise Blocked("Working copy changed. Start a new audit.")
+        if (
+            project.get("github")
+            and project.get("filtered")
+            and project.get("parserVersion") != languages.VERSION
+        ):
+            raise Blocked("Reimport the GitHub URL to refresh file types and masking.")
         disk_hashes = {}
         files, hashes, summary = project_source(
             self.db, project, disk_hashes=disk_hashes
@@ -446,6 +462,8 @@ class Engine:
         def compatible(prior):
             if (
                 prior["mode"] != r["mode"]
+                or prior.get("webCheck", "off") != r.get("webCheck", "off")
+                or prior.get("checkVersion") != languages.VERSION
                 or "coverage" not in prior
                 or any("issueKey" not in f for f in prior["findings"])
             ):
@@ -460,6 +478,7 @@ class Engine:
         if (
             r["incremental"]
             and prev
+            and r.get("webCheck", "off") == "off"
             and compatible(prev)
             and r.get("advisories", project.get("advisories", []))
             == prev.get("advisories", [])
@@ -478,15 +497,15 @@ class Engine:
                 if p not in files
                 else "Indexed"
                 if r["mode"] == "Solo"
-                else "Local parser + masking"
-                if p.endswith((".py", ".json"))
-                else "Requirements + masking"
-                if Path(p).name == "requirements.txt"
-                else "Masking only"
+                else languages.coverage(p)
             )
             for p in full
         }
-        r.update(hashes=hashes, architecture={**summary, "inScope": len(files)})
+        r.update(
+            checkVersion=languages.VERSION,
+            hashes=hashes,
+            architecture={**summary, "inScope": len(files)},
+        )
         if (
             r["incremental"]
             and prev
@@ -505,11 +524,27 @@ class Engine:
         if r["mode"] != "Solo":
             for path, src in files.items():
                 self.check()
-                key = digest("v2:" + path + ":" + hashes[path])
+                key = digest(languages.VERSION + ":" + path + ":" + hashes[path])
+                if (
+                    "[REDACTED]" in src
+                    and languages.parser_for(path)
+                    and path not in masked
+                ):
+                    r["coverage"][path] = "Masking only · refresh this snapshot"
+                    self.limit(
+                        "Reimport this snapshot to check masked files with the new parsers."
+                    )
+                    key = digest("masked:" + key)
                 items = self.db.get("cache", key)
                 if items is None:
-                    items = analyze(path, src) + masked.get(path, [])
-                    self.db.put("cache", key, items)
+                    items, ok = checked(path, src, masked)
+                    if ok:
+                        self.db.put("cache", key, items)
+                    else:
+                        r["coverage"][path] = "Parser unavailable · masking only"
+                        self.limit(
+                            "Some local syntax checks did not finish. Check file coverage."
+                        )
                 else:
                     cached += 1
                 if len(items) > 50 or len(items) + len(r["findings"]) > 200:
@@ -544,10 +579,40 @@ class Engine:
         if (
             r["executeTests"]
             and not r["tests"]
-            and any(p.endswith(".py") for p in full)
+            and (
+                r.get("webCheck", "off") != "off"
+                or any(p.endswith(".py") for p in full)
+            )
         ):
             self.test("Baseline", full, last)
             last = ["Baseline"]
+        if r["tests"] and r.get("webCheck", "off") != "off":
+            baseline = r["tests"][0]
+            for path in baseline.get("checked", []):
+                if path in r["coverage"]:
+                    r["coverage"][path] += " + TypeScript compiler"
+            for d in baseline.get("diagnostics", []):
+                if len(r["findings"]) >= 200:
+                    self.limit("Compiler observations truncated. See the Tests tab.")
+                    r["truncated"] = True
+                    break
+                merge(
+                    r["findings"],
+                    dict(
+                        path=d["path"],
+                        line=d["line"],
+                        title=f"TypeScript TS{d['code']}",
+                        severity="Medium",
+                        role="QA",
+                        origin="TypeScript compiler",
+                        status="Needs review",
+                        unreviewed=True,
+                        evidence=f"The isolated compiler reported TS{d['code']} at line {d['line']}.",
+                        impact="The source may fail a type check or require different project declarations.",
+                        fix="Check this diagnostic with your project's TypeScript configuration and dependencies.",
+                        explanation="The line didn’t type-check with the bundled TypeScript settings.",
+                    ),
+                )
         if r["tests"] and r["tests"][0]["state"] in ("Unavailable", "Inconclusive"):
             self.limit("Baseline lacks test evidence.", inconclusive=True)
         if r["executeTests"] and not r["tests"]:
@@ -612,11 +677,18 @@ class Engine:
         self.node("Report", last)["state"] = "Completed"
 
     def test(self, name, files, last):
+        web = self.r.get("webCheck", "off")
+        files = retained.inject(files, self.r.get("retained", []))
         evidence = digest(
             json.dumps(
                 [
                     self.r["generated"],
-                    {p: digest(s) for p, s in files.items() if p.endswith(".py")},
+                    {
+                        p: digest(s)
+                        for p, s in files.items()
+                        if p.endswith(".py") or web != "off"
+                    },
+                    *([web] if web != "off" else []),
                 ],
                 sort_keys=True,
             )
@@ -630,13 +702,24 @@ class Engine:
                 return previous
         t = self.node(name, last)
         t["state"] = "Running"
-        self.event(name + " · isolated pytest")
-        start = time.monotonic()
-        output = run_tests(
-            files,
-            self.r["generated"],
-            lambda: self.cancel.is_set() or time.monotonic() - start > self.cfg.timeout,
+        self.event(
+            name
+            + (" · isolated pytest" if web == "off" else " · isolated project checks")
         )
+        start = time.monotonic()
+
+        def stop():
+            return self.cancel.is_set() or time.monotonic() - start > self.cfg.timeout
+
+        outputs = []
+        if self.r.get("executePython", True):
+            py = run_tests(files, self.r["generated"], stop)
+            outputs.append(retained.validate(py, self.r.get("retained", [])))
+        if web != "off":
+            result = run_tests(files, "", stop, web=web)
+            self.r.setdefault("tools", {}).update(result.get("versions", {}))
+            outputs.append(result)
+        output = combined(outputs)
         if output["state"] in ("Unavailable", "Inconclusive"):
             self.limit(name + " lacks test evidence.", inconclusive=True)
         t.update(state=output["state"], seconds=round(time.monotonic() - start, 2))
@@ -734,7 +817,9 @@ class Engine:
                 windows[role],
             )
         last = roles or parents
-        if r["executeTests"] and any(p.endswith(".py") for p in full):
+        if r["executeTests"] and (
+            r.get("webCheck", "off") != "off" or any(p.endswith(".py") for p in full)
+        ):
             self.test("Baseline", full, last)
             last = ["Baseline"]
         if r["findings"] and not solo:
@@ -745,7 +830,9 @@ class Engine:
             evidence = [
                 dict(
                     state=t["state"],
-                    summary=t["summary"][:1800],
+                    summary="Saved test logs withheld."
+                    if r.get("retained")
+                    else t["summary"][:1800],
                     counts=t.get("counts", {}),
                 )
                 for t in r["tests"]

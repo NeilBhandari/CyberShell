@@ -14,7 +14,7 @@ type Plan = {
   kept: number;
   loseChanges: boolean;
   label: string;
-  token: string;
+  previewId: string;
   bytes: number;
 };
 const kinds: Record<string, string> = {
@@ -24,6 +24,7 @@ const kinds: Record<string, string> = {
   cache: "Analysis cache",
   local_backup: "Rollback backups",
   issue: "Decision records",
+  suites: "Saved regression tests",
   project: "Repositories",
   config: "Settings",
   manual_models: "Tested models",
@@ -79,7 +80,7 @@ export function Storage() {
     act(async () => {
       await api("storage/clear", {
         ...options,
-        token: preview.token,
+        previewId: preview.previewId,
         confirm: text,
         loseChanges: agree,
       });

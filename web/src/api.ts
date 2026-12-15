@@ -69,6 +69,7 @@ export type Health = {
   };
   version: string;
   docker: boolean;
+  webDocker?: boolean;
 };
 export type Project = {
   id: string;
@@ -117,7 +118,18 @@ export type Finding = {
   unreviewed?: boolean;
   afterFix?: { audit: string; issue: string; title: string; run: string };
 };
+export type SavedTest = {
+  id: string;
+  audit: string;
+  input: string;
+  expected: string;
+  source: string;
+  observed: string;
+  approvedAt: number;
+};
 export type Scope = {
+  saved?: Omit<SavedTest, "source">[];
+  coverage?: Record<string, string>;
   paths: string[];
   scope: string;
   policy?: string;
@@ -131,6 +143,9 @@ export type Test = {
 };
 export type Run = {
   brief?: boolean;
+  retained?: Omit<SavedTest, "source">[];
+  webCheck?: string;
+  executePython?: boolean;
   openCount?: number;
   id: string;
   name: string;

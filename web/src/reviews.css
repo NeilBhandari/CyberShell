@@ -1,0 +1,87 @@
+.dialog:has(.pr-view) {
+  width: min(100%, 650px);
+}
+.pr-view,
+.pr-groups,
+.pr-view article {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pr-view .row strong {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.gate {
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 6px;
+  padding: 5px 10px;
+}
+.gate-Passed {
+  background: #17372e;
+  color: #82e3b6;
+}
+.gate-Blocked {
+  background: #401f2c;
+  color: #ff9cab;
+}
+.gate-Inconclusive {
+  background: #3d3221;
+  color: #ffd299;
+}
+.revisions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  color: var(--accent);
+}
+.revisions svg {
+  width: 16px;
+}
+.pr-groups {
+  display: grid;
+  gap: 8px;
+}
+.pr-groups details {
+  background: #101118;
+  padding: 13px 16px;
+  border-radius: 10px;
+}
+.pr-groups summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+.pr-groups b {
+  float: right;
+  color: var(--accent);
+}
+.pr-groups article {
+  display: grid;
+  gap: 4px;
+  padding: 12px 0 4px;
+  border-top: 1px solid var(--border);
+  margin-top: 11px;
+}
+.pr-groups code {
+  font-size: 12px;
+}
+.pr-view details > small,
+.pr-view details > label,
+.pr-view details > button,
+.build-hint {
+  display: block;
+  margin-top: 12px;
+}
+.build-hint {
+  overflow-wrap: anywhere;
+  color: #d4c9ff;
+}
+.pr-view details label input {
+  width: 100%;
+  margin-top: 6px;
+}
+.pr-view pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

@@ -24,17 +24,22 @@ from pydantic import Field
 
 from . import (
     cloud,
+    compare,
     delivery,
+    evidence,
     github,
     installations,
     issues,
+    languages,
     local_changes,
+    retained,
     storage,
     vault,
 )
 from .engine import Engine, create, identifier
 from .explanations import explanation
 from .fixes import FixEngine, FixRequest, is_dependency, promote, size, start_fix
+from .languages import language
 from .models import ROOT, SAMPLE, Audit, Cloud, Connection, Provider, Settings, Strict
 from .runtime import (
     Blocked,
@@ -45,7 +50,7 @@ from .runtime import (
     status,
     validate,
 )
-from .snapshot import TYPES, digest, project_source, repository, scope_id, snapshot
+from .snapshot import digest, project_source, repository, scope_id, snapshot
 from .store import Store
 from .tools import trivy
 
@@ -76,6 +81,16 @@ class Import(Strict):
     authorized: Literal[True]
 
 
+class PRReview(Strict):
+    url: str = Field(max_length=250)
+    authorized: Literal[True]
+
+
+class PostReview(Strict):
+    confirm: str = Field(max_length=160)
+    approved: Literal[True]
+
+
 class GitHubImport(Strict):
     url: str = Field(min_length=1, max_length=256)
     authorized: Literal[True]
@@ -99,6 +114,10 @@ def public(run, records=None):
         for k, v in run.items()
         if k not in ("results", "hashes", "diskHashes", "advisories")
     }
+    if run.get("retained"):
+        result["retained"] = [
+            {k: v for k, v in s.items() if k != "source"} for s in run["retained"]
+        ]
     result["findings"] = [
         dict(
             issues.present(run, f, records or {}),
@@ -462,7 +481,8 @@ def application(path=None):
 
     @app.post("/api/storage/preview")
     def preview_cleanup(req: storage.Selection):
-        return cleanup(req)
+        plan = cleanup(req)
+        return {**plan, "previewId": plan["token"]}
 
     @app.post("/api/storage/clear")
     def clear(req: storage.Confirmation):
@@ -706,7 +726,12 @@ def application(path=None):
                 ),
                 None,
             )
-            if old and old["revision"] == sha and old.get("filtered"):
+            if (
+                old
+                and old["revision"] == sha
+                and old.get("filtered")
+                and old.get("parserVersion") == languages.VERSION
+            ):
                 return {"id": old["id"], "revision": sha}
             if old and old.get("head"):
                 raise HTTPException(
@@ -732,6 +757,7 @@ def application(path=None):
                     path="https://github.com/" + name,
                     github=True,
                     filtered=True,
+                    parserVersion=languages.VERSION,
                     sample=False,
                     revision=sha,
                     archive=ref,
@@ -745,6 +771,11 @@ def application(path=None):
             files, hashes, summary = project_source(db(), lookup("project", key))
             return dict(
                 paths=sorted(files),
+                saved=[
+                    {k: v for k, v in s.items() if k != "source"}
+                    for s in retained.saved(db(), key)
+                ],
+                coverage={p: languages.coverage(p) for p in sorted(files)},
                 scope=scope_id(hashes),
                 policy=summary.get("policy"),
                 excluded=summary["skipped"],
@@ -791,7 +822,7 @@ def application(path=None):
         return {
             "paths": paths,
             "path": selected,
-            "language": TYPES.get(Path(selected).suffix.lower(), "Text"),
+            "language": language(selected),
             "text": files[selected],
             "changed": bool(previous and expected != hashes[selected]),
         }
@@ -1087,6 +1118,95 @@ def application(path=None):
             report(public(lookup("run", key), reviews())),
             headers={"Content-Disposition": "attachment; filename=cybershell-audit.md"},
         )
+
+    @app.post("/api/audits/{key}/keep")
+    def save_test(key: str, req: retained.Save):
+        with lock:
+            run = lookup("run", key)
+            lookup("project", run["project"])
+            try:
+                return retained.keep(db(), run, req)
+            except ValueError as exc:
+                raise HTTPException(409, str(exc)) from exc
+
+    @app.get("/api/projects/{project}/saved-tests")
+    def list_suites(project: str):
+        lookup("project", project)
+        return retained.saved(db(), project)
+
+    @app.post("/api/projects/{project}/saved-tests/{test}/remove")
+    def remove_suite(project: str, test: str, req: retained.Remove):
+        with lock:
+            lookup("project", project)
+            suites = retained.saved(db(), project)
+            remaining = [s for s in suites if s["id"] != test]
+            if len(remaining) == len(suites):
+                raise HTTPException(409, "Test already removed.")
+            db().put("suites", project, remaining)
+            return {"removed": True}
+
+    def download_evidence(data):
+        return Response(
+            evidence.bundle(data),
+            media_type="application/zip",
+            headers={
+                "Content-Disposition": "attachment; filename=cybershell-evidence.zip"
+            },
+        )
+
+    @app.get("/api/audits/{key}/evidence")
+    def evidence_export(key: str):
+        with lock:
+            run = lookup("run", key)
+            if run["state"] not in issues.FINISHED:
+                raise HTTPException(409, "Wait until this audit finishes.")
+            return download_evidence(evidence.audit(run, reviews()))
+
+    previews = {}
+    comparing = threading.Lock()
+
+    @app.post("/api/pulls")
+    def compare_pr(req: PRReview):
+        if not comparing.acquire(blocking=False):
+            raise HTTPException(409, "Another review is still running.")
+        try:
+            result = compare.review(req.url)
+            with lock:
+                if len(previews) >= 4:
+                    previews.pop(next(iter(previews)))
+                previews[result["reviewId"]] = (time.monotonic(), result)
+            return result
+        except (ValueError, OSError) as exc:
+            raise HTTPException(
+                400,
+                str(exc) if type(exc) is ValueError else "Cannot read pull request.",
+            ) from exc
+        finally:
+            comparing.release()
+
+    def preview(token):
+        start, result = previews.get(token, (0, None))
+        if not result or time.monotonic() - start > 1200:
+            raise HTTPException(409, "Review this pull request again. Preview expired.")
+        return result
+
+    @app.get("/api/pulls/{token}/evidence")
+    def pr_evidence(token: str):
+        with lock:
+            return download_evidence(preview(token))
+
+    @app.post("/api/pulls/{token}/publish")
+    def publish_pr(token: str, req: PostReview):
+        with lock:
+            result = preview(token)
+            if result["repo"] + "#" + result["number"] != req.confirm:
+                raise HTTPException(409, "Confirm the destination.")
+            previews.pop(token)
+        try:
+            compare.publish(result, req.confirm)
+            return {"posted": True}
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
 
     @app.get("/api/comparison")
     def comparison():

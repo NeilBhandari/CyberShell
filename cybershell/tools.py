@@ -65,13 +65,30 @@ def trivy(data, files):
     return findings[:100]
 
 
-def run_tests(files, generated, stop):
+def run_tests(files, generated, stop, *, web="off"):
     if not shutil.which("docker"):
         return {"state": "Unavailable", "summary": "Docker is not installed."}
     name = "cybershell-" + uuid.uuid4().hex
     archive = io.BytesIO()
     with tarfile.open(fileobj=archive, mode="w") as tar:
-        sources = {p: s for p, s in files.items() if p.endswith(".py")}
+        if web != "off":
+            if web not in {"types", "tests", "both"}:
+                raise ValueError("Unknown web check.")
+            sources = {
+                p: s for p, s in files.items() if re.search(r"\.[cm]?[jt]sx?$", p, re.I)
+            }
+            if not sources:
+                return dict(
+                    state="Inconclusive",
+                    summary="No JavaScript or TypeScript files to check.",
+                )
+            if any("[REDACTED]" in s.splitlines() for s in sources.values()):
+                return dict(
+                    state="Inconclusive",
+                    summary="Web checks need unmasked source. Review masked files or choose a smaller scope.",
+                )
+        else:
+            sources = {p: s for p, s in files.items() if p.endswith(".py")}
         if generated:
             if "test_cybershell_generated.py" in sources:
                 return dict(
@@ -97,7 +114,7 @@ def run_tests(files, generated, stop):
         "--cap-drop=ALL",
         "--security-opt=no-new-privileges",
         "--user=65534:65534",
-        "--memory=384m",
+        "--memory=640m" if web != "off" else "--memory=384m",
         "--cpus=1",
         "--pids-limit=64",
         "--ulimit",
@@ -105,7 +122,7 @@ def run_tests(files, generated, stop):
         "--log-driver=none",
         "--tmpfs",
         "/tmp:rw,nosuid,nodev,noexec,size=48m",
-        "cybershell-py:2",
+        *(["cybershell-web:1", web] if web != "off" else ["cybershell-py:2"]),
     ]
     with tempfile.TemporaryDirectory() as tmp:
         proc = subprocess.Popen(
@@ -135,6 +152,13 @@ def run_tests(files, generated, stop):
                     capture_output=True,
                     timeout=10,
                 )
+    if web != "off":
+        if proc.returncode == 125:
+            return dict(
+                state="Unavailable",
+                summary="Build the cybershell-web:1 Docker image first.",
+            )
+        return web_result(output, proc.returncode, web, sources)
     if proc.returncode == 125:
         return {
             "state": "Unavailable",
@@ -162,6 +186,10 @@ def parse_tests(output, exit_code, generated=False):
             # Keep parameter values out of the evidence and reviewer prompt.
             label = redact(node.split("[")[0])
             cases[digest(node)] = {"name": label, "outcome": outcome}
+            if node.startswith(
+                ("test_cybershell_saved_", "test_cybershell_generated.py::")
+            ):
+                cases[digest(node)]["caseKey"] = digest(node.partition("::")[2])
             counts[outcome] = counts.get(outcome, 0) + 1
         if bool(exit_code) != bool(counts.get("failed")) or not (
             counts.get("passed") or counts.get("failed")
@@ -207,3 +235,93 @@ def compare_tests(base, after, prior=None):
         if case["outcome"] != "skipped" and current[key]["outcome"] != "passed":
             return "Inconclusive"
     return "Passed"
+
+
+def web_result(output, code, mode, files):
+    """Reject incomplete suites. Return diagnostic codes, never project text."""
+    try:
+        if code or len(output) > 400000:
+            raise ValueError()
+        data = json.loads(output)
+        versions = {k: data[k] for k in ("typescript", "node")}
+        if not all(re.fullmatch(r"\d+\.\d+\.\d+", v) for v in versions.values()):
+            raise ValueError()
+        cases = data["cases"]
+        if not isinstance(cases, dict) or not 1 <= len(cases) <= 500:
+            raise ValueError()
+        if mode in {"types", "both"} and "TypeScript compiler" not in cases:
+            raise ValueError()
+        if mode in {"tests", "both"} and not any(
+            k.startswith("Node · ") and v != "skipped" for k, v in cases.items()
+        ):
+            raise ValueError()
+        if not isinstance(data["checked"], list) or any(
+            path not in files for path in data["checked"]
+        ):
+            raise ValueError()
+        if mode in {"types", "both"} and not data["checked"]:
+            raise ValueError()
+        bad = "failed" in cases.values()
+        parsed = parse_tests(
+            b"\nCYBERSHELL_CASES\n" + json.dumps(cases).encode(), int(bad)
+        )
+        diagnostics = data["diagnostics"]
+        if not isinstance(diagnostics, list) or len(diagnostics) > 50:
+            raise ValueError()
+        notes = [
+            f"TypeScript {versions['typescript']} · Node {versions['node']} · {len(data['checked'])} compiler inputs"
+        ]
+        for d in diagnostics:
+            if (
+                set(d) != {"path", "code", "line"}
+                or d["path"] not in files
+                or not isinstance(d["code"], int)
+                or not 1 <= d["line"] <= files[d["path"]].count("\n") + 1
+            ):
+                raise ValueError()
+            notes.append(f"{d['path']}:{d['line']} · TS{d['code']}")
+        if data["complete"] is not True or parsed["state"] == "Inconclusive":
+            parsed["state"] = "Inconclusive"
+            notes.append(
+                "Missing declarations, incomplete cases or unsupported project setup. Review with the project toolchain."
+            )
+        parsed.update(
+            summary="\n".join(notes),
+            versions=versions,
+            diagnostics=diagnostics,
+            checked=data["checked"],
+        )
+        return parsed
+    except (AttributeError, KeyError, ValueError, TypeError, RecursionError):
+        return dict(
+            state="Inconclusive",
+            summary="No complete web evidence. Check the image, TypeScript inputs and node:test files.",
+        )
+
+
+def combined(outputs):
+    if len(outputs) == 1:
+        return outputs[0]
+    if not outputs:
+        return dict(state="Inconclusive", summary="No selected test suite.")
+    states = [t["state"] for t in outputs]
+    state = (
+        "Inconclusive"
+        if any(s not in ("Passed", "Failed") for s in states)
+        else "Failed"
+        if "Failed" in states
+        else "Passed"
+    )
+    cases = {k: v for t in outputs for k, v in t.get("cases", {}).items()}
+    if sum(len(t.get("cases", {})) for t in outputs) != len(cases):
+        state = "Inconclusive"
+    return dict(
+        **{
+            k: v
+            for k, v in outputs[-1].items()
+            if k in ("versions", "diagnostics", "checked")
+        },
+        state=state,
+        cases=cases,
+        summary="\n".join(t["summary"] for t in outputs),
+    )
