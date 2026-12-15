@@ -1,6 +1,6 @@
 # CyberShell
 
-**Local QA orchestration with reviewable evidence.** Point CyberShell at a source folder, run a local check or a Codex-assisted audit, and follow the work from initial inventory to a Markdown report. The original folder stays untouched.
+**Local QA orchestration with reviewable evidence.** Point CyberShell at a source folder, run a local check or an AI-assisted audit, and follow the work from initial inventory to a Markdown report. The original folder stays untouched.
 
 ![CyberShell overview with two completed sample audits, the Luna runtime and a severity chart](docs/overview.png)
 
@@ -66,9 +66,28 @@ The GitHub importer accepts archives up to 16 MiB compressed and 80 MiB expanded
 
 ![Read-only source browser showing the sample basket.py file](docs/source.png)
 
+## Fix a finding
+
+![CyberShell finding with a small fix and a link to the source](docs/finding.png)
+
+1. Open **Findings**, expand a current result and choose **Fix it now** below the explanation. Small fixes have a local check. High-impact, uncertain and dependency changes carry a large-fix warning. Acknowledge the warning and give the agent any constraints. Dependency changes require a reviewed version. Edit masked files locally.
+2. The agent proposes one change in the cited file. CyberShell stages it in an isolated copy, reruns local checks and asks the same model to review the diff in a fresh call. The optional secondary reviewer adds one call. Enable Docker to compare pytest before and after. The UI shows when no tests ran.
+3. Regressions appear in **Findings** with the original title, audit and finding ID. Model suspicions need human verification. CyberShell withholds failed candidates. Retry from the original finding to include the last rejected attempt’s feedback.
+4. Review the before and after code in **Patches**. **Apply to working copy** makes the change visible in the repository browser, subsequent audits and exports. Run a new audit before fixing another finding. A separate Deep audit proposal still only unlocks its individual patch on approval.
+
+## Export and publish
+
+Use **Repositories → Export** to download a source ZIP. Exports omit Git history, most hidden files, common build trees, links, likely secrets and unsupported binaries. Filtering can omit required files or miss sensitive content. Review the ZIP before sharing. Limits are 16 MiB per file and 80 MiB total. GitHub ZIP export fetches the pinned archive again.
+
+For approved edits, **Save patch** downloads a cumulative diff. Use **Copy Git commands** to apply it to a matching clean checkout. Check the staged diff and run project tests before committing. For local imports this preserves the original history and files that ZIP export skips.
+
+For a public GitHub import with write access, install [GitHub CLI](https://cli.github.com/), run `gh auth login` and restart CyberShell. Inspect the changes and type the displayed owner/repository to publish. CyberShell verifies original file contents, creates a [tree](https://docs.github.com/en/rest/git/trees) and [commit](https://docs.github.com/en/rest/git/commits) based on the imported commit and requests a [new branch](https://docs.github.com/en/rest/git/refs) named `cybershell/<copy-id>`. Publishing may trigger repository workflows. Open the returned comparison to review or create a pull request yourself. There is no automatic merge, force push or deployment.
+
+Save your edits before choosing **Restore original source** in Export. This detaches the copy, clears imported advisories and allows GitHub reimport. Historical reviews remain in the local database.
+
 ## Connect a model
 
-![Settings with the three supported Codex connections](docs/connections.png)
+![Settings with model connections and optional secondary reviewer](docs/connections.png)
 
 Go to **Settings → Model connection**. Choose a provider, select **Refresh models**, pick an available model and click **Test model**. The test uses a small synthetic prompt with no repository data and checks for a structured response. **Save changes** sets the connection for future audits. The Test button does not save settings. Discovery only confirms that a model is listed.
 
@@ -77,8 +96,15 @@ Go to **Settings → Model connection**. Choose a provider, select **Refresh mod
 | ChatGPT | Sign in with `codex login`. The default is GPT-6 Luna with low effort. Testing uses one Codex invocation. |
 | [Ollama](https://docs.ollama.com/integrations/codex) | Install a local model and start Ollama on port 11434. Use a model with a large enough context window and structured response support. |
 | [LM Studio](https://lmstudio.ai/docs/developer/openai-compat) | Load a compatible model and start the local developer server on port 1234. |
+| [Claude](https://platform.claude.com/docs/en/api/messages/create) | Use an Anthropic API key or `ANTHROPIC_API_KEY`. |
+| [OpenRouter](https://openrouter.ai/docs/api/reference/overview) | Use an OpenRouter key or `OPENROUTER_API_KEY`. Check the policies of the selected model host. |
+| [Grok](https://docs.grok.com/developers/model-capabilities/legacy/chat-completions.md) | Use an xAI key or `XAI_API_KEY`. Choose a chat-compatible model. |
 
-All three use the installed [Codex CLI](https://developers.openai.com/codex/cli/reference/). Local connections use its `--oss --local-provider` mode. CyberShell does not install model weights, accept arbitrary endpoints or collect API keys. The selected provider applies to all roles. **Agents** can override individual models within that provider. Changing providers clears model and effort overrides while retaining role instructions. Resuming an audit uses its original provider. **Solo and Standard benchmarks always use ChatGPT Luna** with separate authorization.
+ChatGPT, Ollama and LM Studio use the installed [Codex CLI](https://developers.openai.com/codex/cli/reference/). Local connections use its `--oss --local-provider` mode. The other three services use their own APIs and may charge separately, including for **Test model**. For these providers, paste the key into the masked field and select **Use key**. A session key takes effect immediately for both roles and stays in server memory until disconnect or restart. **Disconnect** also disables any environment key until restart. Model discovery alone does not validate billing access or JSON compatibility.
+
+The primary provider applies to all regular roles. **Agents** can override individual models within that provider. Changing providers clears model and effort overrides while retaining role instructions. Resuming an audit uses its original provider. **Solo and Standard benchmarks always use ChatGPT Luna** with separate authorization.
+
+Enable **Settings → Secondary reviewer** for a second opinion. Choose any supported provider and model, including the same provider twice. Each provider uses one account per server. Save changes. Standard and Deep send up to 24 findings and selected source to each reviewer separately. Allow at least three attempts and more for specialists. Missing or conflicting opinions require manual review. Fixes use two calls plus one for the optional reviewer. Quick checks and benchmarks bypass this option.
 
 ## Modes and budgets
 
@@ -91,7 +117,7 @@ All three use the installed [Codex CLI](https://developers.openai.com/codex/cli/
 
 The default is **GPT-6 Luna** (`gpt-6-luna`) at **low** reasoning effort. Choose a different listed model in Settings. Changes apply to future audits. An unsupported model or effort pauses a run. No automatic model escalation, paid API integration or API-key fallback is included. The ChatGPT connection uses your ChatGPT account allowance. A user-selected model or higher effort may use more of it.
 
-The initial limits are two parallel specialists, 120 seconds per agent or test execution and zero retries. A retry uses another attempt. The cap counts dispatches including failed preflights. Usage is measured when Codex supplies it. CyberShell cannot enforce a hard token ceiling. Benchmarks use fixed settings. Interrupted runs resume with the original configuration and completed task results. Changed source requires a new audit.
+The initial limits are two parallel specialists, 120 seconds per agent or test execution and zero retries. A retry uses another attempt. The cap counts dispatches including failed preflights. Usage is measured when the provider supplies it. CyberShell cannot enforce a hard token ceiling. Benchmarks use fixed settings. Interrupted runs resume with the original configuration and completed task results. Changed source requires a new audit.
 
 ### Optional integrations
 
@@ -116,6 +142,6 @@ The browser suite starts its own temporary server on port 8718. Set `CHROME_CHAN
 
 ## Scope
 
-This is a single-user local engineering tool. Python has the strongest checks. Other supported source types receive inventory and selected contextual review. Security work is limited to defensive hygiene, masked observations and existing scanner evidence. There is no active target scanning, exploit generation, automated deployment or automatic PR creation. The release uses in-memory patch snapshots and exportable unified diffs. Git worktrees, coverage collection, full dependency resolution, stronger workload isolation and larger controlled evaluations remain future work.
+This is a single-user local engineering tool. Python has the strongest checks. Other supported source types receive inventory and selected contextual review. Security work is limited to defensive hygiene, masked observations and existing scanner evidence. There is no active target scanning, exploit generation, automated deployment or automatic PR creation. The release uses versioned working copies in local SQLite and exportable unified diffs. Git worktrees, coverage collection, full dependency resolution, stronger workload isolation and larger controlled evaluations remain future work.
 
 The SQLite database under `.cybershell/` is private local state. It contains sensitive audit material. Set `CYBERSHELL_DB` to override its path. Git ignores the database, generated build, virtual environment and local dependencies. The included results and screenshot use only the bundled sample.

@@ -23,7 +23,8 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-Provider = Literal["chatgpt", "ollama", "lmstudio"]
+Cloud = Literal["anthropic", "openrouter", "xai"]
+Provider = Literal["chatgpt", "ollama", "lmstudio", "anthropic", "openrouter", "xai"]
 MODEL_ID = r"^[a-zA-Z0-9][a-zA-Z0-9._:/@+-]{0,159}$"
 
 
@@ -41,6 +42,7 @@ class Connection(Strict):
 
 
 class Settings(Connection):
+    secondary: Connection | None = None
     calls: int = Field(default=7, ge=1, le=24)
     parallel: int = Field(default=2, ge=1, le=4)
     retries: int = Field(default=0, ge=0, le=2)
@@ -65,6 +67,7 @@ class Settings(Connection):
 class Audit(Strict):
     project: str
     settingsVersion: str | None = Field(default=None, exclude=True)
+    sourceHead: str | None = Field(default=None, exclude=True)
     sourceRevision: str | None = Field(default=None, exclude=True)
     mode: Literal["Quick", "Standard", "Deep", "Solo"] = "Standard"
     incremental: bool = False
@@ -105,6 +108,12 @@ class Verdict(Strict):
 
 class Verification(Strict):
     decisions: list[Verdict]
+
+
+class SelfReview(Strict):
+    resolved: bool
+    summary: str
+    findings: list[Issue]
 
 
 class Change(Strict):

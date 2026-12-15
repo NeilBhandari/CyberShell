@@ -1,0 +1,375 @@
+"""One finding, one isolated edit, checked before the user promotes it."""
+
+import difflib
+import re
+from collections import Counter
+from typing import Literal
+
+from pydantic import Field
+
+from .engine import Engine, create
+from .explanations import explanation
+from .models import Audit, Strict
+from .runtime import Blocked
+from .snapshot import analyze, digest, project_source, redact
+
+
+class FixRequest(Strict):
+    settingsVersion: str
+    consent: Literal[True]
+    acknowledged: bool = False
+    notes: str = Field(default="", max_length=1000)
+    tests: bool = False
+
+
+def size(item):
+    if item.get("role") == "Security" or "redacted" in item["title"].lower():
+        return "Manual", "Check the original locally. Masked content cannot be edited."
+    if item.get("role") == "Dependency":
+        return (
+            "Large",
+            "Changing versions can affect the entire build. Specify the reviewed version.",
+        )
+    if item["severity"] in {"Critical", "High"} or item.get("status") not in {
+        "Verified",
+        "Fixed",
+    }:
+        return (
+            "Large",
+            "Confirm the intended behavior. This change may affect other callers.",
+        )
+    return "Small", "A localized change with a deterministic check."
+
+
+def current(store, run):
+    project = store.get("project", run["project"])
+    files, hashes, summary = project_source(store, project)
+    if hashes != run["hashes"] or any(
+        project.get(k) != run.get(k) for k in ("head", "revision")
+    ):
+        raise ValueError("Source changed since this audit. Run a fresh audit first.")
+    return project, files, summary
+
+
+def start_fix(store, parent, issue, req):
+    f = next((i for i in parent["findings"] if i["id"] == issue), None)
+    if (
+        not f
+        or parent["benchmark"]
+        or parent.get("fix")
+        or parent["state"] != "Completed"
+        or f["status"] in {"Rejected", "Fixed"}
+    ):
+        raise ValueError("Select an open finding from a completed audit.")
+    label, reason = size(f)
+    if label == "Manual" or label == "Large" and not req.acknowledged:
+        raise ValueError(reason)
+    if f["role"] == "Dependency" and not re.fullmatch(
+        r"[vV]?\d[\w.+-]{0,63}", req.notes.strip()
+    ):
+        raise ValueError("Specify an exact reviewed version for this dependency.")
+    cfg = store.settings()
+    if not cfg.profiles["Remediation"].enabled:
+        raise ValueError("Enable Remediation under Agents first.")
+    project, files, _ = current(store, parent)
+    src = files.get(f["path"], "")
+    if not src or any(marker in src for marker in ("[REDACTED]", "\ufffd")):
+        raise ValueError(
+            "This file contains masked or undecodable text. Edit it locally."
+        )
+    run = create(
+        store,
+        Audit(
+            project=project["id"],
+            consent=True,
+            tests=req.tests,
+            calls=3 if cfg.secondary else 2,
+        ),
+        persist=False,
+    )
+    prior = next(
+        (
+            job
+            for job in store.all("run")
+            if job.get("fix")
+            and job["fix"]["audit"] == parent["id"]
+            and job["fix"]["issue"] == issue
+            and job["state"] == "Completed"
+            and job["patches"]
+            and job["patches"][0]["state"] == "Rejected"
+        ),
+        None,
+    )
+    run["settings"]["retries"] = 0
+    run.update(
+        mode="Fix it now",
+        hashes=parent["hashes"],
+        fix=dict(
+            audit=parent["id"],
+            previousAttempt=prior["id"] if prior else None,
+            originalStatus=f["status"],
+            issue=issue,
+            title=f["title"],
+            path=f["path"],
+            line=f["line"],
+            size=label,
+            reason=reason,
+            notes=redact(req.notes.strip()),
+            reviews=[],
+            outcome="",
+        ),
+    )
+    return run
+
+
+def unified(path, before, after):
+    lines = difflib.unified_diff(
+        before.splitlines(True), after.splitlines(True), "a/" + path, "b/" + path
+    )
+    return "".join(
+        line if line.endswith("\n") else line + "\n\\ No newline at end of file\n"
+        for line in lines
+    )
+
+
+def candidate(source, f, changes):
+    if len(changes) != 1 or changes[0]["id"] != f["id"]:
+        return None
+    change = changes[0]
+    old, new = change["original"], change["replacement"]
+    if not old or old == new or len(old) + len(new) > 5000 or source.count(old) != 1:
+        return None
+    first = source[: source.index(old)].count("\n") + 1
+    after = source.replace(old, new, 1)
+    if (
+        not first <= f["line"] <= first + old.rstrip("\n").count("\n")
+        or not after.strip()
+        or len(after.encode()) > 200000
+        or redact(after) != after
+        or any(
+            token in after
+            for token in ("\0", "\r", "[REDACTED]", "PRIVATE KEY-----", "\ufffd")
+        )
+    ):
+        return None
+    return dict(
+        id=f["id"],
+        path=f["path"],
+        before=old,
+        after=new,
+        diff=unified(f["path"], source, after),
+        rationale=change["rationale"][:1200],
+        state="Checking",
+        test=None,
+    ), after
+
+
+def excerpt(text, line):
+    rows = text.split("\n")
+    start = max(line - 31, 0)
+    while start < line - 1 and sum(len(s) + 1 for s in rows[start:line]) > 7000:
+        start += 1
+    return {"firstLine": start + 1, "text": "\n".join(rows[start : start + 90])[:14000]}
+
+
+def promote(store, r):
+    project, _, _ = current(store, r)
+    if not store.get("copy", r["id"]):
+        raise ValueError("Candidate unavailable.")
+    parent = store.get("run", r["fix"]["audit"])
+    f = next(i for i in parent["findings"] if i["id"] == r["fix"]["issue"])
+    f.update(status="Fixed", fixedBy=r["id"])
+    project.update(head=r["id"])
+    if "advisories" in project:
+        project["advisories"] = [
+            i for i in project["advisories"] if i["path"] != f["path"]
+        ]
+        project["imported"] = len(project["advisories"])
+    r["fix"]["outcome"] = "Applied to the CyberShell working copy."
+    store.batch(
+        ("project", project["id"], project),
+        ("run", parent["id"], parent),
+        ("run", r["id"], r),
+    )
+
+
+class FixEngine(Engine):
+    def pipeline(self):
+        r = self.r
+        info = r["fix"]
+        project, files, summary = current(self.db, r)
+        parent = self.db.get("run", info["audit"])
+        f = next(item for item in parent["findings"] if item["id"] == info["issue"])
+        path = f["path"]
+        source = files[path]
+        r.update(architecture={**summary, "inScope": 1}, findings=[], patches=[])
+        info.update(reviews=[], outcome="")
+        self.node("Check source", [])["state"] = "Completed"
+        baseline = analyze(path, source)
+        prior = [
+            dict(title=i["title"], line=i["line"])
+            for i in parent["findings"]
+            if i["path"] == path
+        ]
+        context = dict(
+            action="Fix it now",
+            audit=parent["id"],
+            finding=dict(f, explanation=explanation(f)),
+            size=info["size"],
+            caution=info["reason"],
+            engineer_constraints=info["notes"],
+            preexisting=prior[:25],
+            before=excerpt(source, f["line"]),
+        )
+        if info.get("previousAttempt"):
+            prev = self.db.get("run", info["previousAttempt"])
+            context["previousRejectedAttempt"] = {
+                "id": prev["id"],
+                "outcome": prev["fix"]["outcome"],
+                "reviews": prev["fix"]["reviews"],
+                "regressions": [
+                    dict(title=x["title"][:200], evidence=x["evidence"][:400])
+                    for x in prev["findings"][:8]
+                ],
+            }
+        result = self.invoke(
+            "Targeted fix",
+            "Remediation",
+            ["Check source"],
+            dict(context, phase="repair"),
+        )
+        if not result:
+            raise Blocked("Increase the budget to complete the fix.")
+        proposed = candidate(source, f, result.get("changes", []))
+        if not proposed:
+            info["outcome"] = (
+                "No safe, anchored edit was returned. Clarify the intended behavior and retry from the original finding."
+            )
+            return
+        patch, after = proposed
+        if f["role"] == "Dependency" and not re.search(
+            r"(?<![\w.])" + re.escape(info["notes"]) + r"(?![\w.])", patch["after"]
+        ):
+            info["outcome"] = "No edit matched the reviewed dependency version."
+            return
+        r["patches"] = [patch]
+        edits = self.db.get("copy", project.get("head"), {})
+        edits[path] = dict(base=edits.get(path, {}).get("base", source), text=after)
+        self.db.put("copy", r["id"], edits)
+        self.event("Candidate applied to an isolated copy")
+
+        def record(item):
+            identity = digest(f"{item['path']}:{item['line']}:{item['title']}")[:10]
+            if not any(i["id"] == identity for i in r["findings"]):
+                r["findings"].append(
+                    dict(
+                        item,
+                        id=identity,
+                        afterFix=dict(
+                            audit=info["audit"],
+                            issue=f["id"],
+                            title=f["title"],
+                            run=r["id"],
+                        ),
+                    )
+                )
+
+        checks = analyze(path, after)
+
+        def signature(i):
+            return i["title"], i["evidence"]
+
+        existing = Counter(map(signature, baseline))
+        for item in checks:
+            key = signature(item)
+            if existing[key] > 0:
+                existing[key] -= 1
+            else:
+                record(item)
+        remaining = f["origin"] == "Local checks" and sum(
+            i["title"] == f["title"] for i in checks
+        ) >= sum(i["title"] == f["title"] for i in baseline)
+        self.node("Check changes", ["Targeted fix"])["state"] = "Completed"
+        last = ["Check changes"]
+        tests_ok = True
+        if r["executeTests"]:
+            base = self.test("Baseline", files, last)
+            test = self.test("Regression", {**files, path: after}, ["Baseline"])
+            patch["test"] = test
+            last = ["Regression"]
+            tests_ok = test["state"] == "Passed" and base["state"] == "Passed"
+            if test["state"] == "Failed" and base["state"] == "Passed":
+                record(
+                    dict(
+                        path=path,
+                        line=min(f["line"], len(after.splitlines())),
+                        severity="High",
+                        title="Regression test failed",
+                        role="QA",
+                        status="Needs review",
+                        origin="Isolated pytest",
+                        evidence=test["summary"][:900],
+                        impact="Tests passed on the original and failed on the edited copy.",
+                        fix="Compare the failing test with the proposed change.",
+                        explanation="A previously passing test failed after the edit.",
+                    )
+                )
+        verified = not remaining and tests_ok
+        for secondary in [False, True] if self.cfg.secondary else [False]:
+            name = "Second opinion" if secondary else "Self-review"
+            review = self.invoke(
+                name,
+                "Remediation",
+                last,
+                dict(
+                    context,
+                    phase="review",
+                    after=excerpt(after, f["line"]),
+                    diff=patch["diff"],
+                    tests=r["tests"],
+                    checksAfter=checks[:20],
+                    reviewer=name,
+                ),
+                secondary=secondary,
+            )
+            if not review:
+                raise Blocked("Increase the budget to finish reviewing the change.")
+            info["reviews"].append(
+                dict(
+                    name=name,
+                    summary=review["summary"][:1000],
+                    resolved=review["resolved"],
+                )
+            )
+            verified = verified and review["resolved"] and not review["findings"]
+            for item in review["findings"]:
+                if (
+                    item["path"] == path
+                    and 1 <= item["line"] <= len(after.splitlines())
+                    and item["evidence"].strip()
+                ):
+                    record(
+                        dict(item, role="Remediation", origin=name, status="Suspected")
+                    )
+            last = [name]
+        if verified and not r["findings"]:
+            patch["state"] = "Pending"
+            info["outcome"] = (
+                (
+                    "Local check cleared. "
+                    if f["origin"] == "Local checks"
+                    else "Model review only. Verify the result manually. "
+                )
+                + ("Pytest passed. " if r["tests"] else "Pytest not run. ")
+                + "Review the diff before applying."
+            )
+        else:
+            patch["state"] = "Rejected"
+            info["outcome"] = "Change withheld. " + (
+                "The original check still fails."
+                if remaining
+                else "Check the test results."
+                if not tests_ok
+                else "Review the new findings and reviewer notes."
+            )
+        self.node("Report", last)["state"] = "Completed"

@@ -31,6 +31,13 @@ class Store:
                 (kind, key, json.dumps(value)),
             )
 
+    def batch(self, *documents):
+        with self.lock, self.db:
+            self.db.executemany(
+                "INSERT OR REPLACE INTO docs VALUES (?,?,?)",
+                [(kind, key, json.dumps(value)) for kind, key, value in documents],
+            )
+
     def get(self, kind, key, default=None):
         with self.lock:
             row = self.db.execute(
@@ -59,6 +66,7 @@ class Store:
                 and r["id"] != run_id
                 and r["state"] == "Completed"
                 and not r["benchmark"]
+                and not r.get("fix")
             ),
             None,
         )

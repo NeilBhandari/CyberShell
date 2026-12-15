@@ -1,0 +1,75 @@
+.fix-row,
+.review-summary,
+.key-input {
+  border: 1px solid var(--border);
+  background: #12131c;
+  border-radius: 12px;
+  padding: 16px;
+  line-height: 1.55;
+}
+.fix-row {
+  margin: 16px 0;
+}
+.fix-row strong,
+.size-label {
+  color: #85ddbe;
+}
+.fix-row.caution {
+  background: #241f1b;
+  border-color: #513e2b;
+}
+.caution strong,
+.size-label.large {
+  color: #efbb7b;
+}
+.size-label.manual {
+  color: #b2b6c8;
+}
+.size-label {
+  font-size: 12px;
+  font-weight: 600;
+}
+.fix-row svg {
+  vertical-align: middle;
+  margin-right: 6px;
+}
+.key-input input {
+  flex: 1;
+  min-width: 170px;
+}
+.key-input small,
+.review-summary small,
+.delivery small,
+.delivery label {
+  margin-top: 8px;
+}
+.delivery summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+.delivery pre {
+  max-height: 240px;
+  overflow: auto;
+}
+.project-actions {
+  gap: 8px;
+}
+.project-actions .btn,
+.project-actions button {
+  padding: 9px 12px;
+}
+.dialog code,
+.review-summary,
+.key-input,
+.dialog small {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 650px) {
+  .fix-row {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .fix-row .grow {
+    flex: auto;
+  }
+}

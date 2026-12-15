@@ -19,7 +19,7 @@ def identifier():
     return uuid.uuid4().hex[:12]
 
 
-def create(store, req: Audit):
+def create(store, req: Audit, *, persist=True):
     project = store.get("project", req.project)
     if not project:
         raise ValueError("Choose a repository.")
@@ -41,6 +41,7 @@ def create(store, req: Audit):
         **{**req.model_dump(exclude={"tests"}), "calls": 0},
         id=identifier(),
         name=project["name"],
+        head=None if req.benchmark else project.get("head"),
         revision=project.get("revision"),
         started=time.time(),
         executeTests=req.tests,
@@ -61,7 +62,8 @@ def create(store, req: Audit):
         generated="",
         usage=[],
     )
-    store.put("run", run["id"], run)
+    if persist:
+        store.put("run", run["id"], run)
     return run
 
 
@@ -195,11 +197,18 @@ class Engine:
                 self.r["tasks"].append(task)
             return task
 
-    def invoke(self, name, role, parents, context):
+    def invoke(self, name, role, parents, context, secondary=False):
+        config = self.cfg
+        if secondary:
+            config = self.cfg.model_copy(
+                deep=True, update=self.cfg.secondary.model_dump()
+            )
+            config.profiles[role].model = config.profiles[role].effort = ""
         with self.lock:
             if name in self.r["results"]:
                 return self.r["results"][name]
             task = self.node(name, parents, role)
+            task.update(model=config.selection(role)[0], provider=config.provider)
         for attempt in range(1 + self.cfg.retries):
             with self.lock:
                 self.check()
@@ -219,7 +228,7 @@ class Engine:
                 result, usage = self.runtime.invoke(
                     role,
                     context,
-                    self.cfg,
+                    config,
                     lambda: (
                         self.cancel.is_set()
                         or self.halt.is_set()
@@ -229,7 +238,12 @@ class Engine:
                 self.check()
                 with self.lock:
                     self.r["usage"].append(
-                        {"name": name, "model": task["model"], **usage}
+                        {
+                            "name": name,
+                            "model": task["model"],
+                            "provider": config.provider,
+                            **usage,
+                        }
                     )
                     result = sanitize(result)
                     self.r["results"][name] = result
@@ -288,6 +302,10 @@ class Engine:
         r = self.r
         project = self.db.get("project", r["project"])
         task = self.node("Inventory", [])
+        if r["benchmark"]:
+            project.pop("head", None)
+        if r.get("head") != project.get("head"):
+            raise Blocked("Working copy changed. Start a new audit.")
         files, hashes, summary = project_source(self.db, project)
         full = files
         if r.get("revision") != project.get("revision"):
@@ -425,9 +443,8 @@ class Engine:
             )
             r["strategy"] = plan.get("strategy", "")
             roles = [a for a in dict.fromkeys(plan.get("agents", [])) if a in allowed]
-            roles = roles[
-                : max(0, self.cfg.calls - 1 - (1 if self.cfg.calls >= 3 else 0))
-            ]
+            reserve = 2 if self.cfg.secondary else int(self.cfg.calls >= 3)
+            roles = roles[: max(0, self.cfg.calls - 1 - reserve)]
         else:
             return ["Local checks"]
         parents = ["Inventory"] if solo else ["Orchestrator"]
@@ -464,6 +481,18 @@ class Engine:
         last = roles or parents
         if r["findings"] and not solo:
             findings = r["findings"][:24]
+            second_context = (
+                json.loads(
+                    json.dumps(
+                        dict(
+                            findings=findings,
+                            files=context_files(files, "Verification", findings),
+                        )
+                    )
+                )
+                if self.cfg.secondary
+                else None
+            )
             result = self.invoke(
                 "Verification",
                 "Verification",
@@ -489,6 +518,35 @@ class Engine:
                         revisit.setdefault(item["role"], []).append(item)
                 elif item["status"] == "Suspected":
                     item["status"] = "Supported"
+            if second_context:
+                second = self.invoke(
+                    "Second opinion",
+                    "Verification",
+                    last,
+                    second_context,
+                    secondary=True,
+                )
+                if not second:
+                    raise Blocked("Increase the budget to run the secondary reviewer.")
+                last = ["Second opinion"]
+                primary = {v["id"]: v["decision"] for v in result.get("decisions", [])}
+                for verdict in second.get("decisions", []):
+                    item = next((f for f in findings if f["id"] == verdict["id"]), None)
+                    if item:
+                        item["secondReview"] = (
+                            verdict["decision"] + " · " + verdict["reason"][:700]
+                        )
+                        if primary.get(item["id"]) != verdict["decision"]:
+                            item["status"] = "Needs review"
+                for item in r["findings"]:
+                    if (
+                        sum(v["id"] == item["id"] for v in second.get("decisions", []))
+                        != 1
+                    ):
+                        item.update(
+                            status="Needs review",
+                            secondReview="No unique second opinion. Review manually.",
+                        )
             for role, items in revisit.items():
                 name = role + " follow-up"
                 new = self.invoke(
@@ -531,7 +589,14 @@ class Engine:
                     )
             merge(
                 self.r["findings"],
-                dict(finding, role=role, status="Suspected", origin="Codex"),
+                dict(
+                    finding,
+                    role=role,
+                    status="Suspected",
+                    origin="Codex"
+                    if self.cfg.provider == "chatgpt"
+                    else self.cfg.provider,
+                ),
             )
         code = result.get("pytest_code", "")
         if role in ("QA", "Performance") and code and len(code) < 6000:

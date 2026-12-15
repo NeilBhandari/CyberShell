@@ -4,13 +4,33 @@ export type Profile = {
   enabled: boolean;
   guidance: string;
 };
-export type Provider = "chatgpt" | "ollama" | "lmstudio";
+export type Provider =
+  "chatgpt" | "ollama" | "lmstudio" | "anthropic" | "openrouter" | "xai";
 export const providerNames = {
   chatgpt: "ChatGPT",
   ollama: "Ollama",
   lmstudio: "LM Studio",
+  anthropic: "Claude",
+  openrouter: "OpenRouter",
+  xai: "Grok",
 };
+export const paid = (p: Provider) =>
+  ["anthropic", "openrouter", "xai"].includes(p);
+export type Connection = { provider: Provider; model: string; effort: string };
+export function destination(c: Connection) {
+  return (
+    providerNames[c.provider] +
+    " · " +
+    pretty(c.model) +
+    (paid(c.provider)
+      ? " (API charges may apply)"
+      : c.provider === "chatgpt"
+        ? " (ChatGPT allowance)"
+        : " (local server)")
+  );
+}
 export type Settings = {
+  secondary?: Connection | null;
   provider: Provider;
   model: string;
   effort: string;
@@ -34,6 +54,7 @@ export type Project = {
   name: string;
   path: string;
   sample: boolean;
+  head?: string;
   github?: boolean;
   revision?: string;
   imported?: number;
@@ -52,6 +73,11 @@ export type Finding = {
   evidence: string;
   explanation: string;
   review?: string;
+  secondReview?: string;
+  fixedBy?: string;
+  fixSize: string;
+  caution: string;
+  afterFix?: { audit: string; issue: string; title: string; run: string };
 };
 export type Test = { name: string; state: string; summary: string };
 export type Run = {
@@ -59,6 +85,16 @@ export type Run = {
   name: string;
   project: string;
   mode: string;
+  head?: string;
+  fix?: {
+    audit: string;
+    issue: string;
+    title: string;
+    size: string;
+    outcome: string;
+    notes: string;
+    reviews: { name: string; summary: string; resolved: boolean }[];
+  };
   started: number;
   state: string;
   error: string;
@@ -74,6 +110,7 @@ export type Run = {
     name: string;
     parents: string[];
     role?: string;
+    provider?: Provider;
     seconds: number;
     model: string;
     state: string;
@@ -81,6 +118,7 @@ export type Run = {
   usage: {
     name: string;
     model: string;
+    provider?: Provider;
     input_tokens?: number;
     output_tokens?: number;
     cached_input_tokens?: number;
@@ -155,7 +193,7 @@ export function download(text: string, name: string) {
 }
 export const alive = (r: Run) => ["Running", "Queued"].includes(r.state);
 export const active = (r: Run) =>
-  r.findings.filter((f) => f.status !== "Rejected");
+  r.findings.filter((f) => f.status !== "Rejected" && f.status !== "Fixed");
 export const date = (s: number) =>
   new Date(s * 1000).toLocaleString(undefined, {
     month: "short",

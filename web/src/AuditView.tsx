@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { FixAction, ExportButton, Workspace } from "./Actions";
+import { useState, useContext } from "react";
 import {
   ChevronDown,
   Code2,
@@ -19,15 +20,25 @@ import {
 } from "./api";
 
 import { roles, Badge, Icon, levels } from "./components";
-export function Findings({ runs }: { runs: Run[] }) {
-  const [q, setQ] = useState(""),
+export function Findings({ runs, focus }: { runs: Run[]; focus?: string }) {
+  const [q, setQ] = useState(focus || ""),
     [level, setLevel] = useState("");
   const rows = runs
     .flatMap((r) => r.findings.map((f) => ({ r, f })))
     .filter(
       ({ r, f }) =>
         (!level || f.severity === level) &&
-        [f.title, f.path, f.role, f.status, r.name]
+        [
+          f.title,
+          f.path,
+          f.role,
+          f.status,
+          r.name,
+          f.afterFix?.title,
+          f.afterFix?.issue,
+          f.afterFix ? "Fix it now" : "",
+          f.id,
+        ]
           .join(" ")
           .toLowerCase()
           .includes(q.toLowerCase()),
@@ -56,7 +67,11 @@ export function Findings({ runs }: { runs: Run[] }) {
       </div>
       {!rows.length && <p className="empty">No matching findings.</p>}
       {rows.map(({ r, f }) => (
-        <details className="card issue" key={r.id + f.id}>
+        <details
+          className="card issue"
+          key={r.id + f.id}
+          open={f.id === focus || undefined}
+        >
           <summary>
             <Badge>{f.severity}</Badge>
             <span className="grow">
@@ -65,6 +80,13 @@ export function Findings({ runs }: { runs: Run[] }) {
                 {r.name} / {f.path}:{f.line} &nbsp;·&nbsp; {f.role}{" "}
                 &nbsp;·&nbsp; {f.origin}
               </small>
+            </span>
+            <span className={"size-label " + f.fixSize.toLowerCase()}>
+              {f.afterFix
+                ? "After fix"
+                : f.fixSize === "Manual"
+                  ? "Manual"
+                  : f.fixSize + " fix"}
             </span>
             <Badge>{f.status}</Badge>
             <ChevronDown />
@@ -80,6 +102,13 @@ export function Findings({ runs }: { runs: Run[] }) {
             <p className="explanation" title={f.explanation}>
               {f.explanation}
             </p>
+            <FixAction r={r} f={f} />
+            {f.secondReview && (
+              <>
+                <h4>Second opinion</h4>
+                <p>{f.secondReview}</p>
+              </>
+            )}
             {f.review && (
               <>
                 <h4>Independent review</h4>
@@ -117,12 +146,22 @@ export function Findings({ runs }: { runs: Run[] }) {
 }
 export function AuditView({
   run: r,
+  focus,
   action,
 }: {
   run: Run;
+  focus?: string;
   action: (path: string, data: unknown) => void;
 }) {
-  const [tab, setTab] = useState("Workflow");
+  const [tab, setTab] = useState(
+    focus
+      ? "Findings"
+      : r.fix && r.state === "Completed" && r.patches.length
+        ? "Patches"
+        : "Workflow",
+  );
+  const { data } = useContext(Workspace);
+  const project = data.projects.find((p) => p.id === r.project);
   const base = "audits/" + r.id + "/";
   const a = r.architecture;
   return (
@@ -131,7 +170,8 @@ export function AuditView({
         <div className="row wrap">
           <div className="inline">
             <Badge>{r.state}</Badge>
-            {r.mode} audit · {date(r.started)}
+            {r.mode}
+            {!r.fix && " audit"} · {date(r.started)}
             {r.mode !== "Quick" &&
               " · " + providerNames[r.settings.provider ?? "chatgpt"]}
           </div>
@@ -168,7 +208,7 @@ export function AuditView({
               href={
                 "#Repositories/" +
                 r.project +
-                (r.revision ? "?audit=" + r.id : "")
+                (r.revision || r.fix ? "?audit=" + r.id : "")
               }
             >
               <Code2 />
@@ -180,13 +220,56 @@ export function AuditView({
             </a>
           </div>
         </div>
+        {r.fix && (
+          <div className="review-summary">
+            <div className="row wrap">
+              <h3>{r.fix.title}</h3>
+              <a
+                className="link"
+                href={"#" + r.fix.audit + "/finding/" + r.fix.issue}
+              >
+                Original finding · #{r.fix.issue}
+              </a>
+            </div>
+            <small>
+              {r.fix.size} fix {r.fix.notes && " · " + r.fix.notes}
+            </small>
+            {r.fix.reviews.map((v) => (
+              <p key={v.name}>
+                <strong>
+                  {v.name} · {v.resolved ? "Resolved" : "Needs work"}
+                </strong>
+                <br />
+                {v.summary}
+              </p>
+            ))}
+            <div className="row wrap">
+              <strong>{r.fix.outcome}</strong>
+              {r.state === "Completed" &&
+                r.patches.length > 0 &&
+                tab !== "Patches" && (
+                  <button onClick={() => setTab("Patches")}>
+                    Review changes
+                  </button>
+                )}
+              {r.findings.length > 0 && (
+                <button onClick={() => setTab("Findings")}>
+                  New findings ({r.findings.length})
+                </button>
+              )}
+              {project && project.head === r.id && (
+                <ExportButton project={project} />
+              )}
+            </div>
+          </div>
+        )}
         {r.error && <p className="warning">{r.error}</p>}
         <div className="facts">
           {[
             ["Files in scope", (a.inScope ?? "—") + " / " + (a.files ?? "—")],
             ["Findings", active(r).length],
             [
-              "Codex calls",
+              "Model calls",
               r.calls + " / " + (r.mode === "Quick" ? 0 : r.settings.calls),
             ],
             ["Elapsed", duration(r)],
@@ -238,6 +321,7 @@ export function AuditView({
                     {t.parents.length
                       ? "After " + t.parents.join(" + ")
                       : "Root task"}{" "}
+                    {t.provider && " · " + providerNames[t.provider]}
                     {t.model && " · " + pretty(t.model)}
                   </small>
                 </span>
@@ -259,7 +343,7 @@ export function AuditView({
           </section>
         </div>
       )}
-      {tab === "Findings" && <Findings runs={[r]} />}
+      {tab === "Findings" && <Findings focus={focus} runs={[r]} />}
       {tab === "Tests" && (
         <>
           <section className="card pad">
@@ -323,8 +407,9 @@ export function AuditView({
                 After · {p.test?.state || "Untested"}
               </p>
               <small>
-                Approval enables export only. CyberShell never writes to your
-                repository.
+                {r.fix
+                  ? "Approval updates the CyberShell working copy for future audits and exports. The original stays unchanged."
+                  : "Approval enables patch export only. The original stays unchanged."}
               </small>
               <div className="actions">
                 {p.state === "Pending" &&
@@ -337,7 +422,11 @@ export function AuditView({
                         action(base + "patch/" + p.id, { state: v })
                       }
                     >
-                      {v === "Approved" ? "Approve export" : "Reject"}
+                      {v === "Approved"
+                        ? r.fix
+                          ? "Apply to working copy"
+                          : "Approve export"
+                        : "Reject"}
                     </button>
                   ))}
                 {p.state === "Approved" && (
@@ -369,13 +458,16 @@ export function AuditView({
       )}
       {tab === "Usage" && (
         <section className="card pad">
-          <h3>Codex usage</h3>
+          <h3>Model usage</h3>
           {!r.usage.length && <p>No token measurements reported.</p>}
           {r.usage.map((u) => (
             <div className="task" key={u.name}>
               <span className="grow">
                 {u.name}
-                <small>{u.model}</small>
+                <small>
+                  {u.provider && providerNames[u.provider] + " · "}
+                  {u.model}
+                </small>
               </span>
               {u.input_tokens ?? "—"} input · {u.output_tokens ?? "—"} output ·{" "}
               {u.cached_input_tokens ?? "—"} cached

@@ -32,13 +32,13 @@ def slug(url):
     return owner + "/" + name
 
 
-def download(repo):
+def download(repo, ref="HEAD"):
     deadline = time.monotonic() + 45
     body = io.BytesIO()
     try:
         with httpx.stream(
             "GET",
-            "https://codeload.github.com/" + repo + "/zip/HEAD",
+            "https://codeload.github.com/" + repo + "/zip/" + ref,
             headers={"Accept-Encoding": "identity"},
             timeout=12,
             follow_redirects=False,

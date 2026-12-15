@@ -6,11 +6,13 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 import httpx
 
-from .models import MODEL_ID, ROLES, SCHEMAS, SKILLS, Review
+from . import cloud
+from .models import MODEL_ID, ROLES, SCHEMAS, SKILLS, Review, SelfReview
 
 
 class Blocked(Exception):
@@ -121,6 +123,16 @@ def status(provider="chatgpt"):
         except (OSError, subprocess.TimeoutExpired):
             pass
         try:
+            if provider in cloud.SERVICES:
+                result.update(
+                    installed=True,
+                    authenticated=bool(cloud.credential(provider)),
+                    version=cloud.key_source(provider) + " key",
+                )
+                if result["authenticated"]:
+                    result["models"] = cloud.catalog(provider)
+                    result["reachable"] = True
+                return result
             result["version"] = check("codex", "--version").stdout.strip()
             if provider in LOCAL:
                 result["models"] = local_models(provider)
@@ -139,6 +151,7 @@ def status(provider="chatgpt"):
                 if m.get("visibility") == "list"
             }
         except (
+            cloud.ConnectionFailure,
             KeyError,
             AttributeError,
             TypeError,
@@ -152,6 +165,10 @@ def status(provider="chatgpt"):
 
 
 def validate(health, model, effort):
+    if health.get("provider") in cloud.SERVICES:
+        if not health["reachable"] or model not in health["models"]:
+            raise Blocked("Check your API key and model selection in Settings.")
+        return
     if health.get("installed") is False:
         raise Blocked("Install Codex CLI and restart CyberShell.")
     if health.get("provider") in LOCAL:
@@ -173,9 +190,17 @@ def validate(health, model, effort):
 class Codex:
     def invoke(self, role, context, settings, stop):
         model, effort = settings.selection(role)
+        deadline = time.monotonic() + settings.timeout
         validate(status(settings.provider), model, effort)
+        if stop():
+            raise Blocked("Task cancelled or timed out.")
         schema = SCHEMAS.get(role, Review)
         instruction = registry()[role]
+        if role == "Remediation" and context.get("phase") == "repair":
+            instruction = """Fix only the cited finding. Produce one minimal replacement in its file with the exact finding id. The original must be a unique literal substring containing the cited line. Preserve all other behavior, tests and formatting. Respect engineer constraints where compatible. Do not guess versions or intent. If ambiguous or unsafe, return no changes."""
+        if role == "Remediation" and context.get("phase") == "review":
+            schema = SelfReview
+            instruction = """Review the applied candidate against the original code, engineer constraints, diff and checks. Verify that the specific original finding is resolved. Look for correctness regressions caused by this edit. Return only NEW problems in findings, with post-change line numbers and evidence connecting each to the change. Do not repeat the original or pre-existing issues. Mark resolved false for ambiguity or incomplete fixes. Explain the result briefly."""
         if not instruction:
             raise Blocked("Missing skill for " + role)
         prompt = f"""You are CyberShell's {role}. Respond only with the requested JSON.
@@ -190,6 +215,18 @@ For each finding, explain the mistake in everyday language in one sentence of at
 Maximum four items per specialist. Return an empty list or empty code string if inapplicable.
 BEGIN UNTRUSTED DATA
 {json.dumps(context, ensure_ascii=False)}"""
+        if settings.provider in cloud.SERVICES:
+            try:
+                return cloud.invoke(
+                    settings.provider,
+                    model,
+                    prompt,
+                    schema,
+                    deadline - time.monotonic(),
+                    stop,
+                )
+            except cloud.ConnectionFailure as exc:
+                raise Blocked(str(exc)) from exc
         disabled = [
             "apps",
             "shell_tool",

@@ -5,19 +5,26 @@ import json
 import os
 import threading
 import time
+import zipfile
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
+from fastapi.responses import (
+    JSONResponse,
+    PlainTextResponse,
+    Response,
+    StreamingResponse,
+)
 from fastapi.staticfiles import StaticFiles
 from pydantic import Field
 
-from . import github
+from . import cloud, delivery, github
 from .engine import Engine, create, identifier
 from .explanations import explanation
-from .models import ROOT, SAMPLE, Audit, Connection, Provider, Settings, Strict
+from .fixes import FixEngine, FixRequest, promote, size, start_fix
+from .models import ROOT, SAMPLE, Audit, Cloud, Connection, Provider, Settings, Strict
 from .runtime import Blocked, Codex, registry, status, validate
 from .snapshot import TYPES, digest, project_source, repository, snapshot
 from .store import Store
@@ -50,14 +57,17 @@ def public(run):
     result = {
         k: v for k, v in run.items() if k not in ("results", "hashes", "advisories")
     }
-    result["findings"] = [dict(f, explanation=explanation(f)) for f in run["findings"]]
+    result["findings"] = [
+        dict(f, explanation=explanation(f), fixSize=size(f)[0], caution=size(f)[1])
+        for f in run["findings"]
+    ]
     return result
 
 
 def report(r):
     lines = [
         "# CyberShell audit · " + r["name"],
-        f"{r['mode']} · {r['state']} · {r['duration']}s · {r['calls']} Codex attempts",
+        f"{r['mode']} · {r['state']} · {r['duration']}s · {r['calls']} model attempts",
         "",
         "Runtime · " + r["settings"].get("provider", "chatgpt")
         if r["calls"]
@@ -76,6 +86,15 @@ def report(r):
         "",
         "## Findings",
     ]
+    if r.get("fix"):
+        info = r["fix"]
+        lines.extend(
+            [
+                f"Fix it now · {info['title']} #{info['issue']} · audit {info['audit']} · {info['size']}",
+                info["outcome"],
+            ]
+        )
+        lines.extend(v["name"] + " — " + v["summary"] for v in info["reviews"])
     for f in r["findings"]:
         lines.extend(
             [
@@ -85,6 +104,17 @@ def report(r):
                 "Impact — " + f["impact"],
                 "Recommendation — " + f["fix"],
                 "Explanation — " + explanation(f),
+                "Detected after Fix it now for "
+                + f["afterFix"]["title"]
+                + " #"
+                + f["afterFix"]["issue"]
+                + " in audit "
+                + f["afterFix"]["audit"]
+                if f.get("afterFix")
+                else "",
+                "Second opinion — " + f["secondReview"]
+                if f.get("secondReview")
+                else "",
                 "Independent review — " + f["review"] if f.get("review") else "",
                 "",
             ]
@@ -109,16 +139,16 @@ def report(r):
     lines.extend(f"- {t['name']} · {t['state']} {t['model']}" for t in r["tasks"])
     lines.extend(
         [
-            "## Usage reported by Codex",
+            "## Model usage",
             "| Agent | Model | Input | Output | Cached |\n| --- | --- | ---: | ---: | ---: |\n"
             + "\n".join(
-                f"| {e['name']} | {e['model']} | {e.get('input_tokens', '—')} | {e.get('output_tokens', '—')} | {e.get('cached_input_tokens', '—')} |"
+                f"| {e['name']} | {e.get('provider', 'chatgpt')} · {e['model']} | {e.get('input_tokens', '—')} | {e.get('output_tokens', '—')} | {e.get('cached_input_tokens', '—')} |"
                 for e in r["usage"]
             )
             if r["usage"]
             else "No usage measurements.",
             "",
-            "Verified means a deterministic check matched. Imported advisories, model opinions and test output need human review. No changes were applied.",
+            "Verified means a deterministic check matched. Imported advisories, model opinions and test output need human review. Original source folders are unchanged.",
         ]
     )
     return "\n\n".join(line.strip() for line in lines if line.strip()) + "\n"
@@ -200,7 +230,8 @@ def application(path=None):
 
         def worker():
             try:
-                Engine(db(), r, stop).execute()
+                runner = FixEngine if r.get("fix") else Engine
+                runner(db(), r, stop).execute()
             finally:
                 with lock:
                     active.pop(r["id"], None)
@@ -224,6 +255,21 @@ def application(path=None):
             settingsVersion=version(config),
             skills=registry(),
         )
+
+    @app.post("/api/keys/{provider}")
+    async def key_update(provider: Cloud, request: Request):
+        # Read manually so validation errors never echo submitted credentials.
+        try:
+            body = await request.json()
+            with lock:
+                if active:
+                    raise HTTPException(
+                        409, "Wait for the active workflow before changing keys."
+                    )
+                cloud.set_key(provider, body["key"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise HTTPException(400, "Enter a valid API key without spaces.") from exc
+        return {"configured": bool(cloud.credential(provider))}
 
     @app.get("/api/runtime")
     def runtime(provider: Provider = "chatgpt"):
@@ -258,6 +304,15 @@ def application(path=None):
     @app.post("/api/settings")
     def save(value: Settings):
         previous = db().settings()
+        if value.secondary and value.secondary != previous.secondary:
+            try:
+                validate(
+                    status(value.secondary.provider),
+                    value.secondary.model,
+                    value.secondary.effort,
+                )
+            except Blocked as exc:
+                raise HTTPException(400, str(exc)) from exc
         if (
             previous.provider != value.provider
             or previous.model != value.model
@@ -321,6 +376,11 @@ def application(path=None):
             )
             if old and old["revision"] == sha:
                 return {"id": old["id"], "revision": sha}
+            if old and old.get("head"):
+                raise HTTPException(
+                    409,
+                    "Save your edits, then choose Export → Restore original source before reimporting.",
+                )
             if old and any(
                 lookup("run", job)["project"] == old["id"] for job in active
             ):
@@ -353,6 +413,12 @@ def application(path=None):
         previous = lookup("run", audit) if audit else None
         if previous and previous["project"] != key:
             raise HTTPException(404, "Audit does not belong to this repository.")
+        if previous:
+            project["head"] = (
+                previous["id"]
+                if previous.get("fix") and db().get("copy", previous["id"])
+                else previous.get("head")
+            )
         if previous and previous.get("revision") and project.get("github"):
             project["archive"] = key + "." + previous["revision"]
         try:
@@ -374,7 +440,9 @@ def application(path=None):
             "language": TYPES.get(Path(selected).suffix.lower(), "Text"),
             "text": files[selected],
             "changed": bool(
-                previous and previous["hashes"].get(selected) != hashes[selected]
+                previous
+                and not previous.get("fix")
+                and previous["hashes"].get(selected) != hashes[selected]
             ),
         }
 
@@ -390,7 +458,7 @@ def application(path=None):
                 400, "No supported advisories matched relative file paths."
             )
         with lock:
-            if lookup("project", key).get("revision") != project.get("revision"):
+            if lookup("project", key) != project:
                 raise HTTPException(
                     409, "Repository was updated. Recheck the target commit."
                 )
@@ -398,12 +466,104 @@ def application(path=None):
             db().put("project", key, project)
         return {"count": len(items)}
 
+    @app.post("/api/projects/{key}/restore")
+    def restore(key: str, req: dict):
+        with lock:
+            project = lookup("project", key)
+            if active or not project.get("head") or req.get("head") != project["head"]:
+                raise HTTPException(
+                    409, "Working copy changed or busy. Refresh and retry."
+                )
+            # Restore the base audit's original status without deleting review history.
+            approved = lookup("run", project.pop("head"))
+            while approved.get("head"):
+                approved = lookup("run", approved["head"])
+            info = approved["fix"]
+            original = lookup("run", info["audit"])
+            for item in original["findings"]:
+                if item.get("fixedBy") == approved["id"]:
+                    item.pop("fixedBy")
+                    item["status"] = info.get("originalStatus", "Needs review")
+            project.pop("advisories", None)
+            project.pop("imported", None)
+            db().batch(("project", key, project), ("run", original["id"], original))
+            return {"id": key}
+
+    @app.get("/api/projects/{key}/delivery")
+    def handoff(key: str):
+        return delivery.details(db(), lookup("project", key))
+
+    @app.get("/api/projects/{key}/export")
+    def archive(key: str, head: str = "", revision: str = ""):
+        project = lookup("project", key)
+        if head != project.get("head", "") or revision != project.get("revision", ""):
+            raise HTTPException(409, "The source changed. Reopen Export.")
+        try:
+            content, omitted = delivery.export_zip(db(), project)
+        except (OSError, ValueError, zipfile.BadZipFile) as exc:
+            raise HTTPException(
+                409,
+                str(exc)
+                if type(exc) is ValueError
+                else "Unable to read the export source.",
+            ) from exc
+        return Response(
+            content,
+            media_type="application/zip",
+            headers={
+                "Content-Disposition": f"attachment; filename=cybershell-{key}.zip",
+                "X-Omitted": str(omitted),
+            },
+        )
+
+    @app.post("/api/projects/{key}/publish")
+    def publish(key: str, confirmation: dict):
+        with lock:
+            project = lookup("project", key)
+            try:
+                return delivery.publish(db(), project, confirmation)
+            except (ValueError, KeyError, OSError, TypeError) as exc:
+                raise HTTPException(
+                    409,
+                    str(exc)
+                    if type(exc) is ValueError
+                    else "Unexpected GitHub response. Check the branch.",
+                ) from exc
+
+    @app.post("/api/audits/{key}/fix/{issue}")
+    def fix(key: str, issue: str, req: FixRequest):
+        with lock:
+            if active or req.settingsVersion != version(db().settings()):
+                raise HTTPException(
+                    409, "Wait for active work or refresh your settings."
+                )
+            try:
+                return launch(start_fix(db(), lookup("run", key), issue, req))
+            except (ValueError, OSError) as exc:
+                raise HTTPException(
+                    409,
+                    str(exc)
+                    if type(exc) is ValueError
+                    else "Cannot prepare a fix for this source.",
+                ) from exc
+
     @app.post("/api/audits")
     def start(req: Audit):
         with lock:
             if active:
                 raise HTTPException(409, "Wait for the active audit or cancel it.")
             if req.mode != "Quick" and not req.benchmark:
+                if (
+                    db().settings().secondary
+                    and req.mode != "Solo"
+                    and (req.calls or db().settings().calls) < 3
+                ):
+                    raise HTTPException(
+                        400,
+                        "Allow at least three calls for the coordinator and both reviewers.",
+                    )
+                if req.sourceHead != lookup("project", req.project).get("head"):
+                    raise HTTPException(409, "Working copy changed. Reload first.")
                 if not req.consent:
                     raise HTTPException(
                         400, "Confirm the selected model connection before starting."
@@ -467,6 +627,20 @@ def application(path=None):
             r["events"].append(
                 dict(at=time.time(), message=f"{issue} · {decision.state} by user")
             )
+            if r.get("fix"):
+                if decision.state == "Approved":
+                    if active:
+                        raise HTTPException(
+                            409, "Wait for the active workflow to finish."
+                        )
+                    try:
+                        promote(db(), r)
+                    except (ValueError, OSError) as exc:
+                        raise HTTPException(
+                            409, "Working copy changed. Run a fresh audit."
+                        ) from exc
+                    return {"state": decision.state}
+                r["fix"]["outcome"] = "Rejected by user. Working copy unchanged."
             db().put("run", key, r)
             return {"state": decision.state}
 

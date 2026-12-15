@@ -1,0 +1,462 @@
+import { createContext, useContext, useState, useEffect } from "react";
+import {
+  Wrench,
+  TriangleAlert,
+  Download,
+  GitBranch,
+  Copy,
+  Archive,
+} from "lucide-react";
+import {
+  api,
+  download,
+  destination,
+  alive,
+  type Finding,
+  type Run,
+  type Project,
+  type State,
+} from "./api";
+import { Modal } from "./components";
+import "./actions.css";
+
+export const Workspace = createContext<{
+  data: State;
+  docker: boolean;
+  refresh: () => Promise<void>;
+  go: (id: string) => void;
+}>(null!);
+
+function useDialog() {
+  const [open, show] = useState(false),
+    [busy, wait] = useState(false),
+    [error, fail] = useState("");
+  useEffect(() => {
+    if (!open || busy) return;
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") show(false);
+    };
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [open, busy]);
+  async function act(fn: () => Promise<void>) {
+    wait(true);
+    fail("");
+    try {
+      await fn();
+    } catch (e) {
+      fail((e as Error).message);
+    } finally {
+      wait(false);
+    }
+  }
+  return {
+    open,
+    show,
+    busy,
+    error,
+    act,
+    close: () => {
+      if (!busy) show(false);
+    },
+  };
+}
+
+export function FixAction({ r, f }: { r: Run; f: Finding }) {
+  const { data, refresh, docker, go } = useContext(Workspace);
+  const { settings: s } = data;
+  const { open, show, busy, error, act, close } = useDialog();
+  const [notes, setNotes] = useState(""),
+    [ack, accept] = useState(false),
+    [tests, test] = useState(false),
+    [version, setVersion] = useState("");
+  const large = f.fixSize === "Large";
+  const project = data.projects.find((p) => p.id === r.project);
+  const prior = data.runs.find(
+    (a) => a.fix?.issue === f.id && a.fix.audit === r.id,
+  );
+  if (f.afterFix)
+    return (
+      <p className="warning">
+        Detected after <b>Fix it now</b> for{" "}
+        <a
+          className="link"
+          href={"#" + f.afterFix.audit + "/finding/" + f.afterFix.issue}
+        >
+          {f.afterFix.title} · #{f.afterFix.issue}
+        </a>
+        .{" "}
+        <a className="link" href={"#" + r.id}>
+          Inspect the withheld change
+        </a>
+      </p>
+    );
+  if (f.fixedBy)
+    return (
+      <a className="link" href={"#" + f.fixedBy}>
+        View applied fix
+      </a>
+    );
+  if (
+    f.status === "Rejected" ||
+    r.benchmark ||
+    r.state !== "Completed" ||
+    r.fix
+  )
+    return null;
+  const stale =
+    (project?.head ?? null) !== (r.head ?? null) ||
+    (project?.revision ?? null) !== (r.revision ?? null);
+  const manual = f.fixSize === "Manual";
+  const disabled = stale || manual || !s.profiles.Remediation.enabled;
+  return (
+    <>
+      <div className={"fix-row row wrap " + (large ? "caution" : "")}>
+        <div className="grow">
+          <strong>
+            {large && <TriangleAlert />}
+            {manual
+              ? "Manual review"
+              : large
+                ? "Large fix · Proceed with caution"
+                : "Small fix"}
+          </strong>
+          <small>
+            {stale
+              ? "The working copy changed. Run a new audit first."
+              : !s.profiles.Remediation.enabled
+                ? "Enable Remediation under Agents."
+                : f.caution}
+          </small>
+          {prior && (
+            <a className="link" href={"#" + prior.id}>
+              Latest fix · {prior.patches[0]?.state || prior.state}
+            </a>
+          )}
+        </div>
+        {!disabled && (
+          <button
+            className="primary"
+            disabled={data.runs.some(alive)}
+            onClick={() => {
+              setVersion(data.settingsVersion);
+              accept(false);
+              test(false);
+              show(true);
+            }}
+          >
+            <Wrench />
+            Fix it now
+          </button>
+        )}
+      </div>
+      {open && (
+        <Modal title="Fix it now" close={close}>
+          <div>
+            <h3>{f.title}</h3>
+            <small>
+              {r.name} / {f.path}:{f.line} · #{f.id}
+            </small>
+          </div>
+          {large && (
+            <label className="check warning">
+              <input
+                type="checkbox"
+                checked={ack}
+                onChange={(e) => accept(e.target.checked)}
+              />
+              I understand this is a large fix. {f.caution}
+            </label>
+          )}
+          <label>
+            {f.role === "Dependency"
+              ? "Reviewed version"
+              : "Engineer notes · Optional"}
+            <textarea
+              rows={3}
+              value={notes}
+              maxLength={1000}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder={
+                f.role === "Dependency"
+                  ? "Enter the exact approved version, e.g. 2.4.1"
+                  : "What behavior should the agent preserve?"
+              }
+            />
+          </label>
+          <div className="review-summary">
+            <strong>
+              Repair and self-review · {s.secondary ? 3 : 2} calls
+            </strong>
+            <small>
+              {destination({
+                ...s,
+                model: s.profiles.Remediation.model || s.model,
+              })}
+            </small>
+            {s.secondary && (
+              <small>Second opinion · {destination(s.secondary)}</small>
+            )}
+          </div>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={tests}
+              disabled={!docker}
+              onChange={(e) => test(e.target.checked)}
+            />
+            Run pytest before and after in Docker
+            {!docker && " · Image unavailable"}
+          </label>
+          <small>
+            Starting sends the finding, notes, prior fix feedback, code
+            excerpts, diff and check results to the models above. You approve
+            the reviewed change before it enters the working copy.
+          </small>
+          {error && <p className="warning">{error}</p>}
+          <button
+            className="primary"
+            disabled={
+              busy ||
+              (large && !ack) ||
+              (f.role === "Dependency" && !notes.trim())
+            }
+            onClick={() =>
+              act(async () => {
+                const result = await api<{ id: string }>(
+                  "audits/" + r.id + "/fix/" + f.id,
+                  {
+                    consent: true,
+                    acknowledged: ack,
+                    notes,
+                    tests,
+                    settingsVersion: version,
+                  },
+                );
+                await refresh();
+                show(false);
+                go(result.id);
+              })
+            }
+          >
+            <Wrench />
+            Start fix and review
+          </button>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+type Delivery = {
+  head?: string;
+  patch: string;
+  paths: string[];
+  branch: string;
+  cli: boolean;
+};
+export function ExportButton({ project: p }: { project: Project }) {
+  const { refresh } = useContext(Workspace);
+  const { open, show, busy, error, act, close } = useDialog();
+  const [info, setInfo] = useState<Delivery>(),
+    [confirm, setConfirm] = useState(""),
+    [url, setUrl] = useState(""),
+    [notice, tell] = useState(""),
+    [reset, setReset] = useState(false);
+  const base = "projects/" + p.id + "/";
+  const filename = "cybershell-" + p.head + ".patch";
+  const commands = info
+    ? [
+        "git switch -c " + info.branch + (p.revision ? " " + p.revision : ""),
+        "git apply --check " + filename,
+        "git apply --index " + filename,
+        "git diff --cached",
+        'git commit -m "Apply reviewed CyberShell fixes"',
+        "git push -u origin " + info.branch,
+      ].join("\n")
+    : "";
+  async function zip() {
+    const res = await fetch(
+      "/api/" +
+        base +
+        "export?" +
+        new URLSearchParams({ head: p.head || "", revision: p.revision || "" }),
+    );
+    if (!res.ok) throw Error((await res.json()).detail);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(await res.blob());
+    a.download = p.name.split("/").pop() + ".zip";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    tell(
+      "ZIP downloaded · " +
+        res.headers.get("X-Omitted") +
+        " files filtered in included folders.",
+    );
+  }
+  return (
+    <>
+      <button
+        onClick={() => {
+          show(true);
+          tell("");
+          setInfo(undefined);
+          setConfirm("");
+          setReset(false);
+          setUrl("");
+          act(async () => setInfo(await api<Delivery>(base + "delivery")));
+        }}
+      >
+        <Download />
+        Export
+      </button>
+      {open && (
+        <Modal title="Export repository" close={close}>
+          <div>
+            <h3>{p.name}</h3>
+            <small>
+              {p.revision
+                ? "GitHub · " + p.revision.slice(0, 10)
+                : p.sample
+                  ? "Sample repository"
+                  : "Local repository"}
+              {p.head ? " · Approved working copy" : " · Original source"}
+            </small>
+          </div>
+          <button className="primary" disabled={busy} onClick={() => act(zip)}>
+            <Archive />
+            Download ZIP
+          </button>
+          <small>
+            Includes approved edits. Skips Git history, generated folders, most
+            hidden files and likely secrets. Review contents before sharing.
+            {p.github && " Downloads the pinned snapshot from GitHub."}
+          </small>
+          {notice && (
+            <small className="connection-ok" role="status">
+              {notice}
+            </small>
+          )}
+          {info?.patch && (
+            <>
+              <details className="delivery">
+                <summary>Review changes · {info.paths.length} files</summary>
+                <pre>{info.patch}</pre>
+              </details>
+              <div className="row wrap">
+                <button onClick={() => download(info.patch, filename)}>
+                  <Download />
+                  Save patch
+                </button>
+                <button
+                  onClick={() =>
+                    act(async () => {
+                      await navigator.clipboard.writeText(commands);
+                      tell("Git commands copied.");
+                    })
+                  }
+                >
+                  <Copy />
+                  Copy Git commands
+                </button>
+              </div>
+              <details className="delivery">
+                <summary>Apply in your checkout</summary>
+                <small>
+                  Place the patch at the root of a clean checkout with origin
+                  configured. Run one line at a time. Stop on errors and inspect
+                  the diff before committing.
+                </small>
+                <pre>{commands}</pre>
+              </details>
+              {p.github && (
+                <div className="stack review-summary">
+                  <h3>Publish a new GitHub branch</h3>
+                  <code>{info.branch}</code>
+                  <small>
+                    Only the approved changes above will be committed on{" "}
+                    {p.revision?.slice(0, 10)}. This may trigger GitHub Actions.
+                    The default branch stays unchanged.
+                  </small>
+                  {!info.cli ? (
+                    <small>
+                      Install GitHub CLI, run gh auth login and restart
+                      CyberShell, or use the commands above.
+                    </small>
+                  ) : url ? (
+                    <a
+                      className="link"
+                      href={url}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Compare on GitHub and open a pull request
+                    </a>
+                  ) : (
+                    <>
+                      <label>
+                        Type {p.name} to confirm
+                        <input
+                          value={confirm}
+                          onChange={(e) => setConfirm(e.target.value)}
+                        />
+                      </label>
+                      <button
+                        disabled={
+                          busy || confirm !== p.name || info.head !== p.head
+                        }
+                        onClick={() =>
+                          act(async () => {
+                            const result = await api<{ url: string }>(
+                              base + "publish",
+                              {
+                                repo: confirm,
+                                head: info.head,
+                                revision: p.revision,
+                              },
+                            );
+                            setUrl(result.url);
+                          })
+                        }
+                      >
+                        <GitBranch />
+                        Publish branch
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+          {info?.head && (
+            <details className="delivery">
+              <summary>Restore original source</summary>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={reset}
+                  onChange={(e) => setReset(e.target.checked)}
+                />
+                I saved my edits. Remove the working copy from future exports
+                and audits. Audit history stays available.
+              </label>
+              <button
+                disabled={!reset || busy}
+                onClick={() =>
+                  act(async () => {
+                    await api(base + "restore", { head: info.head });
+                    await refresh();
+                    show(false);
+                  })
+                }
+              >
+                Restore original
+              </button>
+            </details>
+          )}
+          {error && <p className="warning">{error}</p>}
+        </Modal>
+      )}
+    </>
+  );
+}

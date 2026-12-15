@@ -100,8 +100,18 @@ def project_source(store, project):
         data = store.get("archive", project["archive"])
         if not data:
             raise ValueError("Snapshot unavailable. Re-import this GitHub URL.")
-        return data
-    return snapshot(repository(project["path"]))
+        files, hashes, summary = data
+    else:
+        files, hashes, summary = snapshot(repository(project["path"]))
+    if project.get("head"):
+        for path, edit in store.get("copy", project["head"]).items():
+            if hashes.get(path) != digest(edit["base"]):
+                raise ValueError(
+                    "Original file changed. Export your patch and reconcile it in a clean checkout."
+                )
+            files[path] = edit["text"]
+            hashes[path] = digest(edit["text"])
+    return files, hashes, summary
 
 
 def snapshot(root):

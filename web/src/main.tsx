@@ -1,4 +1,6 @@
-import { ConnectionPanel } from "./ConnectionPanel";
+import { Workspace, ExportButton } from "./Actions";
+import { destination, paid } from "./api";
+import { ConnectionPanel, SecondReviewer } from "./ConnectionPanel";
 import { providerNames } from "./api";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -70,10 +72,10 @@ const descriptions: Record<string, string> = {
   Repositories: "Browse source code, run audits, and import Trivy reports.",
   Audits: "Review past runs or follow an audit in progress.",
   Findings: "Explore observations from every audit, including rejected claims.",
-  Agents: "Customize the instructions and Codex model for each role.",
+  Agents: "Customize the instructions and model for each role.",
   Settings: "Connect models and set execution limits for future audits.",
   Benchmarks: "Compare detection on the same four-file sample repository.",
-  Usage: "Track measured Codex usage and execution budgets.",
+  Usage: "Track measured model usage and execution budgets.",
 };
 function App() {
   const [data, set] = useState<State>(),
@@ -101,6 +103,7 @@ function App() {
     agree(false);
   }, [
     data?.settingsVersion,
+    data?.projects.find((p) => p.id === project)?.head,
     data?.projects.find((p) => p.id === project)?.revision,
   ]);
   const refresh = () =>
@@ -202,7 +205,7 @@ function App() {
     );
   const { runs, projects, settings } = data,
     profiles = settings.profiles;
-  const detail = runs.find((r) => r.id === route);
+  const detail = runs.find((r) => r.id === route.split("/finding/")[0]);
   const source = projects.find(
     (p) => route.split("?")[0] === "Repositories/" + p.id,
   );
@@ -224,10 +227,14 @@ function App() {
   const latest = runs.filter(
     (r, i) =>
       !r.benchmark &&
+      !r.fix &&
       r.state === "Completed" &&
       runs.findIndex(
         (a) =>
-          a.project === r.project && a.state === "Completed" && !a.benchmark,
+          a.project === r.project &&
+          a.state === "Completed" &&
+          !a.benchmark &&
+          !a.fix,
       ) === i,
   );
   const findings = latest.flatMap(active);
@@ -275,6 +282,7 @@ function App() {
               tests,
               consent,
               settingsVersion: data.settingsVersion,
+              sourceHead: current?.head,
               sourceRevision: current?.revision,
             },
       );
@@ -315,7 +323,11 @@ function App() {
       <>
         <div className={local ? "" : "pair"}>
           <label>
-            {local ? "Local model" : "Codex model"}
+            {paid(draft.provider)
+              ? "API model"
+              : local
+                ? "Local model"
+                : "Codex model"}
             <select
               value={value.model}
               onChange={(e) => patch("model", e.target.value)}
@@ -387,9 +399,11 @@ function App() {
           </>
         )}
         <small>
-          {local
-            ? "Only use a trusted local server. CyberShell won’t switch to ChatGPT if the server is unavailable."
-            : "Saving approves this model and effort for future audits. Higher effort can use more ChatGPT allowance."}
+          {paid(draft.provider)
+            ? "Check pricing and data handling with your API provider before sharing code."
+            : local
+              ? "Only use a trusted local server. CyberShell won’t switch to ChatGPT if the server is unavailable."
+              : "Saving approves this model and effort for future audits. Higher effort can use more ChatGPT allowance."}
         </small>
       </>
     );
@@ -492,839 +506,875 @@ function App() {
     (settings.provider !== "chatgpt" ||
       health.models[settings.model]?.includes(settings.effort));
   return (
-    <div
-      className={
-        "app " + (collapsed ? "compact " : "") + (mobile ? "mobile" : "")
-      }
-    >
-      {mobile && <div className="veil" onClick={() => mobileNav(false)} />}
-      <aside>
-        <div className="brand" onClick={() => go("Overview")}>
-          <img src="/mark.svg" />
-          <span>CyberShell</span>
-        </div>
-        <nav>
-          <small>Workspace</small>
-          {menu(["Overview", "Repositories", "Audits", "Findings"])}
-          <small>Intelligence</small>
-          {menu(["Agents", "Benchmarks", "Usage"])}
-        </nav>
-        <nav className="bottom">
-          {menu(["Settings"])}
-          <button title="Help" onClick={() => open("Quick guide")}>
-            <CircleHelp />
-            <span>Help &amp; guide</span>
-          </button>
-        </nav>
-        <button className="account" onClick={() => go("Settings")}>
-          <span className="avatar">
-            <Terminal />
-          </span>
-          <span>
-            <strong>Local workspace</strong>
-            <small>
-              <i className="dot" />
-              Server online
-            </small>
-          </span>
-          <ChevronDown />
-        </button>
-      </aside>
-      <div className="shell">
-        <header>
-          <button
-            className="bare panel"
-            aria-label="Toggle sidebar"
-            onClick={() =>
-              innerWidth <= 800 ? mobileNav(!mobile) : collapse(!collapsed)
-            }
-          >
-            <PanelLeft />
-          </button>
-          <span className="divider" />
-          <span className="crumb">Workspace</span>
-          <ChevronRight className="crumb" />
-          <b>{page}</b>
-          <button
-            className="search"
-            aria-label="Search workspace"
-            onClick={() => open("Search")}
-          >
-            <Search />
-            <span>Search workspace...</span>
-            <kbd>Ctrl K</kbd>
-          </button>
-          <button
-            className="bare"
-            aria-label="Recent activity"
-            onClick={() => open("Recent activity")}
-          >
-            <Bell />
-            {running && <i className="dot" />}
-          </button>
-          <button
-            className="avatar user"
-            title="Workspace settings"
-            onClick={() => go("Settings")}
-          >
-            CS
-          </button>
-        </header>
-        <main>
-          <div className="row title">
-            <div>
-              <h1>{source?.name ?? detail?.name ?? page}</h1>
-              <p>
-                {source
-                  ? (source.sample
-                      ? "Sample repository"
-                      : source.github
-                        ? "GitHub · " + viewedRevision?.slice(0, 8)
-                        : "Local repository") + " · Source code"
-                  : detail
-                    ? "Audit " +
-                      detail.id +
-                      " · " +
-                      (detail.revision
-                        ? "GitHub · " + detail.revision.slice(0, 8)
-                        : detail.project === "sample"
-                          ? "Sample repository"
-                          : "Local repository")
-                    : descriptions[page]}
-              </p>
-            </div>
-            {page === "Settings" ? (
-              <button
-                className="primary"
-                disabled={busy || !draft.model}
-                onClick={save}
-              >
-                <Check />
-                Save changes
-              </button>
-            ) : source ? (
-              <button className="primary" onClick={() => newAudit(source.id)}>
-                <Plus />
-                New audit
-              </button>
-            ) : page === "Repositories" ? (
-              <button
-                className="primary"
-                onClick={() => open("Import repository")}
-              >
-                <Plus />
-                Import repository
-              </button>
-            ) : page === "Agents" ? (
-              <button onClick={() => go("Settings")}>
-                <SlidersHorizontal />
-                Defaults
-              </button>
-            ) : page === "Benchmarks" ? (
-              <button className="primary" onClick={() => open("Run benchmark")}>
-                <Play />
-                Run benchmark
-              </button>
-            ) : (
-              <button
-                className="primary"
-                onClick={() => newAudit(detail?.project)}
-              >
-                <Plus />
-                New audit
-              </button>
-            )}
+    <Workspace.Provider value={{ data, refresh, docker: !!health?.docker, go }}>
+      <div
+        className={
+          "app " + (collapsed ? "compact " : "") + (mobile ? "mobile" : "")
+        }
+      >
+        {mobile && <div className="veil" onClick={() => mobileNav(false)} />}
+        <aside>
+          <div className="brand" onClick={() => go("Overview")}>
+            <img src="/mark.svg" />
+            <span>CyberShell</span>
           </div>
-          {error && !modal && <p className="warning">{error}</p>}
-          {source ? (
-            <Source key={source.id} project={source} route={route} />
-          ) : detail ? (
-            <AuditView key={detail.id} run={detail} action={action} />
-          ) : page === "Overview" ? (
-            <>
-              <div className="stats">
-                {stats.map(([label, num, I, color, target]) => (
-                  <button
-                    className="card stat"
-                    key={label}
-                    onClick={() =>
-                      go(
-                        label === "Verified"
-                          ? "Findings/Verified"
-                          : label === "Latest findings"
-                            ? "Findings/Latest"
-                            : target,
-                      )
-                    }
-                  >
-                    <div>
-                      <span>{label}</span>
-                      <b>{num}</b>
-                    </div>
-                    <Icon icon={I} color={color} />
-                  </button>
-                ))}
+          <nav>
+            <small>Workspace</small>
+            {menu(["Overview", "Repositories", "Audits", "Findings"])}
+            <small>Intelligence</small>
+            {menu(["Agents", "Benchmarks", "Usage"])}
+          </nav>
+          <nav className="bottom">
+            {menu(["Settings"])}
+            <button title="Help" onClick={() => open("Quick guide")}>
+              <CircleHelp />
+              <span>Help &amp; guide</span>
+            </button>
+          </nav>
+          <button className="account" onClick={() => go("Settings")}>
+            <span className="avatar">
+              <Terminal />
+            </span>
+            <span>
+              <strong>Local workspace</strong>
+              <small>
+                <i className="dot" />
+                Server online
+              </small>
+            </span>
+            <ChevronDown />
+          </button>
+        </aside>
+        <div className="shell">
+          <header>
+            <button
+              className="bare panel"
+              aria-label="Toggle sidebar"
+              onClick={() =>
+                innerWidth <= 800 ? mobileNav(!mobile) : collapse(!collapsed)
+              }
+            >
+              <PanelLeft />
+            </button>
+            <span className="divider" />
+            <span className="crumb">Workspace</span>
+            <ChevronRight className="crumb" />
+            <b>{page}</b>
+            <button
+              className="search"
+              aria-label="Search workspace"
+              onClick={() => open("Search")}
+            >
+              <Search />
+              <span>Search workspace...</span>
+              <kbd>Ctrl K</kbd>
+            </button>
+            <button
+              className="bare"
+              aria-label="Recent activity"
+              onClick={() => open("Recent activity")}
+            >
+              <Bell />
+              {running && <i className="dot" />}
+            </button>
+            <button
+              className="avatar user"
+              title="Workspace settings"
+              onClick={() => go("Settings")}
+            >
+              CS
+            </button>
+          </header>
+          <main>
+            <div className="row title">
+              <div>
+                <h1>{source?.name ?? detail?.name ?? page}</h1>
+                <p>
+                  {source
+                    ? (source.sample
+                        ? "Sample repository"
+                        : source.github
+                          ? "GitHub · " + viewedRevision?.slice(0, 8)
+                          : "Local repository") + " · Source code"
+                    : detail
+                      ? "Audit " +
+                        detail.id +
+                        " · " +
+                        (detail.revision
+                          ? "GitHub · " + detail.revision.slice(0, 8)
+                          : detail.project === "sample"
+                            ? "Sample repository"
+                            : "Local repository")
+                      : descriptions[page]}
+                </p>
               </div>
-              <div className="middle">
-                <section className="card hero">
-                  <Art />
-                  <div className="heroContent">
-                    <div className="eyebrow">
-                      <Sparkles />
-                      Agent runtime
-                    </div>
-                    <h2>{pretty(settings.model)}</h2>
-                    <div className="inline">
-                      <span>Codex CLI</span>
-                      <i />{" "}
-                      <span className="cap">
-                        {settings.provider === "chatgpt"
-                          ? settings.effort + " effort"
-                          : providerNames[settings.provider]}
-                      </span>
-                      <i />
-                      {enabled} agents
-                    </div>
-                    <button onClick={() => go("Agents")}>
-                      <SlidersHorizontal />
-                      Configure agents
-                      <ArrowUpRight />
-                    </button>
-                  </div>
-                </section>
-                <Severity items={findings} />
-              </div>
-              {table(runs.slice(0, 5), "Recent audits", true)}
-            </>
-          ) : page === "Repositories" ? (
-            <div className="grid">
-              {projects.map((p) => (
-                <section className="card pad stack" key={p.id}>
-                  <div className="inline">
-                    <Icon icon={FolderGit2} color="blue" />
-                    <a href={"#Repositories/" + p.id} className="repo-title">
-                      {p.name}
-                    </a>
-                    {p.sample && <span className="tag">Sample</span>}
-                    {p.github && (
-                      <span className="tag">
-                        GitHub · {p.revision?.slice(0, 8)}
-                      </span>
-                    )}
-                  </div>
-                  <code title={p.path}>
-                    {p.sample ? "benchmarks/" + p.name : p.path}
-                  </code>
-                  <small>
-                    {runs.filter((r) => r.project === p.id).length} audits ·{" "}
-                    {p.imported || 0} imported advisories
-                  </small>
-                  <div className="row wrap project-actions">
-                    <a className="btn" href={"#Repositories/" + p.id}>
-                      <Code2 />
-                      View code
-                    </a>
-                    <label className="btn">
-                      <Upload />
-                      Trivy JSON
-                      <input
-                        type="file"
-                        hidden
-                        accept=".json"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (file)
-                            run(async () => {
-                              if (file.size > 1900000)
-                                throw Error("Choose a report below 1.9 MB.");
-                              await api(
-                                "projects/" + p.id + "/trivy",
-                                JSON.parse(await file.text()),
-                              );
-                              notify("Advisories attached for future audits");
-                            });
-                        }}
-                      />
-                    </label>
-                    <button onClick={() => newAudit(p.id)}>
-                      New audit
-                      <ArrowRight />
-                    </button>
-                  </div>
-                </section>
-              ))}
-            </div>
-          ) : page === "Audits" ? (
-            table(runs, "Audit history")
-          ) : page === "Findings" ? (
-            route.startsWith("Findings/") ? (
-              <>
-                <div className="row">
-                  <small>
-                    Latest completed audit per repository ·{" "}
-                    {route.endsWith("Verified")
-                      ? "Verified only"
-                      : "Excludes rejected findings"}
-                  </small>
-                  <button onClick={() => go("Findings")}>Full history</button>
-                </div>
-                <Findings
-                  runs={latest.map((r) => ({
-                    ...r,
-                    findings: active(r).filter(
-                      (f) =>
-                        !route.endsWith("Verified") || f.status === "Verified",
-                    ),
-                  }))}
-                />
-              </>
-            ) : (
-              <Findings runs={runs} />
-            )
-          ) : page === "Agents" ? (
-            <>
-              <section className="card row pad wrap">
-                <div className="inline">
-                  <Icon icon={Cpu} />
-                  <div>
-                    <h3>
-                      {pretty(settings.model)} ·{" "}
-                      {settings.provider === "chatgpt"
-                        ? settings.effort
-                        : providerNames[settings.provider]}
-                    </h3>
-                    <small>
-                      {!health
-                        ? "Checking Codex…"
-                        : available
-                          ? providerNames[settings.provider] +
-                            " connected · Model listed"
-                          : "Model unavailable · Check Settings"}
-                    </small>
-                  </div>
-                </div>
-                <button onClick={() => go("Settings")}>
-                  Change default
-                  <ArrowRight />
+              {page === "Settings" ? (
+                <button
+                  className="primary"
+                  disabled={
+                    busy ||
+                    !draft.model ||
+                    (!!draft.secondary && !draft.secondary.model)
+                  }
+                  onClick={save}
+                >
+                  <Check />
+                  Save changes
                 </button>
-              </section>
-              <div className="grid">
-                {Object.entries(profiles).map(([role, p]) => (
+              ) : source ? (
+                <div className="inline wrap">
+                  <ExportButton project={source} />
                   <button
-                    className="card pad role"
-                    key={role}
-                    onClick={() => agent(role)}
+                    className="primary"
+                    onClick={() => newAudit(source.id)}
                   >
-                    <div className="inline">
-                      <Icon icon={roles[role][0]} color={roles[role][1]} />
-                      <h3>{role}</h3>
-                      <Settings2 />
-                    </div>
-                    <p>{roles[role][2]}</p>
-                    <small>
-                      {p.enabled
-                        ? pretty(p.model || settings.model) +
-                          " · " +
-                          (settings.provider === "chatgpt"
-                            ? (p.effort || settings.effort) + " effort"
-                            : providerNames[settings.provider])
-                        : "Disabled"}
-                    </small>
+                    <Plus />
+                    New audit
                   </button>
-                ))}
-              </div>
-            </>
-          ) : page === "Settings" ? (
-            <>
-              <ConnectionPanel
-                saved={settings}
-                draft={draft}
-                health={health}
-                edit={edit}
-                refresh={() => ping((v) => v + 1)}
-              >
-                {fields()}
-              </ConnectionPanel>
-              <section className="card pad stack">
-                <div className="row wrap">
-                  <h3>Execution budgets</h3>
-                  <small>
-                    {health?.docker
-                      ? "Docker · pytest ready"
-                      : "Docker · pytest image unavailable"}
-                  </small>
                 </div>
-                <div className="grid">
-                  {(
-                    [
-                      ["calls", "Agent attempts per audit", 1, 24],
-                      ["parallel", "Concurrent agents", 1, 4],
-                      ["timeout", "Timeout per task (seconds)", 15, 600],
-                      ["retries", "Retries per task", 0, 2],
-                    ] as const
-                  ).map(([k, label, min, max]) => (
-                    <label key={k}>
-                      {label}
-                      <input
-                        type="number"
-                        min={min}
-                        max={max}
-                        value={draft[k]}
-                        onChange={(e) =>
-                          edit({ ...draft, [k]: Number(e.target.value) })
-                        }
-                      />
-                      <small>
-                        {min} – {max}
-                      </small>
-                    </label>
+              ) : page === "Repositories" ? (
+                <button
+                  className="primary"
+                  onClick={() => open("Import repository")}
+                >
+                  <Plus />
+                  Import repository
+                </button>
+              ) : page === "Agents" ? (
+                <button onClick={() => go("Settings")}>
+                  <SlidersHorizontal />
+                  Defaults
+                </button>
+              ) : page === "Benchmarks" ? (
+                <button
+                  className="primary"
+                  onClick={() => open("Run benchmark")}
+                >
+                  <Play />
+                  Run benchmark
+                </button>
+              ) : (
+                <button
+                  className="primary"
+                  onClick={() => newAudit(detail?.project)}
+                >
+                  <Plus />
+                  New audit
+                </button>
+              )}
+            </div>
+            {error && !modal && <p className="warning">{error}</p>}
+            {source ? (
+              <Source key={source.id} project={source} route={route} />
+            ) : detail ? (
+              <AuditView
+                key={route}
+                focus={route.split("/finding/")[1]}
+                run={detail}
+                action={action}
+              />
+            ) : page === "Overview" ? (
+              <>
+                <div className="stats">
+                  {stats.map(([label, num, I, color, target]) => (
+                    <button
+                      className="card stat"
+                      key={label}
+                      onClick={() =>
+                        go(
+                          label === "Verified"
+                            ? "Findings/Verified"
+                            : label === "Latest findings"
+                              ? "Findings/Latest"
+                              : target,
+                        )
+                      }
+                    >
+                      <div>
+                        <span>{label}</span>
+                        <b>{num}</b>
+                      </div>
+                      <Icon icon={I} color={color} />
+                    </button>
                   ))}
                 </div>
-                <small>
-                  Retries count toward your attempt limit. Token counts are
-                  measured after each response.
-                </small>
-              </section>
-            </>
-          ) : page === "Usage" ? (
-            <section className="card table">
-              <div className="row">
-                <h3>Audit consumption</h3>
+                <div className="middle">
+                  <section className="card hero">
+                    <Art />
+                    <div className="heroContent">
+                      <div className="eyebrow">
+                        <Sparkles />
+                        Agent runtime
+                      </div>
+                      <h2>{pretty(settings.model)}</h2>
+                      <div className="inline">
+                        <span>
+                          {paid(settings.provider) ? "API" : "Codex CLI"}
+                        </span>
+                        <i />{" "}
+                        <span className="cap">
+                          {settings.provider === "chatgpt"
+                            ? settings.effort + " effort"
+                            : providerNames[settings.provider]}
+                        </span>
+                        <i />
+                        {enabled} agents
+                      </div>
+                      <button onClick={() => go("Agents")}>
+                        <SlidersHorizontal />
+                        Configure agents
+                        <ArrowUpRight />
+                      </button>
+                    </div>
+                  </section>
+                  <Severity items={findings} />
+                </div>
+                {table(runs.slice(0, 5), "Recent audits", true)}
+              </>
+            ) : page === "Repositories" ? (
+              <div className="grid">
+                {projects.map((p) => (
+                  <section className="card pad stack" key={p.id}>
+                    <div className="inline">
+                      <Icon icon={FolderGit2} color="blue" />
+                      <a href={"#Repositories/" + p.id} className="repo-title">
+                        {p.name}
+                      </a>
+                      {p.sample && <span className="tag">Sample</span>}
+                      {p.github && (
+                        <span className="tag">
+                          GitHub · {p.revision?.slice(0, 8)}
+                        </span>
+                      )}
+                    </div>
+                    <code title={p.path}>
+                      {p.sample ? "benchmarks/" + p.name : p.path}
+                    </code>
+                    <small>
+                      {runs.filter((r) => r.project === p.id).length} audits ·{" "}
+                      {p.imported || 0} imported advisories{" "}
+                      {p.head && " · Approved working copy"}
+                    </small>
+                    <div className="row wrap project-actions">
+                      <a className="btn" href={"#Repositories/" + p.id}>
+                        <Code2 />
+                        View code
+                      </a>
+                      <ExportButton project={p} />
+                      <label className="btn">
+                        <Upload />
+                        Trivy JSON
+                        <input
+                          type="file"
+                          hidden
+                          accept=".json"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file)
+                              run(async () => {
+                                if (file.size > 1900000)
+                                  throw Error("Choose a report below 1.9 MB.");
+                                await api(
+                                  "projects/" + p.id + "/trivy",
+                                  JSON.parse(await file.text()),
+                                );
+                                notify("Advisories attached for future audits");
+                              });
+                          }}
+                        />
+                      </label>
+                      <button onClick={() => newAudit(p.id)}>
+                        New audit
+                        <ArrowRight />
+                      </button>
+                    </div>
+                  </section>
+                ))}
               </div>
-              <div className="scroll">
-                <table>
-                  <thead>
-                    <tr>
-                      {[
-                        "Repository",
-                        "Mode",
-                        "Attempts",
-                        "Model",
-                        "Tokens",
-                        "Time",
-                      ].map((h) => (
-                        <th key={h}>{h}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {runs.map((r) => (
-                      <tr key={r.id} onClick={() => go(r.id)}>
-                        <td>{r.name}</td>
-                        <td>{r.mode}</td>
-                        <td>
-                          {r.calls} /{" "}
-                          {r.mode === "Quick" ? 0 : r.settings.calls}
-                        </td>
-                        <td>
-                          {[...new Set(r.usage.map((u) => u.model))].join(
-                            ", ",
-                          ) || "—"}
-                        </td>
-                        <td>{tokens(r)}</td>
-                        <td>{duration(r)}</td>
-                      </tr>
+            ) : page === "Audits" ? (
+              table(runs, "Audit history")
+            ) : page === "Findings" ? (
+              route.startsWith("Findings/") ? (
+                <>
+                  <div className="row">
+                    <small>
+                      Latest completed audit per repository ·{" "}
+                      {route.endsWith("Verified")
+                        ? "Verified only"
+                        : "Excludes rejected findings"}
+                    </small>
+                    <button onClick={() => go("Findings")}>Full history</button>
+                  </div>
+                  <Findings
+                    runs={latest.map((r) => ({
+                      ...r,
+                      findings: active(r).filter(
+                        (f) =>
+                          !route.endsWith("Verified") ||
+                          f.status === "Verified",
+                      ),
+                    }))}
+                  />
+                </>
+              ) : (
+                <Findings runs={runs} />
+              )
+            ) : page === "Agents" ? (
+              <>
+                <section className="card row pad wrap">
+                  <div className="inline">
+                    <Icon icon={Cpu} />
+                    <div>
+                      <h3>
+                        {pretty(settings.model)} ·{" "}
+                        {settings.provider === "chatgpt"
+                          ? settings.effort
+                          : providerNames[settings.provider]}
+                      </h3>
+                      <small>
+                        {!health
+                          ? "Checking provider…"
+                          : available
+                            ? providerNames[settings.provider] +
+                              " connected · Model listed"
+                            : "Model unavailable · Check Settings"}
+                      </small>
+                    </div>
+                  </div>
+                  <button onClick={() => go("Settings")}>
+                    Change default
+                    <ArrowRight />
+                  </button>
+                </section>
+                <div className="grid">
+                  {Object.entries(profiles).map(([role, p]) => (
+                    <button
+                      className="card pad role"
+                      key={role}
+                      onClick={() => agent(role)}
+                    >
+                      <div className="inline">
+                        <Icon icon={roles[role][0]} color={roles[role][1]} />
+                        <h3>{role}</h3>
+                        <Settings2 />
+                      </div>
+                      <p>{roles[role][2]}</p>
+                      <small>
+                        {p.enabled
+                          ? pretty(p.model || settings.model) +
+                            " · " +
+                            (settings.provider === "chatgpt"
+                              ? (p.effort || settings.effort) + " effort"
+                              : providerNames[settings.provider])
+                          : "Disabled"}
+                      </small>
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : page === "Settings" ? (
+              <>
+                <ConnectionPanel
+                  saved={settings}
+                  draft={draft}
+                  health={health}
+                  edit={edit}
+                  refresh={() => ping((v) => v + 1)}
+                >
+                  {fields()}
+                </ConnectionPanel>
+                <SecondReviewer
+                  saved={settings}
+                  draft={draft}
+                  edit={edit}
+                  recheck={recheck}
+                  refresh={() => ping((v) => v + 1)}
+                />
+                <section className="card pad stack">
+                  <div className="row wrap">
+                    <h3>Execution budgets</h3>
+                    <small>
+                      {health?.docker
+                        ? "Docker · pytest ready"
+                        : "Docker · pytest image unavailable"}
+                    </small>
+                  </div>
+                  <div className="grid">
+                    {(
+                      [
+                        ["calls", "Agent attempts per audit", 1, 24],
+                        ["parallel", "Concurrent agents", 1, 4],
+                        ["timeout", "Timeout per task (seconds)", 15, 600],
+                        ["retries", "Retries per task", 0, 2],
+                      ] as const
+                    ).map(([k, label, min, max]) => (
+                      <label key={k}>
+                        {label}
+                        <input
+                          type="number"
+                          min={min}
+                          max={max}
+                          value={draft[k]}
+                          onChange={(e) =>
+                            edit({ ...draft, [k]: Number(e.target.value) })
+                          }
+                        />
+                        <small>
+                          {min} – {max}
+                        </small>
+                      </label>
                     ))}
-                  </tbody>
-                </table>
-              </div>
-              <p className="pad">
-                Tokens include reported input and output. A dash means no
-                measurement. No billing estimate is inferred.
-              </p>
-            </section>
-          ) : (
-            <>
+                  </div>
+                  <small>
+                    Retries count toward your attempt limit. Token counts are
+                    measured after each response.
+                  </small>
+                </section>
+              </>
+            ) : page === "Usage" ? (
               <section className="card table">
                 <div className="row">
-                  <h3>Orbit API · exact line matching</h3>
-                  <span className="tag">5 labels</span>
+                  <h3>Audit consumption</h3>
                 </div>
                 <div className="scroll">
                   <table>
                     <thead>
                       <tr>
                         {[
-                          "Approach",
-                          "Source",
-                          "Precision",
-                          "Recall",
-                          "FP rate",
-                          "Time",
+                          "Repository",
+                          "Mode",
                           "Attempts",
+                          "Model",
                           "Tokens",
+                          "Time",
                         ].map((h) => (
                           <th key={h}>{h}</th>
                         ))}
                       </tr>
                     </thead>
                     <tbody>
-                      {[
-                        ...runs.filter(
-                          (r) => r.benchmark && r.state === "Completed",
-                        ),
-                        ...comparison,
-                      ].map((r, i) => (
-                        <tr
-                          key={i}
-                          onClick={() =>
-                            r.id ? go(r.id) : open("Recorded " + r.mode)
-                          }
-                        >
+                      {runs.map((r) => (
+                        <tr key={r.id} onClick={() => go(r.id)}>
+                          <td>{r.name}</td>
+                          <td>{r.mode}</td>
                           <td>
-                            {r.mode === "Solo"
-                              ? "Luna alone"
-                              : r.mode === "Quick"
-                                ? "Local checks"
-                                : "Multi-agent"}
+                            {r.calls} /{" "}
+                            {r.mode === "Quick" ? 0 : r.settings.calls}
                           </td>
-                          <td>{r.id ? "Your run" : "Recorded"}</td>
-                          <td>{pct(r.metrics.precision)}</td>
-                          <td>{pct(r.metrics.recall)}</td>
-                          <td>{pct(r.metrics.falsePositive)}</td>
-                          <td>{duration(r)}</td>
-                          <td>{r.calls}</td>
+                          <td>
+                            {[...new Set(r.usage.map((u) => u.model))].join(
+                              ", ",
+                            ) || "—"}
+                          </td>
                           <td>{tokens(r)}</td>
+                          <td>{duration(r)}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
                 <p className="pad">
-                  Recorded runs used the bundled sample. Each non-rejected file
-                  and line pair counts once. A nearby line is a miss, even when
-                  the description is correct. The false-positive denominator
-                  includes all unlabeled lines. This small fixture does not
-                  establish general accuracy.
+                  Tokens include reported input and output. A dash means no
+                  measurement. No billing estimate is inferred.
                 </p>
               </section>
-            </>
-          )}
-        </main>
-      </div>
-      {modal && (
-        <Modal title={modal} close={() => open("")}>
-          {modal === "New audit" ? (
-            <>
-              <label>
-                Repository
-                <select
-                  value={project}
-                  onChange={(e) => {
-                    choose(e.target.value);
-                    agree(false);
-                  }}
-                >
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                      {p.sample ? " · Sample" : ""}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button
-                className="link"
-                onClick={() => open("Import repository")}
-              >
-                <Plus />
-                Import repository
-              </button>
-              <label>Audit mode</label>
-              <div className="modes">
-                {["Quick", "Standard", "Deep"].map((m) => (
-                  <button
-                    key={m}
-                    className={m === mode ? "selected" : ""}
-                    onClick={() => {
-                      select(m);
+            ) : (
+              <>
+                <section className="card table">
+                  <div className="row">
+                    <h3>Orbit API · exact line matching</h3>
+                    <span className="tag">5 labels</span>
+                  </div>
+                  <div className="scroll">
+                    <table>
+                      <thead>
+                        <tr>
+                          {[
+                            "Approach",
+                            "Source",
+                            "Precision",
+                            "Recall",
+                            "FP rate",
+                            "Time",
+                            "Attempts",
+                            "Tokens",
+                          ].map((h) => (
+                            <th key={h}>{h}</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {[
+                          ...runs.filter(
+                            (r) => r.benchmark && r.state === "Completed",
+                          ),
+                          ...comparison,
+                        ].map((r, i) => (
+                          <tr
+                            key={i}
+                            onClick={() =>
+                              r.id ? go(r.id) : open("Recorded " + r.mode)
+                            }
+                          >
+                            <td>
+                              {r.mode === "Solo"
+                                ? "Luna alone"
+                                : r.mode === "Quick"
+                                  ? "Local checks"
+                                  : "Multi-agent"}
+                            </td>
+                            <td>{r.id ? "Your run" : "Recorded"}</td>
+                            <td>{pct(r.metrics.precision)}</td>
+                            <td>{pct(r.metrics.recall)}</td>
+                            <td>{pct(r.metrics.falsePositive)}</td>
+                            <td>{duration(r)}</td>
+                            <td>{r.calls}</td>
+                            <td>{tokens(r)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <p className="pad">
+                    Recorded runs used the bundled sample. Each non-rejected
+                    file and line pair counts once. A nearby line is a miss,
+                    even when the description is correct. The false-positive
+                    denominator includes all unlabeled lines. This small fixture
+                    does not establish general accuracy.
+                  </p>
+                </section>
+              </>
+            )}
+          </main>
+        </div>
+        {modal && (
+          <Modal title={modal} close={() => open("")}>
+            {modal === "New audit" ? (
+              <>
+                <label>
+                  Repository
+                  <select
+                    value={project}
+                    onChange={(e) => {
+                      choose(e.target.value);
                       agree(false);
                     }}
                   >
-                    {m}
-                  </button>
-                ))}
-              </div>
-              <small>
-                {mode === "Quick"
-                  ? "Local checks only. No Codex calls."
-                  : mode === "Deep"
-                    ? "Specialist review, verification and eligible patch proposals."
-                    : "Targeted specialists and an independent evidence review."}
-              </small>
-              {mode !== "Quick" && (
-                <label>
-                  Maximum Codex attempts
-                  <input
-                    type="number"
-                    min={1}
-                    max={24}
-                    value={budget}
-                    onChange={(e) => limit(Number(e.target.value))}
-                  />
-                  <small>
-                    {providerNames[settings.provider]} ·{" "}
-                    {pretty(settings.model)} by default · Role overrides apply
-                  </small>
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                        {p.sample ? " · Sample" : ""}
+                      </option>
+                    ))}
+                  </select>
                 </label>
-              )}
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={incremental}
-                  onChange={(e) => inc(e.target.checked)}
-                />
-                Analyze only changed files when a baseline exists
-              </label>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  disabled={!health?.docker}
-                  checked={tests}
-                  onChange={(e) => test(e.target.checked)}
-                />
-                Run pytest in Docker{" "}
-                {health?.docker ? "" : "· Image unavailable"}
-              </label>
-              {mode !== "Quick" && (
+                <button
+                  className="link"
+                  onClick={() => open("Import repository")}
+                >
+                  <Plus />
+                  Import repository
+                </button>
+                <label>Audit mode</label>
+                <div className="modes">
+                  {["Quick", "Standard", "Deep"].map((m) => (
+                    <button
+                      key={m}
+                      className={m === mode ? "selected" : ""}
+                      onClick={() => {
+                        select(m);
+                        agree(false);
+                      }}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
+                <small>
+                  {mode === "Quick"
+                    ? "Local checks only. No model calls."
+                    : mode === "Deep"
+                      ? "Specialist review, verification and eligible patch proposals."
+                      : "Targeted specialists and an independent evidence review."}
+                </small>
+                {mode !== "Quick" && (
+                  <label>
+                    Maximum model attempts
+                    <input
+                      type="number"
+                      min={1}
+                      max={24}
+                      value={budget}
+                      onChange={(e) => limit(Number(e.target.value))}
+                    />
+                    <small>
+                      {providerNames[settings.provider]} ·{" "}
+                      {pretty(settings.model)} by default · Role overrides apply{" "}
+                      {settings.secondary &&
+                        " · Allow at least 3 attempts for two reviewers."}
+                    </small>
+                  </label>
+                )}
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={incremental}
+                    onChange={(e) => inc(e.target.checked)}
+                  />
+                  Analyze only changed files when a baseline exists
+                </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    disabled={!health?.docker}
+                    checked={tests}
+                    onChange={(e) => test(e.target.checked)}
+                  />
+                  Run pytest in Docker{" "}
+                  {health?.docker ? "" : "· Image unavailable"}
+                </label>
+                {mode !== "Quick" && (
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={consent}
+                      onChange={(e) => agree(e.target.checked)}
+                    />
+                    I authorize sending selected code from {current?.name}
+                    {current?.revision
+                      ? " (" + current.revision.slice(0, 8) + ")"
+                      : ""}{" "}
+                    to {destination(settings)}
+                    {settings.secondary &&
+                      " and the secondary reviewer " +
+                        destination(settings.secondary)}
+                    .
+                  </label>
+                )}
+                <button
+                  className="primary"
+                  disabled={
+                    busy ||
+                    !!running ||
+                    !current ||
+                    (mode !== "Quick" && !consent)
+                  }
+                  onClick={() => start()}
+                >
+                  <Play />
+                  {running ? "Audit in progress" : "Start audit"}
+                </button>
+              </>
+            ) : modal === "Import repository" ? (
+              <>
+                <div className="modes import-tabs">
+                  <button
+                    disabled={busy}
+                    aria-pressed={!github}
+                    onClick={() => {
+                      if (github) {
+                        remote(false);
+                        setPath("");
+                        agree(false);
+                      }
+                    }}
+                  >
+                    <FolderGit2 />
+                    Local folder
+                  </button>
+                  <button
+                    disabled={busy}
+                    aria-pressed={github}
+                    onClick={() => {
+                      if (!github) {
+                        remote(true);
+                        setPath("");
+                        agree(false);
+                      }
+                    }}
+                  >
+                    <Cloud />
+                    GitHub URL
+                  </button>
+                </div>
+                <label>
+                  {github ? "Public repository URL" : "Absolute folder path"}
+                  <input
+                    autoFocus
+                    disabled={busy}
+                    type={github ? "url" : "text"}
+                    key={String(github)}
+                    placeholder={
+                      github
+                        ? "https://github.com/owner/repository"
+                        : "C:\\Projects\\my-app"
+                    }
+                    value={path}
+                    onChange={(e) => {
+                      setPath(e.target.value);
+                      agree(false);
+                    }}
+                  />
+                </label>
+                <small>
+                  {github
+                    ? "Import the latest default-branch snapshot. Reimport the URL to update it. Public projects only, up to 16 MiB compressed. For private repositories, use a local checkout."
+                    : "Paste the full path of a folder on this computer. CyberShell saves the path and reads the current files on each audit."}
+                </small>
                 <label className="check">
                   <input
                     type="checkbox"
                     checked={consent}
                     onChange={(e) => agree(e.target.checked)}
                   />
-                  I authorize sending selected code from {current?.name}
-                  {current?.revision
-                    ? " (" + current.revision.slice(0, 8) + ")"
-                    : ""}{" "}
-                  to{" "}
-                  {settings.provider === "chatgpt"
-                    ? "Codex using my ChatGPT allowance"
-                    : "my " +
-                      providerNames[settings.provider] +
-                      " server through Codex"}
-                  .
+                  I have permission to review this{" "}
+                  {github ? "repository" : "folder"}.
                 </label>
-              )}
-              <button
-                className="primary"
-                disabled={
-                  busy ||
-                  !!running ||
-                  !current ||
-                  (mode !== "Quick" && !consent)
-                }
-                onClick={() => start()}
-              >
-                <Play />
-                {running ? "Audit in progress" : "Start audit"}
-              </button>
-            </>
-          ) : modal === "Import repository" ? (
-            <>
-              <div className="modes import-tabs">
                 <button
-                  disabled={busy}
-                  aria-pressed={!github}
-                  onClick={() => {
-                    if (github) {
-                      remote(false);
+                  disabled={!path || !consent || busy}
+                  className="primary"
+                  onClick={() =>
+                    run(async () => {
+                      const p = await api<{ id: string }>(
+                        github ? "projects/github" : "projects",
+                        {
+                          ...(github ? { url: path } : { path }),
+                          authorized: true,
+                        },
+                      );
                       setPath("");
-                      agree(false);
-                    }
-                  }}
-                >
-                  <FolderGit2 />
-                  Local folder
-                </button>
-                <button
-                  disabled={busy}
-                  aria-pressed={github}
-                  onClick={() => {
-                    if (!github) {
-                      remote(true);
-                      setPath("");
-                      agree(false);
-                    }
-                  }}
-                >
-                  <Cloud />
-                  GitHub URL
-                </button>
-              </div>
-              <label>
-                {github ? "Public repository URL" : "Absolute folder path"}
-                <input
-                  autoFocus
-                  disabled={busy}
-                  type={github ? "url" : "text"}
-                  key={String(github)}
-                  placeholder={
-                    github
-                      ? "https://github.com/owner/repository"
-                      : "C:\\Projects\\my-app"
+                      notify(
+                        "Repository connected. Choose an audit or close to browse the code.",
+                      );
+                      go("Repositories/" + p.id);
+                      newAudit(p.id);
+                    })
                   }
-                  value={path}
-                  onChange={(e) => {
-                    setPath(e.target.value);
-                    agree(false);
-                  }}
-                />
-              </label>
-              <small>
-                {github
-                  ? "Import the latest default-branch snapshot. Reimport the URL to update it. Public projects only, up to 16 MiB compressed. For private repositories, use a local checkout."
-                  : "Paste the full path of a folder on this computer. CyberShell saves the path and reads the current files on each audit."}
-              </small>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={consent}
-                  onChange={(e) => agree(e.target.checked)}
-                />
-                I have permission to review this{" "}
-                {github ? "repository" : "folder"}.
-              </label>
-              <button
-                disabled={!path || !consent || busy}
-                className="primary"
-                onClick={() =>
-                  run(async () => {
-                    const p = await api<{ id: string }>(
-                      github ? "projects/github" : "projects",
-                      {
-                        ...(github ? { url: path } : { path }),
-                        authorized: true,
-                      },
-                    );
-                    setPath("");
-                    notify(
-                      "Repository connected. Choose an audit or close to browse the code.",
-                    );
-                    go("Repositories/" + p.id);
-                    newAudit(p.id);
-                  })
-                }
-              >
-                {busy ? "Importing…" : "Import and configure"}
-                <ArrowRight />
-              </button>
-            </>
-          ) : modal === "Search" ? (
-            <>
-              <input
-                autoFocus
-                value={q}
-                onChange={(e) => search(e.target.value)}
-                placeholder="Find a page, repository or audit…"
-              />
-              {[
-                ...Object.keys(nav).map((n) => [n, n]),
-                ...projects.map((p) => [p.name, "Repositories/" + p.id]),
-                ...runs.map((r) => [
-                  r.name + " · " + r.mode + " · " + date(r.started),
-                  r.id,
-                ]),
-              ]
-                .filter(([n]) => n.toLowerCase().includes(q.toLowerCase()))
-                .slice(0, 12)
-                .map(([label, id]) => (
-                  <button
-                    key={label + id}
-                    className="result"
-                    onClick={() => go(id)}
-                  >
-                    {label}
-                    <ChevronRight />
-                  </button>
-                ))}
-            </>
-          ) : modal === "Recent activity" ? (
-            runs
-              .flatMap((r) => r.events.map((e) => ({ ...e, r })))
-              .sort((a, b) => b.at - a.at)
-              .slice(0, 12)
-              .map((e, i) => (
-                <button key={i} className="result" onClick={() => go(e.r.id)}>
-                  {e.r.name} · {e.message}
-                  <small>{date(e.at)}</small>
-                </button>
-              ))
-          ) : modal === "Quick guide" ? (
-            <>
-              <p>
-                Import a GitHub URL or local folder from Repositories or use the
-                included orbit-api sample. The first sample audit runs locally
-                when the server starts.
-              </p>
-              <p>
-                Quick runs local checks. Standard adds Codex specialists. Deep
-                can suggest patches for verified QA issues. Inspect the audit to
-                export a report or approve a proposed diff.
-              </p>
-              <p>
-                Change the default model in Settings or customize each role
-                under Agents. Choose ChatGPT or a local model server. Keep
-                private code out of AI audits unless sharing is authorized.
-              </p>
-              <button onClick={() => go("Settings")}>
-                Open settings
-                <ArrowRight />
-              </button>
-            </>
-          ) : modal === "Run benchmark" ? (
-            <>
-              <p>
-                Run one approach on the bundled sample with fixed settings. Both
-                agent modes use GPT-6 Luna at low effort through your ChatGPT
-                subscription, even when a local provider is selected.
-              </p>
-              {["Quick", "Solo", "Standard"].map((m) => (
-                <button
-                  key={m}
-                  disabled={busy || !!running}
-                  onClick={() => start(m)}
                 >
-                  {m} ·{" "}
-                  {m === "Quick"
-                    ? "Local only"
-                    : m === "Solo"
-                      ? "Authorize 1 Codex call"
-                      : "Authorize up to 7 calls"}
-                </button>
-              ))}
-            </>
-          ) : modal.startsWith("Recorded ") ? (
-            comparison
-              .find((r) => "Recorded " + r.mode === modal)
-              ?.findings.map((f) => (
-                <div key={f.id}>
-                  {f.title}
-                  <small>
-                    {f.path}:{f.line} · {f.status}
-                  </small>
-                </div>
-              ))
-          ) : (
-            roles[modal] && (
-              <>
-                {fields(modal)}
-                <button className="primary" disabled={busy} onClick={save}>
-                  Save agent
+                  {busy ? "Importing…" : "Import and configure"}
+                  <ArrowRight />
                 </button>
               </>
-            )
-          )}
-          {error && <p className="warning">{error}</p>}
-        </Modal>
-      )}
-      {notice && (
-        <div className="toast">
-          <CircleCheck />
-          {notice}
-        </div>
-      )}
-    </div>
+            ) : modal === "Search" ? (
+              <>
+                <input
+                  autoFocus
+                  value={q}
+                  onChange={(e) => search(e.target.value)}
+                  placeholder="Find a page, repository or audit…"
+                />
+                {[
+                  ...Object.keys(nav).map((n) => [n, n]),
+                  ...projects.map((p) => [p.name, "Repositories/" + p.id]),
+                  ...runs.map((r) => [
+                    r.name + " · " + r.mode + " · " + date(r.started),
+                    r.id,
+                  ]),
+                ]
+                  .filter(([n]) => n.toLowerCase().includes(q.toLowerCase()))
+                  .slice(0, 12)
+                  .map(([label, id]) => (
+                    <button
+                      key={label + id}
+                      className="result"
+                      onClick={() => go(id)}
+                    >
+                      {label}
+                      <ChevronRight />
+                    </button>
+                  ))}
+              </>
+            ) : modal === "Recent activity" ? (
+              runs
+                .flatMap((r) => r.events.map((e) => ({ ...e, r })))
+                .sort((a, b) => b.at - a.at)
+                .slice(0, 12)
+                .map((e, i) => (
+                  <button key={i} className="result" onClick={() => go(e.r.id)}>
+                    {e.r.name} · {e.message}
+                    <small>{date(e.at)}</small>
+                  </button>
+                ))
+            ) : modal === "Quick guide" ? (
+              <>
+                <p>
+                  Import a GitHub URL or local folder from Repositories or use
+                  the included orbit-api sample. The first sample audit runs
+                  locally when the server starts.
+                </p>
+                <p>
+                  Quick runs local checks. Standard adds AI specialists. Deep
+                  can suggest patches for verified QA issues. Inspect the audit
+                  to export a report or approve a proposed diff.
+                </p>
+                <p>
+                  Open a finding and select Fix it now to request a reviewed
+                  change. Approve the diff in Patches. Use Repositories → Export
+                  to download the working copy or publish a branch.
+                </p>
+                <p>
+                  Settings lets you choose models, enter API keys and enable a
+                  second opinion. Only share code with authorized providers.
+                </p>
+                <button onClick={() => go("Settings")}>
+                  Open settings
+                  <ArrowRight />
+                </button>
+              </>
+            ) : modal === "Run benchmark" ? (
+              <>
+                <p>
+                  Run one approach on the bundled sample with fixed settings.
+                  Both agent modes use GPT-6 Luna at low effort through your
+                  ChatGPT subscription, even when a local provider is selected.
+                </p>
+                {["Quick", "Solo", "Standard"].map((m) => (
+                  <button
+                    key={m}
+                    disabled={busy || !!running}
+                    onClick={() => start(m)}
+                  >
+                    {m} ·{" "}
+                    {m === "Quick"
+                      ? "Local only"
+                      : m === "Solo"
+                        ? "Authorize 1 Codex call"
+                        : "Authorize up to 7 calls"}
+                  </button>
+                ))}
+              </>
+            ) : modal.startsWith("Recorded ") ? (
+              comparison
+                .find((r) => "Recorded " + r.mode === modal)
+                ?.findings.map((f) => (
+                  <div key={f.id}>
+                    {f.title}
+                    <small>
+                      {f.path}:{f.line} · {f.status}
+                    </small>
+                  </div>
+                ))
+            ) : (
+              roles[modal] && (
+                <>
+                  {fields(modal)}
+                  <button className="primary" disabled={busy} onClick={save}>
+                    Save agent
+                  </button>
+                </>
+              )
+            )}
+            {error && <p className="warning">{error}</p>}
+          </Modal>
+        )}
+        {notice && (
+          <div className="toast">
+            <CircleCheck />
+            {notice}
+          </div>
+        )}
+      </div>
+    </Workspace.Provider>
   );
 }
 createRoot(document.getElementById("root")!).render(<App />);

@@ -103,7 +103,7 @@ export function Source({
     return () => {
       live = false;
     };
-  }, [file, project.id, project.revision, revision, audit, line]);
+  }, [file, project.id, project.revision, project.head, revision, audit, line]);
   useEffect(() => {
     const box = code.current;
     if (!box) return;
@@ -183,7 +183,7 @@ export function Source({
                       "?" +
                       new URLSearchParams({
                         file: path,
-                        ...(audit && project.github ? { audit } : {}),
+                        ...(audit ? { audit } : {}),
                       })
                     }
                   >
@@ -269,11 +269,13 @@ export function Source({
             </div>
           </section>
           <small>
-            {project.github
-              ? audit
-                ? "Viewing the GitHub commit used for this audit. New audits use the latest imported snapshot."
-                : "Showing a GitHub snapshot. Reimport the URL to update it."
-              : "Showing supported files from the local folder."}{" "}
+            {audit
+              ? "Viewing source for this audit, including its isolated fix candidate if present."
+              : project.head
+                ? "Viewing your approved CyberShell working copy."
+                : project.github
+                  ? "Showing a GitHub snapshot. Reimport the URL to update it."
+                  : "Showing supported files from the local folder."}{" "}
             CyberShell masks suspected secrets and skips hidden files, links and
             common build folders.
           </small>
