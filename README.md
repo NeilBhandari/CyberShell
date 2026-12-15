@@ -1,16 +1,20 @@
 # CyberShell
 
-**Local QA orchestration with reviewable evidence.** Point CyberShell at a source folder, run a local check or an AI-assisted audit, and follow the work from initial inventory to a Markdown report. Audits leave the original folder untouched. You choose when to write reviewed fixes.
+I wanted to be able to drop in a repo, see what I broke, and fix it before I push. I also wanted to know exactly what the AI was changing in my code.
+
+That’s why I built CyberShell. Open a local folder or paste a GitHub URL. You can jump straight to the line it flagged, read a short explanation, and hit **Fix it now**. The fix goes into a separate copy first. You get to see the diff and the results of the follow-up review before you decide what to keep.
 
 ![CyberShell overview with two completed sample audits, the Luna runtime and a severity chart](docs/overview.png)
 
 [Example Deep audit](docs/example-report.md) · [Architecture and permissions](docs/architecture.md) · [Benchmark results](docs/evaluation.md) · [Security model](SECURITY.md)
 
-## Why use it?
+## What does that look like?
 
-A local rule can establish that Python overwrites a duplicate dictionary key. It cannot tell you which shipping price the business intended. In the [sample audit](docs/example-report.md), Luna proposed keeping the first rate and acknowledged that uncertainty. CyberShell preserves the evidence, records the proposal separately and leaves the decision to a developer.
+Take the [sample repo](docs/example-report.md). It lists two prices for standard shipping, 500 and 800. Python quietly uses 800. CyberShell flagged the duplicate, and Luna suggested keeping 500.
 
-The workflow uses a custom Python scheduler, SQLite checkpoints, a bounded context selector and typed Codex responses. A planner chooses which specialists to call. Verification can reject a claim, request a follow-up or support it. Only a deterministic observation receives the **Verified** label. A proposed edit must match a unique piece of source and clear its original check before it reaches review.
+That’s the part I want to double-check. Was shipping supposed to cost 500 or 800? I can see why the code is wrong, but I’d still check the price before accepting that fix.
+
+You can try the sample without an API key. I use Luna by default for AI reviews. You can switch models in **Settings** or add a second reviewer if you want another opinion.
 
 ## Run locally
 
