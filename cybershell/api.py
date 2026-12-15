@@ -17,7 +17,7 @@ from pydantic import Field
 from .engine import Engine, create, identifier
 from .models import ROOT, SAMPLE, Audit, Settings, Strict
 from .runtime import registry, status
-from .snapshot import repository, snapshot
+from .snapshot import TYPES, repository, snapshot
 from .store import Store
 from .tools import trivy
 
@@ -217,7 +217,10 @@ def application(path=None):
     @app.post("/api/projects")
     def add(req: Import):
         try:
-            path = repository(req.path)
+            raw = req.path.strip()
+            if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in {"'", '"'}:
+                raw = raw[1:-1]
+            path = repository(raw)
             snapshot(path)
         except (OSError, ValueError) as exc:
             raise HTTPException(
@@ -235,6 +238,36 @@ def application(path=None):
                 dict(id=key, name=path.name, path=str(path), sample=False),
             )
         return {"id": key}
+
+    @app.get("/api/projects/{key}/source")
+    def source(key: str, file: str | None = None, audit: str | None = None):
+        """Serve only entries already admitted and masked by the audit snapshot."""
+        project = lookup("project", key)
+        previous = lookup("run", audit) if audit else None
+        if previous and previous["project"] != key:
+            raise HTTPException(404, "Audit does not belong to this repository.")
+        try:
+            files, hashes, _ = snapshot(repository(project["path"]))
+        except (OSError, ValueError) as exc:
+            raise HTTPException(
+                409,
+                "Cannot read the source folder. Check the local path and file limits.",
+            ) from exc
+        paths = sorted(files, key=str.casefold)
+        selected = paths[0] if file is None else file
+        if selected not in files:
+            raise HTTPException(
+                404, "This file is missing or excluded from the current snapshot."
+            )
+        return {
+            "paths": paths,
+            "path": selected,
+            "language": TYPES.get(Path(selected).suffix.lower(), "Text"),
+            "text": files[selected],
+            "changed": bool(
+                previous and previous["hashes"].get(selected) != hashes[selected]
+            ),
+        }
 
     @app.post("/api/projects/{key}/trivy")
     def import_report(key: str, data: dict):

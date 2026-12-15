@@ -1,0 +1,204 @@
+.project-actions {
+  gap: 8px;
+}
+.project-actions .btn,
+.project-actions button {
+  flex-direction: row;
+  padding-inline: 11px;
+  gap: 7px;
+}
+.project-actions label.btn {
+  min-width: max-content;
+}
+.project-actions a {
+  color: #d9ccff;
+  background: #29223f;
+  border-color: #493965;
+}
+.project-actions a:hover {
+  background: #362c52;
+}
+.source-back {
+  text-decoration: none;
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.explorer {
+  display: grid;
+  grid-template-columns: minmax(210px, 24%) minmax(0, 1fr);
+  min-height: 390px;
+}
+.file-panel {
+  padding: 19px 14px;
+  min-width: 0;
+  border-right: 1px solid var(--border);
+}
+.file-panel h3 {
+  margin: 0 5px 18px;
+  font-size: 14px;
+}
+.file-panel h3 svg,
+.file-list svg {
+  color: #a88bff;
+}
+.file-panel .input {
+  padding: 0 10px;
+  gap: 7px;
+}
+.file-list {
+  margin-top: 12px;
+  overflow: auto;
+  max-height: 54vh;
+}
+.file-list a {
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 10px;
+  color: #babccf;
+  border-radius: 7px;
+  text-decoration: none;
+}
+.file-list a:hover {
+  background: #20212c;
+}
+.file-list a[aria-current] {
+  background: #2c2544;
+  color: #cfbfff;
+}
+.file-list span {
+  overflow-wrap: anywhere;
+}
+.file-list svg {
+  width: 16px;
+  height: 16px;
+}
+.source-panel {
+  background: #101118;
+  min-width: 0;
+}
+.source-head {
+  border-bottom: 1px solid var(--border);
+  padding: 14px 20px;
+  background: #181923;
+  overflow-wrap: anywhere;
+}
+.source-head > div {
+  min-width: 0;
+}
+.source-head button {
+  padding: 7px 10px;
+}
+.source-head small {
+  margin-top: 4px;
+}
+.source-lines {
+  position: relative;
+  max-height: 62vh;
+  overflow: auto;
+  padding: 16px 0;
+}
+.source-lines > small {
+  padding-inline: 20px;
+}
+.source-line {
+  display: flex;
+  min-width: 100%;
+  width: max-content;
+  line-height: 24px;
+}
+.source-line > span {
+  color: #707589;
+  user-select: none;
+  position: sticky;
+  left: 0;
+  background: #101118;
+  text-align: right;
+  width: 58px;
+  padding-right: 15px;
+  border-right: 1px solid var(--border);
+  font:
+    12px/24px "IBM Plex Mono",
+    monospace;
+}
+.source-line code {
+  white-space: pre;
+  color: #dfe1f2;
+  tab-size: 4;
+  font:
+    13px/24px "IBM Plex Mono",
+    monospace;
+  padding-inline: 18px;
+}
+.source-line.cited,
+.source-line.cited > span {
+  background: #30284d;
+  color: #dacaff;
+}
+.source-line.cited > span {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.tok-key {
+  color: #bb98ff;
+}
+.tok-value {
+  color: #ffb888;
+}
+.tok-string {
+  color: #83dfbc;
+}
+.tok-comment {
+  color: #8995ac;
+}
+.tok-fn {
+  color: #8abafe;
+}
+.masked {
+  color: #ffc575;
+}
+.repo-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #f2f2f8;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.repo-title:hover {
+  color: var(--accent);
+}
+.issue .source-back {
+  margin-top: 14px;
+}
+@media (max-width: 800px) {
+  .explorer {
+    grid-template-columns: 1fr;
+  }
+  .file-panel {
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+    padding: 14px;
+  }
+  .file-panel h3 {
+    margin-bottom: 12px;
+  }
+  .file-list {
+    max-height: 155px;
+  }
+  .source-head {
+    padding: 12px;
+  }
+  .source-line > span {
+    width: 42px;
+    padding-right: 10px;
+  }
+  .source-line code {
+    padding-inline: 10px;
+    font-size: 12px;
+  }
+  .source-lines {
+    max-height: 54vh;
+  }
+}

@@ -53,6 +53,14 @@ Open [127.0.0.1:8717](http://127.0.0.1:8717). For subsequent starts, use only th
 4. Choose **New audit → Standard**, review the source-sharing checkbox, then start. Inspect the task dependencies, generated tests, verification decisions and measured usage. Use **Deep** to request eligible QA patches. Approval unlocks export. No changes are applied.
 5. Open **Benchmarks** for the recorded comparison or run one approach again. Import a local project under **Repositories** when ready. Review [the data boundary](SECURITY.md) first.
 
+### Browse a repository
+
+Select **Repositories → View code** to explore the included `orbit-api` sample or an imported folder. Filter the file list, copy the displayed source or select **Refresh** to read changes from disk. Open a finding and choose **View code at line** to see its location. If the file changed after the audit, the viewer warns you and skips the old highlight.
+
+**Import repository** accepts an absolute local folder path, including a quoted Windows path. Clone remote projects locally first. CyberShell stores a reference to the folder. It reads supported files using the same filters and masking as the audit pipeline, without executing the project. Browsing alone makes no model calls.
+
+![Read-only source browser showing the sample basket.py file](docs/source.png)
+
 ## Modes and budgets
 
 | Mode | Work | Default allowance |

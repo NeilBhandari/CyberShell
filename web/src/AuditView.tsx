@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   ChevronDown,
+  Code2,
   FileDown,
   Play,
   Search,
@@ -83,6 +84,22 @@ export function Findings({ runs }: { runs: Run[] }) {
             <small>
               {date(r.started)} · {r.id}
             </small>
+            <a
+              className="link source-back"
+              href={
+                "#Repositories/" +
+                r.project +
+                "?" +
+                new URLSearchParams({
+                  file: f.path,
+                  line: String(f.line),
+                  audit: r.id,
+                })
+              }
+            >
+              <Code2 />
+              View code at line {f.line}
+            </a>
           </div>
         </details>
       ))}
@@ -139,6 +156,10 @@ export function AuditView({
                 Cancel audit
               </button>
             )}
+            <a className="btn" href={"#Repositories/" + r.project}>
+              <Code2 />
+              View code
+            </a>
             <a className="btn" href={"/api/" + base + "report"} download>
               <FileDown />
               Export report

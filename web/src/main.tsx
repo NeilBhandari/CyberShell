@@ -12,6 +12,7 @@ import {
   CircleCheck,
   CircleHelp,
   Cpu,
+  Code2,
   FolderGit2,
   Gauge,
   LayoutDashboard,
@@ -48,6 +49,8 @@ import {
 } from "./api";
 import { Art } from "./Art";
 import "./styles.css";
+import "./source.css";
+import { Source } from "./Source";
 
 import { roles, Badge, Icon, Modal, Severity } from "./components";
 import { Findings, AuditView } from "./AuditView";
@@ -63,7 +66,7 @@ const nav: Record<string, LucideIcon> = {
 };
 const descriptions: Record<string, string> = {
   Overview: "Monitor your repositories, audits, and agent activity.",
-  Repositories: "Manage local source folders and import Trivy reports.",
+  Repositories: "Browse source code, run audits, and import Trivy reports.",
   Audits: "Review past runs or follow an audit in progress.",
   Findings: "Explore observations from every audit, including rejected claims.",
   Agents: "Customize the instructions and Codex model for each role.",
@@ -177,13 +180,18 @@ function App() {
   const { runs, projects, settings } = data,
     profiles = settings.profiles;
   const detail = runs.find((r) => r.id === route);
+  const source = projects.find(
+    (p) => route.split("?")[0] === "Repositories/" + p.id,
+  );
   const page = detail
     ? "Audits"
-    : route.startsWith("Findings/")
-      ? "Findings"
-      : nav[route]
-        ? route
-        : "Overview";
+    : source
+      ? "Repositories"
+      : route.startsWith("Findings/")
+        ? "Findings"
+        : nav[route]
+          ? route
+          : "Overview";
   const latest = runs.filter(
     (r, i) =>
       !r.benchmark &&
@@ -526,22 +534,30 @@ function App() {
         <main>
           <div className="row title">
             <div>
-              <h1>{detail ? detail.name : page}</h1>
+              <h1>{source?.name ?? detail?.name ?? page}</h1>
               <p>
-                {detail
-                  ? "Audit " +
-                    detail.id +
-                    " · " +
-                    (detail.project === "sample"
-                      ? "Sample repository"
-                      : "Local repository")
-                  : descriptions[page]}
+                {source
+                  ? (source.sample ? "Sample repository" : "Local repository") +
+                    " · Source code"
+                  : detail
+                    ? "Audit " +
+                      detail.id +
+                      " · " +
+                      (detail.project === "sample"
+                        ? "Sample repository"
+                        : "Local repository")
+                    : descriptions[page]}
               </p>
             </div>
             {page === "Settings" ? (
               <button className="primary" disabled={busy} onClick={save}>
                 <Check />
                 Save changes
+              </button>
+            ) : source ? (
+              <button className="primary" onClick={() => newAudit(source.id)}>
+                <Plus />
+                New audit
               </button>
             ) : page === "Repositories" ? (
               <button
@@ -562,14 +578,19 @@ function App() {
                 Run benchmark
               </button>
             ) : (
-              <button className="primary" onClick={() => newAudit()}>
+              <button
+                className="primary"
+                onClick={() => newAudit(detail?.project)}
+              >
                 <Plus />
                 New audit
               </button>
             )}
           </div>
           {error && !modal && <p className="warning">{error}</p>}
-          {detail ? (
+          {source ? (
+            <Source key={source.id} project={source} route={route} />
+          ) : detail ? (
             <AuditView key={detail.id} run={detail} action={action} />
           ) : page === "Overview" ? (
             <>
@@ -629,15 +650,23 @@ function App() {
                 <section className="card pad stack" key={p.id}>
                   <div className="inline">
                     <Icon icon={FolderGit2} color="blue" />
-                    <h3>{p.name}</h3>
+                    <a href={"#Repositories/" + p.id} className="repo-title">
+                      {p.name}
+                    </a>
                     {p.sample && <span className="tag">Sample</span>}
                   </div>
-                  <code>{p.path}</code>
+                  <code title={p.path}>
+                    {p.sample ? "benchmarks/" + p.name : p.path}
+                  </code>
                   <small>
                     {runs.filter((r) => r.project === p.id).length} audits ·{" "}
                     {p.imported || 0} imported advisories
                   </small>
-                  <div className="row wrap">
+                  <div className="row wrap project-actions">
+                    <a className="btn" href={"#Repositories/" + p.id}>
+                      <Code2 />
+                      View code
+                    </a>
                     <label className="btn">
                       <Upload />
                       Trivy JSON
@@ -1045,8 +1074,9 @@ function App() {
                 />
               </label>
               <small>
-                Choose a local source directory. Hidden folders, links and
-                common build directories are skipped.
+                Paste the full path of a folder on this computer. For GitHub
+                projects, clone the repository first. CyberShell saves the path
+                and reads the current files on each audit.
               </small>
               <label className="check">
                 <input
@@ -1066,6 +1096,10 @@ function App() {
                       authorized: true,
                     });
                     setPath("");
+                    notify(
+                      "Repository connected. Choose an audit or close to browse the code.",
+                    );
+                    go("Repositories/" + p.id);
                     newAudit(p.id);
                   })
                 }
@@ -1084,7 +1118,7 @@ function App() {
               />
               {[
                 ...Object.keys(nav).map((n) => [n, n]),
-                ...projects.map((p) => [p.name, "Repositories"]),
+                ...projects.map((p) => [p.name, "Repositories/" + p.id]),
                 ...runs.map((r) => [
                   r.name + " · " + r.mode + " · " + date(r.started),
                   r.id,
