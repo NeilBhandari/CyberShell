@@ -83,3 +83,42 @@
     align-items: start;
   }
 }
+
+.model-fields,
+.key-input {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.key-input input[type="password"] {
+  flex: 1;
+  min-width: 160px;
+}
+.key-input .check input {
+  flex: none;
+  min-width: 0;
+}
+.key-input small {
+  margin-top: 0;
+}
+.model-fields .model-id {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.model-list {
+  max-height: 420px;
+  overflow: auto;
+  margin-top: 12px;
+}
+.model-list .row {
+  border-top: 1px solid var(--border);
+  padding: 12px 2px;
+  overflow-wrap: anywhere;
+}
+.model-list .row > div {
+  min-width: 0;
+}
+.model-list .tag {
+  margin-left: 8px;
+}

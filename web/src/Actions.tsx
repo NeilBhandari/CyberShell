@@ -192,6 +192,7 @@ export function FixAction({ r, f }: { r: Run; f: Finding }) {
               {destination({
                 ...s,
                 model: s.profiles.Remediation.model || s.model,
+                effort: s.profiles.Remediation.effort || s.effort,
               })}
             </small>
             {s.secondary && (

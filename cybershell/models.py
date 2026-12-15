@@ -28,9 +28,12 @@ Provider = Literal["chatgpt", "ollama", "lmstudio", "anthropic", "openrouter", "
 MODEL_ID = r"^[a-zA-Z0-9][a-zA-Z0-9._:/@+-]{0,159}$"
 
 
+EFFORT_ID = r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,39}$"
+
+
 class Profile(Strict):
     model: str = Field(default="", pattern=r"^$|" + MODEL_ID)
-    effort: Literal["", "low", "medium", "high", "xhigh", "max", "ultra"] = ""
+    effort: str = Field(default="", pattern=r"^$|" + EFFORT_ID)
     guidance: str = Field(default="", max_length=1200)
     enabled: bool = True
 
@@ -38,7 +41,7 @@ class Profile(Strict):
 class Connection(Strict):
     provider: Provider = "chatgpt"
     model: str = Field(default=LUNA, pattern=MODEL_ID)
-    effort: Literal["low", "medium", "high", "xhigh", "max", "ultra"] = "low"
+    effort: str = Field(default="low", pattern=EFFORT_ID)
 
 
 class Settings(Connection):

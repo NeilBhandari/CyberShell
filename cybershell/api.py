@@ -20,7 +20,7 @@ from fastapi.responses import (
 from fastapi.staticfiles import StaticFiles
 from pydantic import Field
 
-from . import cloud, delivery, github
+from . import cloud, delivery, github, vault
 from .engine import Engine, create, identifier
 from .explanations import explanation
 from .fixes import FixEngine, FixRequest, promote, size, start_fix
@@ -164,6 +164,7 @@ def application(path=None):
             "CYBERSHELL_DB", str(ROOT / ".cybershell" / "state.sqlite")
         )
         Path(location).parent.mkdir(parents=True, exist_ok=True)
+        vault.directory = Path(location).resolve().parent / ".credentials"
         db = Store(location)
         app.state.db = db
         if not db.get("project", "sample"):
@@ -261,15 +262,32 @@ def application(path=None):
         # Read manually so validation errors never echo submitted credentials.
         try:
             body = await request.json()
-            with lock:
-                if active:
-                    raise HTTPException(
-                        409, "Wait for the active workflow before changing keys."
+
+            def update():
+                with lock:
+                    if active:
+                        raise HTTPException(
+                            409, "Wait for the active workflow before changing keys."
+                        )
+                    if not isinstance(body, dict) or set(body) - {
+                        "key",
+                        "persist",
+                        "forget",
+                    }:
+                        raise ValueError()
+                    cloud.set_key(
+                        provider,
+                        body["key"],
+                        persist=body.get("persist", False),
+                        forget=body.get("forget", False),
                     )
-                cloud.set_key(provider, body["key"])
+                    return {"configured": body["key"] is not None}
+
+            return await asyncio.to_thread(update)
+        except vault.Unavailable as exc:
+            raise HTTPException(409, str(exc)) from None
         except (KeyError, TypeError, ValueError) as exc:
             raise HTTPException(400, "Enter a valid API key without spaces.") from exc
-        return {"configured": bool(cloud.credential(provider))}
 
     @app.get("/api/runtime")
     def runtime(provider: Provider = "chatgpt"):

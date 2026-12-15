@@ -89,7 +89,7 @@ Save your edits before choosing **Restore original source** in Export. This deta
 
 ![Settings with model connections and optional secondary reviewer](docs/connections.png)
 
-Go to **Settings → Model connection**. Choose a provider, select **Refresh models**, pick an available model and click **Test model**. The test uses a small synthetic prompt with no repository data and checks for a structured response. **Save changes** sets the connection for future audits. The Test button does not save settings. Discovery only confirms that a model is listed.
+Go to **Settings → Model connection**. Choose a provider, pick an available model and reasoning effort, then click **Test model**. The test uses a small synthetic prompt with no repository data and checks for a structured response. **Save changes** sets the connection for future audits. The Test button does not save settings. Discovery only confirms that a model is listed.
 
 | Provider | Setup |
 | --- | --- |
@@ -100,7 +100,23 @@ Go to **Settings → Model connection**. Choose a provider, select **Refresh mod
 | [OpenRouter](https://openrouter.ai/docs/api/reference/overview) | Use an OpenRouter key or `OPENROUTER_API_KEY`. Check the policies of the selected model host. |
 | [Grok](https://docs.grok.com/developers/model-capabilities/legacy/chat-completions.md) | Use an xAI key or `XAI_API_KEY`. Choose a chat-compatible model. |
 
-ChatGPT, Ollama and LM Studio use the installed [Codex CLI](https://developers.openai.com/codex/cli/reference/). Local connections use its `--oss --local-provider` mode. The other three services use their own APIs and may charge separately, including for **Test model**. For these providers, paste the key into the masked field and select **Use key**. A session key takes effect immediately for both roles and stays in server memory until disconnect or restart. **Disconnect** also disables any environment key until restart. Model discovery alone does not validate billing access or JSON compatibility.
+ChatGPT, Ollama and LM Studio use the installed [Codex CLI](https://developers.openai.com/codex/cli/reference/). Local connections use its `--oss --local-provider` mode. The other three services use their own APIs and may charge separately, including for **Test model**. Model discovery alone does not validate billing access or JSON compatibility.
+
+### Save an API key
+
+1. In **Settings**, select Claude, OpenRouter or Grok. Paste the key in the masked field. **Use key** keeps it in the current server session.
+2. To reuse it after restart, check **Remember on this device** and click **Save securely**. The new credential applies immediately to both roles. Use **Save changes** separately to persist your selected models.
+3. Use **Replace saved key** to rotate a stored credential, or **Forget saved key** to remove the local copy. Revoking the key itself requires the provider’s dashboard. When a temporary key overrides a saved key, restarting restores the saved one.
+
+Storage uses [Windows DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata) under your current account, macOS Keychain or Linux Secret Service via [keyring](https://keyring.readthedocs.io/en/latest/). If the system store is unavailable, unlock it or use a session key. No plaintext storage fallback is provided. An environment key can be used when there is no saved or temporary key. **Disconnect** disables that provider for the current session.
+
+### Discover models and reasoning effort
+
+**Usage → Available models** shows the model IDs and supported effort levels for the configured connections. Opening Usage, Agents or Settings refreshes discovery. Use **Refresh models** after changing accounts or installing a model. Larger lists include search.
+
+For a ChatGPT login, CyberShell requests the signed-in [Codex model list](https://developers.openai.com/codex/app-server/) and falls back to the CLI catalog if that interface is unavailable. The menu follows the returned models and levels, including new ones. An unavailable saved selection stays flagged until you choose a replacement. GPT-6 Luna at low effort remains the initial default.
+
+The primary connection, each agent and the secondary reviewer can use separate effort settings. Claude uses its [effort capabilities](https://platform.claude.com/docs/en/api/models/list). [OpenRouter effort levels](https://openrouter.ai/docs/guides/best-practices/reasoning-tokens) are gateway options and model behavior varies. When a provider reports no adjustable levels, the picker shows **Provider default**. Test the selected combination before authorizing an audit.
 
 The primary provider applies to all regular roles. **Agents** can override individual models within that provider. Changing providers clears model and effort overrides while retaining role instructions. Resuming an audit uses its original provider. **Solo and Standard benchmarks always use ChatGPT Luna** with separate authorization.
 

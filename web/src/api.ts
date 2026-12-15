@@ -22,6 +22,9 @@ export function destination(c: Connection) {
     providerNames[c.provider] +
     " · " +
     pretty(c.model) +
+    (c.provider === "chatgpt" || (paid(c.provider) && c.effort !== "default")
+      ? " · " + c.effort + " effort"
+      : "") +
     (paid(c.provider)
       ? " (API charges may apply)"
       : c.provider === "chatgpt"
@@ -46,6 +49,15 @@ export type Health = {
   authenticated: boolean;
   installed: boolean;
   models: Record<string, string[]>;
+  names?: Record<string, string>;
+  defaults?: Record<string, string>;
+  discovery?: string;
+  credential?: {
+    source: string;
+    storage: string;
+    saved: boolean;
+    storageError: string;
+  };
   version: string;
   docker: boolean;
 };

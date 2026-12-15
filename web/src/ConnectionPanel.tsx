@@ -1,4 +1,5 @@
-import { useState, useEffect, type ReactNode } from "react";
+import { ModelFields, listed, useProviderModels } from "./ModelFields";
+import { useId, useState, useEffect, type ReactNode } from "react";
 import { Cloud, Cpu, Monitor, RefreshCw, Plug, Check } from "lucide-react";
 import {
   api,
@@ -82,11 +83,11 @@ export function ConnectionPanel({
   const { provider, model, effort } = draft;
   const connection = providers.find((p) => p.id === provider)!;
   const key = JSON.stringify({ provider, model, effort });
+  useEffect(() => {
+    if (!health) setResult(undefined);
+  }, [health]);
   const known = health?.provider === provider ? health : undefined;
-  const available =
-    known?.reachable &&
-    !!known.models[model] &&
-    (provider !== "chatgpt" || known.models[model].includes(effort));
+  const available = listed(health, draft);
   const size = Object.keys(known?.models || {}).length;
   function pick(id: Provider) {
     if (id === provider) return;
@@ -106,7 +107,7 @@ export function ConnectionPanel({
       ...draft,
       provider: id,
       model: current ? saved.model : id === "chatgpt" ? "gpt-6-luna" : "",
-      effort: current ? saved.effort : "low",
+      effort: current ? saved.effort : id === "chatgpt" ? "low" : "default",
       profiles,
     });
   }
@@ -145,7 +146,7 @@ export function ConnectionPanel({
           </small>
         </div>
         <button
-          disabled={!known || testing}
+          disabled={testing}
           onClick={() => {
             setResult(undefined);
             refresh();
@@ -177,7 +178,7 @@ export function ConnectionPanel({
           key={provider}
           provider={provider}
           refresh={refresh}
-          connected={!!known?.authenticated}
+          health={known}
         />
       )}
       <div className="connection-summary">
@@ -253,21 +254,40 @@ export function ConnectionPanel({
 function KeyInput({
   provider,
   refresh,
-  connected,
+  health,
 }: {
   provider: Provider;
   refresh: () => void;
-  connected: boolean;
+  health?: Health;
 }) {
   const [key, setKey] = useState(""),
+    [persist, remember] = useState(false),
     [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
-  async function update(value: string | null) {
+    [busy, setBusy] = useState(false),
+    [notice, tell] = useState("");
+  const inputId = useId();
+  const store = health?.credential;
+  async function update(value: string | null, forget = false) {
     setBusy(true);
     setError("");
+    tell("");
     try {
-      await api("keys/" + provider, { key: value });
+      await api("keys/" + provider, {
+        key: value,
+        persist: !!value && persist,
+        forget,
+      });
       setKey("");
+      remember(false);
+      tell(
+        forget
+          ? "Saved key removed."
+          : !value
+            ? "Disconnected until restart."
+            : persist
+              ? "Saved securely for future sessions."
+              : "Using this key for this session.",
+      );
       refresh();
     } catch (e) {
       setError((e as Error).message);
@@ -277,41 +297,90 @@ function KeyInput({
   }
   return (
     <div className="key-input">
-      <label>
-        {providerNames[provider]} API key
-        <div className="inline wrap">
-          <input
-            type="password"
-            spellCheck={false}
-            autoComplete="off"
-            maxLength={512}
-            value={key}
-            placeholder={
-              connected ? "Key configured · Enter to replace" : "Paste API key"
-            }
-            onChange={(e) => setKey(e.target.value)}
-          />
+      <div className="row wrap">
+        <label htmlFor={"key-" + provider + inputId}>
+          {providerNames[provider]} API key
+        </label>
+        {store?.source && (
+          <span className="tag">
+            {store.source === "Saved"
+              ? "Saved on this device"
+              : store.source + " key"}
+          </span>
+        )}
+      </div>
+      <div className="inline wrap">
+        <input
+          id={"key-" + provider + inputId}
+          type="password"
+          spellCheck={false}
+          autoComplete="off"
+          maxLength={512}
+          disabled={busy}
+          value={key}
+          placeholder={
+            health?.authenticated
+              ? "Key configured · Enter to replace"
+              : "Paste API key"
+          }
+          onChange={(e) => {
+            setKey(e.target.value);
+            tell("");
+          }}
+        />
+        <button
+          type="button"
+          disabled={busy || !key.trim() || (persist && !store?.storage)}
+          onClick={() => update(key.trim())}
+        >
+          {persist
+            ? store?.saved
+              ? "Replace saved key"
+              : "Save securely"
+            : "Use key"}
+        </button>
+        {health?.authenticated && store?.source !== "Saved" && (
+          <button type="button" disabled={busy} onClick={() => update(null)}>
+            Disconnect
+          </button>
+        )}
+        {store?.saved && (
           <button
             type="button"
-            disabled={busy || !key.trim()}
-            onClick={() => update(key.trim())}
+            disabled={busy}
+            onClick={() => update(null, true)}
           >
-            Use key
+            Forget saved key
           </button>
-          {connected && (
-            <button type="button" disabled={busy} onClick={() => update(null)}>
-              Disconnect
-            </button>
-          )}
-        </div>
+        )}
+      </div>
+      <label className="check">
+        <input
+          type="checkbox"
+          disabled={busy || !store?.storage}
+          checked={persist}
+          onChange={(e) => remember(e.target.checked)}
+        />
+        Remember on this device{store?.storage && " · " + store.storage}
       </label>
       <small>
-        Shared by both roles on this server until restart. Disconnect disables
-        this provider until you add a key or restart. Selected code goes to{" "}
-        {providerNames[provider]}
+        {store?.storageError ||
+          (health && !store?.storage
+            ? "Secure storage unavailable. Use a session key."
+            : persist
+              ? "Both reviewers can use the saved key after restart."
+              : store?.saved
+                ? "A session key temporarily overrides the saved key."
+                : "By default, keys stay in memory until restart.")}{" "}
+        Selected code goes to {providerNames[provider]}
         {provider === "openrouter" ? " and its model host" : ""} when you
         authorize a run. API charges may apply.
       </small>
+      {notice && (
+        <small role="status" className="connection-ok">
+          {notice}
+        </small>
+      )}
       {error && <p className="warning">{error}</p>}
     </div>
   );
@@ -325,31 +394,7 @@ export function SecondReviewer({
   refresh,
 }: Pick<Props, "draft" | "saved" | "edit" | "refresh"> & { recheck: number }) {
   const c = draft.secondary;
-  const [health, setHealth] = useState<Health>();
-  useEffect(() => {
-    let live = true;
-    setHealth(undefined);
-    if (c)
-      api<Health>("runtime?provider=" + c.provider)
-        .then((h) => {
-          if (live) setHealth(h);
-        })
-        .catch(() => {
-          if (live)
-            setHealth({
-              provider: c.provider,
-              models: {},
-              reachable: false,
-              installed: true,
-              version: "",
-              docker: false,
-              authenticated: false,
-            });
-        });
-    return () => {
-      live = false;
-    };
-  }, [c?.provider, recheck]);
+  const health = useProviderModels(c?.provider, recheck);
   const change = (secondary: Connection | null) =>
     edit({ ...draft, secondary });
   return (
@@ -392,41 +437,13 @@ export function SecondReviewer({
           }
           refresh={refresh}
         >
-          <div className={c.provider === "chatgpt" ? "pair" : ""}>
-            <label>
-              Reviewer model
-              <select
-                value={c.model}
-                onChange={(e) =>
-                  change({
-                    ...c,
-                    model: e.target.value,
-                    effort: health?.models[e.target.value]?.[0] || "low",
-                  })
-                }
-              >
-                {!c.model && <option value="">Choose a model</option>}
-                {[...new Set([c.model, ...Object.keys(health?.models || {})])]
-                  .filter(Boolean)
-                  .map((v) => (
-                    <option key={v}>{v}</option>
-                  ))}
-              </select>
-            </label>
-            {c.provider === "chatgpt" && (
-              <label>
-                Reviewer effort
-                <select
-                  value={c.effort}
-                  onChange={(e) => change({ ...c, effort: e.target.value })}
-                >
-                  {(health?.models[c.model] || [c.effort]).map((v) => (
-                    <option key={v}>{v}</option>
-                  ))}
-                </select>
-              </label>
-            )}
-          </div>
+          <ModelFields
+            key={c.provider}
+            {...c}
+            health={health}
+            second
+            onChange={(model, effort) => change({ ...c, model, effort })}
+          />
         </ConnectionPanel>
       )}
     </div>

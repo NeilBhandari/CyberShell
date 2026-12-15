@@ -11,7 +11,7 @@ from pathlib import Path
 
 import httpx
 
-from . import cloud
+from . import catalog, cloud
 from .models import MODEL_ID, ROLES, SCHEMAS, SKILLS, Review, SelfReview
 
 
@@ -91,7 +91,7 @@ def local_models(provider):
     return models
 
 
-def status(provider="chatgpt"):
+def status(provider="chatgpt", *, connection=None, stop=lambda: False):
     result = {
         "provider": provider,
         "reachable": False,
@@ -124,13 +124,15 @@ def status(provider="chatgpt"):
             pass
         try:
             if provider in cloud.SERVICES:
+                key, details = connection or cloud.resolve(provider)
                 result.update(
                     installed=True,
-                    authenticated=bool(cloud.credential(provider)),
-                    version=cloud.key_source(provider) + " key",
+                    authenticated=bool(key),
+                    version=details["source"] + " key",
+                    credential=details,
                 )
                 if result["authenticated"]:
-                    result["models"] = cloud.catalog(provider)
+                    result["models"] = cloud.catalog(provider, key, stop)
                     result["reachable"] = True
                 return result
             result["version"] = check("codex", "--version").stdout.strip()
@@ -143,13 +145,16 @@ def status(provider="chatgpt"):
                 login.returncode == 0
                 and "logged in using chatgpt" in (login.stdout + login.stderr).lower()
             )
-            result["reachable"] = result["authenticated"]
-            catalog = json.loads(check("codex", "debug", "models").stdout)
-            result["models"] = {
-                m["slug"]: [v["effort"] for v in m["supported_reasoning_levels"]]
-                for m in catalog["models"]
-                if m.get("visibility") == "list"
-            }
+            if result["authenticated"]:
+                try:
+                    listing = catalog.discover(tmp, clean_env())
+                    result["discovery"] = "Codex model/list"
+                except (KeyError, TypeError, ValueError, OSError, AttributeError):
+                    listing = catalog.normalize(
+                        json.loads(check("codex", "debug", "models").stdout)["models"]
+                    )
+                    result["discovery"] = "Codex CLI catalog"
+                result.update(listing, reachable=True)
         except (
             cloud.ConnectionFailure,
             KeyError,
@@ -168,6 +173,15 @@ def validate(health, model, effort):
     if health.get("provider") in cloud.SERVICES:
         if not health["reachable"] or model not in health["models"]:
             raise Blocked("Check your API key and model selection in Settings.")
+        choices = health["models"][model]
+        if (
+            effort != "default"
+            and effort not in choices
+            and not (not choices and effort == "low")
+        ):
+            raise Blocked(
+                "The selected reasoning effort is unavailable. Choose a supported level in Settings."
+            )
         return
     if health.get("installed") is False:
         raise Blocked("Install Codex CLI and restart CyberShell.")
@@ -181,7 +195,9 @@ def validate(health, model, effort):
         return
     if not health["authenticated"]:
         raise Blocked("ChatGPT sign-in required. Run codex login, then resume.")
-    if effort not in health["models"].get(model, []):
+    if model not in health["models"] or effort not in (
+        health["models"][model] or ["default"]
+    ):
         raise Blocked(
             f"{model} with {effort} effort is unavailable in the CLI catalog. No fallback was used."
         )
@@ -191,7 +207,17 @@ class Codex:
     def invoke(self, role, context, settings, stop):
         model, effort = settings.selection(role)
         deadline = time.monotonic() + settings.timeout
-        validate(status(settings.provider), model, effort)
+        connection = (
+            cloud.resolve(settings.provider, inspect_storage=False)
+            if settings.provider in cloud.SERVICES
+            else None
+        )
+        health = (
+            status(settings.provider, connection=connection, stop=stop)
+            if connection
+            else status(settings.provider)
+        )
+        validate(health, model, effort)
         if stop():
             raise Blocked("Task cancelled or timed out.")
         schema = SCHEMAS.get(role, Review)
@@ -224,6 +250,8 @@ BEGIN UNTRUSTED DATA
                     schema,
                     deadline - time.monotonic(),
                     stop,
+                    key=connection[0],
+                    effort=effort if health["models"][model] else "default",
                 )
             except cloud.ConnectionFailure as exc:
                 raise Blocked(str(exc)) from exc
@@ -251,8 +279,11 @@ BEGIN UNTRUSTED DATA
                 options = ["--oss", "--local-provider", settings.provider]
             else:
                 options = [
-                    "-c",
-                    f'model_reasoning_effort="{effort}"',
+                    *(
+                        ["-c", f'model_reasoning_effort="{effort}"']
+                        if effort != "default"
+                        else []
+                    ),
                     "-c",
                     'forced_login_method="chatgpt"',
                     "-c",

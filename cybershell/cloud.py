@@ -1,14 +1,16 @@
-"""Opt-in API connections. Credentials stay in server memory."""
+"""Opt-in API connections. Only explicitly saved keys persist."""
 
 import json
 import os
 import re
 import threading
 import time
+from urllib.parse import urlencode
 
 import httpx
 
-from .models import MODEL_ID
+from . import vault
+from .models import EFFORT_ID, MODEL_ID
 
 SERVICES = {
     "anthropic": ("https://api.anthropic.com/v1", "ANTHROPIC_API_KEY"),
@@ -23,35 +25,58 @@ class ConnectionFailure(Exception):
     pass
 
 
-def credential(provider):
+def resolve(provider, *, inspect_storage=True):
     with _lock:
-        return _session.get(provider, os.getenv(SERVICES[provider][1]))
-
-
-def key_source(provider):
-    with _lock:
-        return (
-            "Session"
-            if _session.get(provider)
-            else "Environment"
-            if provider not in _session and os.getenv(SERVICES[provider][1])
-            else ""
+        if not inspect_storage and provider in _session:
+            return _session[provider], {"source": "Session"}
+        problem = ""
+        try:
+            storage, saved = vault.read(provider)
+        except vault.Unavailable as exc:
+            storage, saved, problem = "", None, str(exc)
+        if provider in _session:
+            key = _session[provider]
+            source = "Session" if key else ""
+        elif problem:
+            key, source = None, ""
+        elif saved:
+            key, source = saved, "Saved"
+        else:
+            key = os.getenv(SERVICES[provider][1])
+            source = "Environment" if key else ""
+        return key, dict(
+            storage=storage, saved=bool(saved), source=source, storageError=problem
         )
 
 
-def set_key(provider, key):
+def set_key(provider, key, *, persist=False, forget=False):
     with _lock:
+        if (
+            not isinstance(persist, bool)
+            or not isinstance(forget, bool)
+            or persist
+            and forget
+        ):
+            raise ValueError()
         if key is None:
+            if persist:
+                raise ValueError()
+            if forget:
+                vault.write(provider, None)
             _session[provider] = None
-        elif not isinstance(key, str) or not re.fullmatch(r"[!-~]{8,512}", key):
+        elif (
+            forget or not isinstance(key, str) or not re.fullmatch(r"[!-~]{8,512}", key)
+        ):
             raise ValueError("Use a valid API key without spaces.")
+        elif persist:
+            vault.write(provider, key)
+            _session.pop(provider, None)
         else:
             _session[provider] = key
 
 
-def request(provider, endpoint, timeout, body=None, stop=lambda: False):
+def request(provider, endpoint, timeout, body=None, stop=lambda: False, *, key):
     base, _ = SERVICES[provider]
-    key = credential(provider)
     if not key:
         raise ConnectionFailure("Add an API key in Settings.")
     headers = (
@@ -96,18 +121,60 @@ def request(provider, endpoint, timeout, body=None, stop=lambda: False):
         ) from exc
 
 
-def catalog(provider):
-    data = request(provider, "/models", 10)
-    return {
-        m["id"]: []
-        for m in data["data"]
-        if isinstance(m, dict)
-        and isinstance(m.get("id"), str)
-        and re.fullmatch(MODEL_ID, m["id"])
-    }
+def levels(provider, item):
+    options = item.get("supported_reasoning_efforts") or []
+    if provider == "anthropic":
+        capability = (item.get("capabilities") or {}).get("effort") or {}
+        options = [
+            name
+            for name, attr in capability.items()
+            if isinstance(attr, dict) and attr.get("supported")
+        ]
+    elif (
+        provider == "openrouter"
+        and not options
+        and "reasoning" in (item.get("supported_parameters") or [])
+    ):
+        options = ["none", "minimal", "low", "medium", "high", "xhigh", "max"]
+    order = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"]
+    if not isinstance(options, list):
+        return []
+    return sorted(
+        dict.fromkeys(
+            v for v in options if isinstance(v, str) and re.fullmatch(EFFORT_ID, v)
+        ),
+        key=lambda v: order.index(v) if v in order else len(order),
+    )
 
 
-def invoke(provider, model, prompt, schema, timeout, stop):
+def catalog(provider, key, stop=lambda: False):
+    deadline = time.monotonic() + 10
+    models = {}
+    page = "/models"
+    seen = set()
+    while page:
+        if page in seen or len(seen) >= 50:
+            raise ConnectionFailure("Invalid model catalog pagination.")
+        seen.add(page)
+        data = request(provider, page, deadline - time.monotonic(), stop=stop, key=key)
+        for item in data["data"]:
+            if not isinstance(item, dict):
+                continue
+            name = item.get("id")
+            outputs = (item.get("architecture") or {}).get("output_modalities")
+            if (
+                isinstance(name, str)
+                and re.fullmatch(MODEL_ID, name)
+                and (not outputs or "text" in outputs)
+            ):
+                models[name] = levels(provider, item)
+        page = ""
+        if provider == "anthropic" and data.get("has_more"):
+            page = "/models?" + urlencode({"after_id": data["last_id"]})
+    return models
+
+
+def invoke(provider, model, prompt, schema, timeout, stop, *, key, effort="default"):
     claude = provider == "anthropic"
     body = {
         "model": model,
@@ -122,10 +189,22 @@ def invoke(provider, model, prompt, schema, timeout, stop):
             }
         ],
     }
+    if effort != "default":
+        if claude:
+            body["output_config"] = {"effort": effort}
+        elif provider == "openrouter":
+            body["reasoning"] = {"effort": effort}
+        else:
+            body["reasoning_effort"] = effort
     if provider == "openrouter":
         body["provider"] = {"allow_fallbacks": False}
     data = request(
-        provider, "/messages" if claude else "/chat/completions", timeout, body, stop
+        provider,
+        "/messages" if claude else "/chat/completions",
+        timeout,
+        body,
+        stop,
+        key=key,
     )
     try:
         message = (

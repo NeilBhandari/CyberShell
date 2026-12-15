@@ -1,3 +1,4 @@
+import { ModelFields, UsageModels, listed } from "./ModelFields";
 import { Workspace, ExportButton } from "./Actions";
 import { destination, paid } from "./api";
 import { ConnectionPanel, SecondReviewer } from "./ConnectionPanel";
@@ -125,7 +126,25 @@ function App() {
     return () => {
       live = false;
     };
-  }, [provider, recheck]);
+  }, [
+    provider,
+    recheck,
+    route === "Usage" || route === "Agents" || route === "Settings"
+      ? route
+      : "",
+  ]);
+  useEffect(() => {
+    if (!["Settings", "Usage", "Agents"].includes(route)) return;
+    let last = Date.now();
+    const check = () => {
+      if (Date.now() - last > 60000) {
+        last = Date.now();
+        ping((v) => v + 1);
+      }
+    };
+    window.addEventListener("focus", check);
+    return () => window.removeEventListener("focus", check);
+  }, [route]);
   const open = (name: string) => {
     fail("");
     if (name === "Import repository") {
@@ -295,16 +314,6 @@ function App() {
       notify("Settings saved for future audits");
     });
   const local = draft.provider !== "chatgpt";
-  const catalog = health?.provider === draft.provider ? health.models : {};
-  const modelOptions = [
-    ...new Set(
-      [
-        draft.model,
-        ...Object.values(draft.profiles).map((p) => p.model),
-        ...Object.keys(catalog),
-      ].filter(Boolean),
-    ),
-  ];
   const fields = (role?: string) => {
     const value = role ? draft.profiles[role] : draft;
     const patch = (field: string, v: string | boolean) =>
@@ -321,53 +330,27 @@ function App() {
       );
     return (
       <>
-        <div className={local ? "" : "pair"}>
-          <label>
-            {paid(draft.provider)
-              ? "API model"
-              : local
-                ? "Local model"
-                : "Codex model"}
-            <select
-              value={value.model}
-              onChange={(e) => patch("model", e.target.value)}
-            >
-              {role && (
-                <option value="">Default · {pretty(draft.model)}</option>
-              )}
-              {!role && !draft.model && (
-                <option value="">Choose a model</option>
-              )}
-              {modelOptions.map((m) => (
-                <option value={m} key={m}>
-                  {pretty(m)}
-                </option>
-              ))}
-            </select>
-          </label>
-          {!local && (
-            <label>
-              Reasoning effort
-              <select
-                value={value.effort}
-                onChange={(e) => patch("effort", e.target.value)}
-              >
-                {role && <option value="">Default · {draft.effort}</option>}
-                {(
-                  catalog[value.model || draft.model] || [
-                    "low",
-                    "medium",
-                    "high",
-                    "xhigh",
-                    "max",
-                  ]
-                ).map((v) => (
-                  <option key={v}>{v}</option>
-                ))}
-              </select>
-            </label>
-          )}
-        </div>
+        <ModelFields
+          key={draft.provider + (role || "")}
+          provider={draft.provider}
+          model={value.model}
+          effort={value.effort}
+          health={health}
+          inherited={role ? draft : undefined}
+          onChange={(model, effort) =>
+            edit(
+              role
+                ? {
+                    ...draft,
+                    profiles: {
+                      ...draft.profiles,
+                      [role]: { ...draft.profiles[role], model, effort },
+                    },
+                  }
+                : { ...draft, model, effort },
+            )
+          }
+        />
         {role && (
           <>
             <label>
@@ -499,12 +482,7 @@ function App() {
       "Findings",
     ],
   ];
-  const available =
-    health?.provider === settings.provider &&
-    health?.reachable &&
-    !!health.models[settings.model] &&
-    (settings.provider !== "chatgpt" ||
-      health.models[settings.model]?.includes(settings.effort));
+  const available = listed(health, settings);
   return (
     <Workspace.Provider value={{ data, refresh, docker: !!health?.docker, go }}>
       <div
@@ -932,52 +910,62 @@ function App() {
                 </section>
               </>
             ) : page === "Usage" ? (
-              <section className="card table">
-                <div className="row">
-                  <h3>Audit consumption</h3>
-                </div>
-                <div className="scroll">
-                  <table>
-                    <thead>
-                      <tr>
-                        {[
-                          "Repository",
-                          "Mode",
-                          "Attempts",
-                          "Model",
-                          "Tokens",
-                          "Time",
-                        ].map((h) => (
-                          <th key={h}>{h}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {runs.map((r) => (
-                        <tr key={r.id} onClick={() => go(r.id)}>
-                          <td>{r.name}</td>
-                          <td>{r.mode}</td>
-                          <td>
-                            {r.calls} /{" "}
-                            {r.mode === "Quick" ? 0 : r.settings.calls}
-                          </td>
-                          <td>
-                            {[...new Set(r.usage.map((u) => u.model))].join(
-                              ", ",
-                            ) || "—"}
-                          </td>
-                          <td>{tokens(r)}</td>
-                          <td>{duration(r)}</td>
+              <>
+                <UsageModels
+                  health={health}
+                  connection={settings}
+                  secondary={settings.secondary}
+                  recheck={recheck}
+                  refresh={() => ping((v) => v + 1)}
+                  settings={() => go("Settings")}
+                />
+                <section className="card table">
+                  <div className="row">
+                    <h3>Audit consumption</h3>
+                  </div>
+                  <div className="scroll">
+                    <table>
+                      <thead>
+                        <tr>
+                          {[
+                            "Repository",
+                            "Mode",
+                            "Attempts",
+                            "Model",
+                            "Tokens",
+                            "Time",
+                          ].map((h) => (
+                            <th key={h}>{h}</th>
+                          ))}
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <p className="pad">
-                  Tokens include reported input and output. A dash means no
-                  measurement. No billing estimate is inferred.
-                </p>
-              </section>
+                      </thead>
+                      <tbody>
+                        {runs.map((r) => (
+                          <tr key={r.id} onClick={() => go(r.id)}>
+                            <td>{r.name}</td>
+                            <td>{r.mode}</td>
+                            <td>
+                              {r.calls} /{" "}
+                              {r.mode === "Quick" ? 0 : r.settings.calls}
+                            </td>
+                            <td>
+                              {[...new Set(r.usage.map((u) => u.model))].join(
+                                ", ",
+                              ) || "—"}
+                            </td>
+                            <td>{tokens(r)}</td>
+                            <td>{duration(r)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <p className="pad">
+                    Tokens include reported input and output. A dash means no
+                    measurement. No billing estimate is inferred.
+                  </p>
+                </section>
+              </>
             ) : (
               <>
                 <section className="card table">
