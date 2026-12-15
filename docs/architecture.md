@@ -7,6 +7,9 @@ flowchart LR
   API --> Engine[Python scheduler]
   Engine <--> DB
   Repo[Local folder] --> Snapshot[Bounded snapshot]
+  GitHub[Public GitHub archive] --> Snapshot
+  Snapshot -->|Filtered GitHub snapshot| DB
+  CLI --> Model[ChatGPT or local model server]
   Snapshot --> Engine
   Reports[Trivy JSON] --> API
   Engine -->|Selected redacted data| CLI[Trusted Codex CLI]
@@ -52,6 +55,7 @@ At startup a queued or running audit becomes paused. Resume rebuilds the snapsho
 ## Context and adapters
 
 - `snapshot.py` filters and redacts source before analysis. It caps input at 1,000 eligible files, about 8 MB total, 200 KB per file and 20,000 directory entries. Bounded summaries omit many files. A specialist sees up to 15 snippets, 6,000 characters each and 18,000 characters total, plus role-specific metadata. Local rules retain up to 50 observations per file and 200 per run. Only the first 24 findings enter independent review.
+- `github.py` validates a public owner and repository name, reads a bounded archive and feeds regular files through the same filtering and masking pipeline as local imports. Reimporting selects the latest commit. Source links from past audits resolve their stored revision.
 - `runtime.py` contains the Codex adapter and Markdown registry. An adapter implements `invoke(role, context, settings, stop)` and returns a schema-validated result and reported usage. Production uses Codex only. Tests inject controlled adapters. User guidance cannot change the scheduler's execution permissions.
 - `tools.py` normalizes supplied Trivy results into reported findings, matching relative targets. It runs pytest only in a locally built Docker image, passes no project mount, and translates container status and reported test counts. Missing dependencies or a failed image are visible. A test double exercises the command contract in CI.
 - `api.py` exposes the single-user service. The browser reads state snapshots and subscribes to the active run over server-sent events. It posts typed requests to start, cancel, resume or review work. Reports are generated from the persisted run. The UI never stores a provider key.

@@ -103,7 +103,7 @@ export function Source({
     return () => {
       live = false;
     };
-  }, [file, project.id, revision, audit, line]);
+  }, [file, project.id, project.revision, revision, audit, line]);
   useEffect(() => {
     const box = code.current;
     if (!box) return;
@@ -178,7 +178,14 @@ export function Source({
                     key={path}
                     title={path}
                     aria-current={path === data.path ? "page" : undefined}
-                    href={base + "?" + new URLSearchParams({ file: path })}
+                    href={
+                      base +
+                      "?" +
+                      new URLSearchParams({
+                        file: path,
+                        ...(audit && project.github ? { audit } : {}),
+                      })
+                    }
                   >
                     <FileCode2 />
                     <span>{path}</span>
@@ -262,9 +269,13 @@ export function Source({
             </div>
           </section>
           <small>
-            Showing supported files from the local folder. CyberShell masks
-            suspected secrets and skips hidden files, links and common build
-            folders.
+            {project.github
+              ? audit
+                ? "Viewing the GitHub commit used for this audit. New audits use the latest imported snapshot."
+                : "Showing a GitHub snapshot. Reimport the URL to update it."
+              : "Showing supported files from the local folder."}{" "}
+            CyberShell masks suspected secrets and skips hidden files, links and
+            common build folders.
           </small>
         </>
       )}

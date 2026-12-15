@@ -2,12 +2,15 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
 from pathlib import Path
 
-from .models import ROLES, SCHEMAS, SKILLS, Review
+import httpx
+
+from .models import MODEL_ID, ROLES, SCHEMAS, SKILLS, Review
 
 
 class Blocked(Exception):
@@ -51,8 +54,45 @@ def registry():
     }
 
 
-def status():
+LOCAL = {
+    "ollama": "http://127.0.0.1:11434/api/tags",
+    "lmstudio": "http://127.0.0.1:1234/v1/models",
+}
+
+
+def local_models(provider):
+    """Discovery only, never send source, cookies or authentication."""
+    ollama = provider == "ollama"
+    with httpx.stream(
+        "GET", LOCAL[provider], timeout=2, trust_env=False, follow_redirects=False
+    ) as response:
+        if response.status_code != 200:
+            raise ValueError("Model list unavailable")
+        body = bytearray()
+        for chunk in response.iter_bytes():
+            if len(body) + len(chunk) > 1_000_000:
+                raise ValueError("Model catalog too large")
+            body.extend(chunk)
+    catalog = json.loads(body)
+    models = {}
+    for entry in catalog["models" if ollama else "data"]:
+        name = entry.get("name" if ollama else "id", "")
+        if (
+            isinstance(name, str)
+            and re.fullmatch(MODEL_ID, name)
+            and "cloud" not in name.lower()
+            and not entry.get("remote_model")
+            and not entry.get("remote_host")
+            and "embed" not in name.lower()
+        ):
+            models[name] = []
+    return models
+
+
+def status(provider="chatgpt"):
     result = {
+        "provider": provider,
+        "reachable": False,
         "installed": bool(shutil.which("codex")),
         "authenticated": False,
         "models": {},
@@ -82,23 +122,46 @@ def status():
             pass
         try:
             result["version"] = check("codex", "--version").stdout.strip()
+            if provider in LOCAL:
+                result["models"] = local_models(provider)
+                result["reachable"] = True
+                return result
             login = check("codex", "login", "status")
             result["authenticated"] = (
                 login.returncode == 0
                 and "logged in using chatgpt" in (login.stdout + login.stderr).lower()
             )
+            result["reachable"] = result["authenticated"]
             catalog = json.loads(check("codex", "debug", "models").stdout)
             result["models"] = {
                 m["slug"]: [v["effort"] for v in m["supported_reasoning_levels"]]
                 for m in catalog["models"]
                 if m.get("visibility") == "list"
             }
-        except (KeyError, ValueError, OSError, subprocess.TimeoutExpired):
+        except (
+            KeyError,
+            AttributeError,
+            TypeError,
+            ValueError,
+            OSError,
+            subprocess.TimeoutExpired,
+            httpx.HTTPError,
+        ):
             pass
     return result
 
 
 def validate(health, model, effort):
+    if health.get("installed") is False:
+        raise Blocked("Install Codex CLI and restart CyberShell.")
+    if health.get("provider") in LOCAL:
+        if not health["reachable"]:
+            raise Blocked(
+                "Local model server unavailable. Start it on its default port and retry."
+            )
+        if model not in health["models"]:
+            raise Blocked("Selected local model is unavailable. No fallback was used.")
+        return
     if not health["authenticated"]:
         raise Blocked("ChatGPT sign-in required. Run codex login, then resume.")
     if effort not in health["models"].get(model, []):
@@ -110,7 +173,7 @@ def validate(health, model, effort):
 class Codex:
     def invoke(self, role, context, settings, stop):
         model, effort = settings.selection(role)
-        validate(status(), model, effort)
+        validate(status(settings.provider), model, effort)
         schema = SCHEMAS.get(role, Review)
         instruction = registry()[role]
         if not instruction:
@@ -142,6 +205,21 @@ BEGIN UNTRUSTED DATA
         with tempfile.TemporaryDirectory() as tmp:
             spec = Path(tmp) / "response.json"
             spec.write_text(json.dumps(schema.model_json_schema()), encoding="utf8")
+            env = clean_env()
+            if settings.provider in LOCAL:
+                home = Path(tmp) / "codex-home"
+                home.mkdir()
+                env["CODEX_HOME"] = str(home)
+                options = ["--oss", "--local-provider", settings.provider]
+            else:
+                options = [
+                    "-c",
+                    f'model_reasoning_effort="{effort}"',
+                    "-c",
+                    'forced_login_method="chatgpt"',
+                    "-c",
+                    'model_provider="openai"',
+                ]
             cmd = [
                 "codex",
                 "--no-daemon",
@@ -159,12 +237,7 @@ BEGIN UNTRUSTED DATA
                 str(spec),
                 "-m",
                 model,
-                "-c",
-                f'model_reasoning_effort="{effort}"',
-                "-c",
-                'forced_login_method="chatgpt"',
-                "-c",
-                'model_provider="openai"',
+                *options,
                 "-c",
                 'web_search="disabled"',
                 "-c",
@@ -175,7 +248,7 @@ BEGIN UNTRUSTED DATA
             p = subprocess.Popen(
                 cmd,
                 cwd=tmp,
-                env=clean_env(),
+                env=env,
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
@@ -218,6 +291,10 @@ BEGIN UNTRUSTED DATA
                     k: v for k, v in ev.get("usage", {}).items() if isinstance(v, int)
                 }
         if p.returncode or not message:
+            if settings.provider in LOCAL:
+                raise Blocked(
+                    "Local Codex request failed. Confirm the model is loaded and supports the Responses API and structured output."
+                )
             reason = (error + " " + err.decode(errors="ignore")).lower()
             if any(
                 w in reason

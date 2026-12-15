@@ -4,7 +4,14 @@ export type Profile = {
   enabled: boolean;
   guidance: string;
 };
+export type Provider = "chatgpt" | "ollama" | "lmstudio";
+export const providerNames = {
+  chatgpt: "ChatGPT",
+  ollama: "Ollama",
+  lmstudio: "LM Studio",
+};
 export type Settings = {
+  provider: Provider;
   model: string;
   effort: string;
   calls: number;
@@ -14,6 +21,8 @@ export type Settings = {
   profiles: Record<string, Profile>;
 };
 export type Health = {
+  provider: Provider;
+  reachable: boolean;
   authenticated: boolean;
   installed: boolean;
   models: Record<string, string[]>;
@@ -25,6 +34,8 @@ export type Project = {
   name: string;
   path: string;
   sample: boolean;
+  github?: boolean;
+  revision?: string;
   imported?: number;
 };
 export type Finding = {
@@ -56,6 +67,7 @@ export type Run = {
   findings: Finding[];
   events: { at: number; message: string }[];
   benchmark: boolean;
+  revision?: string;
   incremental: boolean;
   tasks: {
     name: string;
@@ -103,6 +115,7 @@ export type Run = {
   };
 };
 export type State = {
+  settingsVersion: string;
   projects: Project[];
   runs: Run[];
   settings: Settings;

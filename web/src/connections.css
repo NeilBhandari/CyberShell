@@ -1,0 +1,85 @@
+.connections h3 {
+  margin-bottom: 5px;
+}
+.providers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.providers button {
+  padding: 17px;
+  gap: 12px;
+  text-align: left;
+  justify-content: flex-start;
+  font-size: 14px;
+  white-space: normal;
+  background: #101118;
+}
+.providers button:hover {
+  border-color: #67539e;
+}
+.providers button[aria-pressed="true"] {
+  background: #27213b;
+  border-color: #8765e2;
+  color: #c9baff;
+}
+.providers button svg:first-child {
+  height: 23px;
+  width: 23px;
+}
+.providers button svg:last-child {
+  margin-left: auto;
+}
+.providers button small {
+  font-size: 11.5px;
+  margin-top: 3px;
+}
+.connection-summary,
+.test-model {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #bbbfcf;
+}
+.test-model {
+  justify-content: space-between;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.test-model strong {
+  color: #ededf7;
+}
+.connection-ok {
+  color: #75dfb6;
+}
+.import-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.import-tabs button[aria-pressed="true"] {
+  color: #cbbaff;
+  border-color: #795fc2;
+  background: #2b2243;
+}
+@media (max-width: 680px) {
+  .providers {
+    grid-template-columns: 1fr;
+    gap: 7px;
+  }
+  .providers button {
+    padding: 10px 14px;
+  }
+  .providers button small {
+    display: inline;
+    margin-left: 9px;
+  }
+  .test-model {
+    align-items: start;
+    flex-direction: column;
+  }
+  .connection-summary {
+    align-items: start;
+  }
+}

@@ -22,6 +22,12 @@ SKIP = {
     "site-packages",
 }
 TYPES = {
+    ".html": "HTML",
+    ".css": "CSS",
+    ".md": "Markdown",
+    ".mjs": "JavaScript",
+    ".vue": "Vue",
+    ".sh": "Shell",
     ".py": "Python",
     ".tsx": "TypeScript",
     ".ts": "TypeScript",
@@ -89,48 +95,68 @@ def repository(raw):
     return path
 
 
+def project_source(store, project):
+    if project.get("github"):
+        data = store.get("archive", project["archive"])
+        if not data:
+            raise ValueError("Snapshot unavailable. Re-import this GitHub URL.")
+        return data
+    return snapshot(repository(project["path"]))
+
+
 def snapshot(root):
-    files = {}
-    hashes = {}
-    seen = total = skipped = 0
-    for folder, dirs, names in os.walk(root, followlinks=False):
-        base = Path(folder)
-        dirs[:] = sorted(
-            d
-            for d in dirs
-            if d.lower() not in SKIP and not d.startswith(".") and not linked(base / d)
-        )
-        seen += len(names) + len(dirs)
-        if seen > 20000:
-            raise ValueError("Too many files. Select a smaller subdirectory.")
-        for name in sorted(names):
-            p = base / name
-            rel = p.relative_to(root).as_posix()
-            if (
-                name.startswith(".")
-                or name in {"labels.json", "comparison.json"}
-                or (name not in MANIFESTS and p.suffix.lower() not in TYPES)
-                or linked(p)
-                or not p.is_file()
-                or not re.fullmatch(r"[\w ./@+-]{1,230}", rel)
-                or re.search(
-                    r"(?i)(secrets?|credentials?|auth\.json|private.key|service.account)",
-                    name,
-                )
-            ):
-                skipped += 1
-                continue
-            if len(files) >= 1000 or total >= 8_000_000:
-                raise ValueError("Source limit reached. Select a smaller directory.")
-            with p.open("rb") as stream:
-                raw = stream.read(200001)
-            if len(raw) > 200000 or b"\0" in raw or b"PRIVATE KEY-----" in raw:
-                skipped += 1
-                continue
-            total += len(raw)
-            text = raw.decode("utf8", errors="replace").replace("\r\n", "\n")
-            hashes[rel] = digest(text)
-            files[rel] = redact(text)
+    def entries():
+        seen = 0
+        for folder, dirs, names in os.walk(root, followlinks=False):
+            base = Path(folder)
+            dirs[:] = sorted(
+                d
+                for d in dirs
+                if d.lower() not in SKIP
+                and not d.startswith(".")
+                and not linked(base / d)
+            )
+            seen += len(names) + len(dirs)
+            if seen > 20000:
+                raise ValueError("Too many files. Select a smaller subdirectory.")
+            for name in sorted(names):
+                p = base / name
+                if not linked(p) and p.is_file():
+                    yield p.relative_to(root).as_posix(), lambda path=p: path.open("rb")
+
+    return scan_entries(entries())
+
+
+def scan_entries(entries):
+    files, hashes = {}, {}
+    total = skipped = 0
+    for rel, open_stream in entries:
+        p = Path(rel)
+        name = p.name
+        if (
+            any(d.startswith(".") or d.lower() in SKIP for d in rel.split("/")[:-1])
+            or name.startswith(".")
+            or name in {"labels.json", "comparison.json"}
+            or (name not in MANIFESTS and p.suffix.lower() not in TYPES)
+            or not re.fullmatch(r"[\w ./@+-]{1,230}", rel)
+            or re.search(
+                r"(?i)(secrets?|credentials?|auth\.json|private.key|service.account)",
+                name,
+            )
+        ):
+            skipped += 1
+            continue
+        with open_stream() as stream:
+            raw = stream.read(200001)
+        if len(raw) > 200000 or b"\0" in raw or b"PRIVATE KEY-----" in raw:
+            skipped += 1
+            continue
+        total += len(raw)
+        if len(files) >= 1000 or total > 8_000_000:
+            raise ValueError("Source limit reached. Choose a smaller repository.")
+        text = raw.decode("utf8", errors="replace").replace("\r\n", "\n")
+        hashes[rel] = digest(text)
+        files[rel] = redact(text)
     if not files:
         raise ValueError("No supported source files in this directory.")
     summary = {

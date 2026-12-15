@@ -14,10 +14,11 @@ from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import Field
 
+from . import github
 from .engine import Engine, create, identifier
-from .models import ROOT, SAMPLE, Audit, Settings, Strict
-from .runtime import registry, status
-from .snapshot import TYPES, repository, snapshot
+from .models import ROOT, SAMPLE, Audit, Connection, Provider, Settings, Strict
+from .runtime import Blocked, Codex, registry, status, validate
+from .snapshot import TYPES, digest, project_source, repository, snapshot
 from .store import Store
 from .tools import trivy
 
@@ -27,12 +28,21 @@ class Import(Strict):
     authorized: Literal[True]
 
 
+class GitHubImport(Strict):
+    url: str = Field(min_length=1, max_length=256)
+    authorized: Literal[True]
+
+
 class Decision(Strict):
     state: Literal["Approved", "Rejected"]
 
 
 class Resume(Strict):
     extra: int = Field(default=0, ge=0, le=10)
+
+
+def version(settings):
+    return digest(json.dumps(settings.model_dump(), sort_keys=True))
 
 
 def public(run):
@@ -46,7 +56,11 @@ def report(r):
         "# CyberShell audit · " + r["name"],
         f"{r['mode']} · {r['state']} · {r['duration']}s · {r['calls']} Codex attempts",
         "",
+        "Runtime · " + r["settings"].get("provider", "chatgpt")
+        if r["calls"]
+        else "Local checks",
         "## Scope",
+        ("GitHub commit " + r["revision"]) if r.get("revision") else "",
         " · ".join(
             [
                 f"{r['architecture'].get('inScope', 0)} files in scope",
@@ -192,6 +206,7 @@ def application(path=None):
 
     @app.get("/api/state")
     def state():
+        config = db().settings()
         projects = [
             {k: v for k, v in p.items() if k != "advisories"}
             for p in db().all("project")
@@ -201,17 +216,63 @@ def application(path=None):
             runs=sorted(
                 [public(r) for r in db().all("run")], key=lambda r: -r["started"]
             ),
-            settings=db().settings(),
+            settings=config,
+            settingsVersion=version(config),
             skills=registry(),
         )
 
     @app.get("/api/runtime")
-    def runtime():
-        return status()
+    def runtime(provider: Provider = "chatgpt"):
+        return status(provider)
+
+    @app.post("/api/runtime/test")
+    def test_model(req: Connection):
+        config = Settings(**req.model_dump())
+        start = time.monotonic()
+        try:
+            _, usage = Codex().invoke(
+                "Orchestrator",
+                {
+                    "allowed": [],
+                    "paths": [],
+                    "task": "Connection check only. Return strategy Ready and no agents.",
+                },
+                config,
+                lambda: time.monotonic() - start >= 90,
+            )
+        except Blocked as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except (ValueError, RuntimeError, OSError) as exc:
+            raise HTTPException(
+                400,
+                "No valid structured reply. Check model support, sign-in, CLI version or timeout.",
+            ) from exc
+        return dict(
+            seconds=round(time.monotonic() - start, 1), model=req.model, usage=usage
+        )
 
     @app.post("/api/settings")
     def save(value: Settings):
-        db().put("config", "active", value.model_dump())
+        previous = db().settings()
+        if (
+            previous.provider != value.provider
+            or previous.model != value.model
+            or previous.effort != value.effort
+            or any(
+                value.selection(role) != previous.selection(role)
+                for role in value.profiles
+            )
+        ):
+            health = status(value.provider)
+            try:
+                validate(health, value.model, value.effort)
+                for role, p in value.profiles.items():
+                    if p.enabled:
+                        validate(health, *value.selection(role))
+            except Blocked as exc:
+                raise HTTPException(400, str(exc)) from exc
+        with lock:
+            db().put("config", "active", value.model_dump())
         return value
 
     @app.post("/api/projects")
@@ -239,6 +300,48 @@ def application(path=None):
             )
         return {"id": key}
 
+    @app.post("/api/projects/github")
+    def add_github(req: GitHubImport):
+        try:
+            name, sha, source = github.fetch(req.url)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        with lock:
+            old = next(
+                (
+                    p
+                    for p in db().all("project")
+                    if p.get("github") and p["name"].casefold() == name.casefold()
+                ),
+                None,
+            )
+            if old and old["revision"] == sha:
+                return {"id": old["id"], "revision": sha}
+            if old and any(
+                lookup("run", job)["project"] == old["id"] for job in active
+            ):
+                raise HTTPException(
+                    409,
+                    "Wait for this repository’s audit to finish before updating its snapshot.",
+                )
+            key = old["id"] if old else identifier()
+            ref = key + "." + sha
+            db().put("archive", ref, source)
+            db().put(
+                "project",
+                key,
+                dict(
+                    id=key,
+                    name=name,
+                    path="https://github.com/" + name,
+                    github=True,
+                    sample=False,
+                    revision=sha,
+                    archive=ref,
+                ),
+            )
+            return {"id": key, "revision": sha}
+
     @app.get("/api/projects/{key}/source")
     def source(key: str, file: str | None = None, audit: str | None = None):
         """Serve only entries already admitted and masked by the audit snapshot."""
@@ -246,8 +349,10 @@ def application(path=None):
         previous = lookup("run", audit) if audit else None
         if previous and previous["project"] != key:
             raise HTTPException(404, "Audit does not belong to this repository.")
+        if previous and previous.get("revision") and project.get("github"):
+            project["archive"] = key + "." + previous["revision"]
         try:
-            files, hashes, _ = snapshot(repository(project["path"]))
+            files, hashes, _ = project_source(db(), project)
         except (OSError, ValueError) as exc:
             raise HTTPException(
                 409,
@@ -273,15 +378,20 @@ def application(path=None):
     def import_report(key: str, data: dict):
         project = lookup("project", key)
         try:
-            items = trivy(data, snapshot(repository(project["path"]))[0])
+            items = trivy(data, project_source(db(), project)[0])
         except (TypeError, KeyError, ValueError, OSError, AttributeError) as exc:
             raise HTTPException(400, "Cannot read this Trivy report.") from exc
         if not items:
             raise HTTPException(
                 400, "No supported advisories matched relative file paths."
             )
-        project.update(advisories=items, imported=len(items))
-        db().put("project", key, project)
+        with lock:
+            if lookup("project", key).get("revision") != project.get("revision"):
+                raise HTTPException(
+                    409, "Repository was updated. Recheck the target commit."
+                )
+            project.update(advisories=items, imported=len(items))
+            db().put("project", key, project)
         return {"count": len(items)}
 
     @app.post("/api/audits")
@@ -289,6 +399,20 @@ def application(path=None):
         with lock:
             if active:
                 raise HTTPException(409, "Wait for the active audit or cancel it.")
+            if req.mode != "Quick" and not req.benchmark:
+                if not req.consent:
+                    raise HTTPException(
+                        400, "Confirm the selected model connection before starting."
+                    )
+                if req.settingsVersion != version(
+                    db().settings()
+                ) or req.sourceRevision != lookup("project", req.project).get(
+                    "revision"
+                ):
+                    raise HTTPException(
+                        409,
+                        "The provider, settings or repository changed. Reload and review the audit again.",
+                    )
             try:
                 return launch(create(db(), req))
             except ValueError as exc:

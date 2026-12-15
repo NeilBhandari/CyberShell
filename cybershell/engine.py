@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .models import ROOT, SAMPLE, SPECIALISTS, Audit, Settings
 from .runtime import Blocked, Codex
-from .snapshot import analyze, context_files, digest, redact, repository, snapshot
+from .snapshot import analyze, context_files, digest, project_source, redact
 from .tools import run_tests
 
 
@@ -41,6 +41,7 @@ def create(store, req: Audit):
         **{**req.model_dump(exclude={"tests"}), "calls": 0},
         id=identifier(),
         name=project["name"],
+        revision=project.get("revision"),
         started=time.time(),
         executeTests=req.tests,
         duration=0,
@@ -287,8 +288,10 @@ class Engine:
         r = self.r
         project = self.db.get("project", r["project"])
         task = self.node("Inventory", [])
-        files, hashes, summary = snapshot(repository(project["path"]))
+        files, hashes, summary = project_source(self.db, project)
         full = files
+        if r.get("revision") != project.get("revision"):
+            raise Blocked("GitHub snapshot changed. Start a new audit.")
         if r["hashes"] and hashes != r["hashes"]:
             raise Blocked("Source changed since pause. Start a new audit.")
         if "baselineId" not in r:

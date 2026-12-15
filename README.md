@@ -48,7 +48,7 @@ Open [127.0.0.1:8717](http://127.0.0.1:8717). For subsequent starts, use only th
 ### Five-minute demo
 
 1. On first start CyberShell actually runs **Quick** on the included `orbit-api` sample. Select the row under Recent audits. Inspect the duplicate key under Findings and export the report.
-2. To use AI, install the official [Codex CLI](https://developers.openai.com/codex/cli/), run `codex login` using ChatGPT and check `codex login status`. Use the same OS environment as the server. Open **Settings → Recheck**.
+2. To use AI, install the official [Codex CLI](https://developers.openai.com/codex/cli/), run `codex login` using ChatGPT and check `codex login status`. Use the same OS environment as the server. Open **Settings → Refresh models**.
 3. Open **Agents → QA**. Add a focus such as “Compare discount thresholds to their docstrings.” Save it. Each role can inherit the default model or select another model in the account catalog.
 4. Choose **New audit → Standard**, review the source-sharing checkbox, then start. Inspect the task dependencies, generated tests, verification decisions and measured usage. Use **Deep** to request eligible QA patches. Approval unlocks export. No changes are applied.
 5. Open **Benchmarks** for the recorded comparison or run one approach again. Import a local project under **Repositories** when ready. Review [the data boundary](SECURITY.md) first.
@@ -57,9 +57,28 @@ Open [127.0.0.1:8717](http://127.0.0.1:8717). For subsequent starts, use only th
 
 Select **Repositories → View code** to explore the included `orbit-api` sample or an imported folder. Filter the file list, copy the displayed source or select **Refresh** to read changes from disk. Open a finding and choose **View code at line** to see its location. If the file changed after the audit, the viewer warns you and skips the old highlight.
 
-**Import repository** accepts an absolute local folder path, including a quoted Windows path. Clone remote projects locally first. CyberShell stores a reference to the folder. It reads supported files using the same filters and masking as the audit pipeline, without executing the project. Browsing alone makes no model calls.
+**Repositories → Import repository** offers two sources. Browsing and importing make no model calls.
+
+- **Local folder** accepts an absolute path, including a quoted Windows path. The app keeps a reference to the folder and reads the current files. Use this option for private repositories you have already checked out.
+- **GitHub URL** accepts public links such as `https://github.com/octocat/Spoon-Knife` with an optional `.git` suffix. Paste a repository root URL without a token, branch or query string. CyberShell downloads the default branch archive, records its commit and stores a filtered, masked snapshot in the local database. Reimport the URL to update it. Past audit links retain their original commit. Attached reports need to be imported again after an update.
+
+The GitHub importer accepts archives up to 16 MiB compressed and 80 MiB expanded, with at most 20,000 entries. The source limits described in [architecture](docs/architecture.md) also apply. Large projects can be checked out locally and imported by subfolder.
 
 ![Read-only source browser showing the sample basket.py file](docs/source.png)
+
+## Connect a model
+
+![Settings with the three supported Codex connections](docs/connections.png)
+
+Go to **Settings → Model connection**. Choose a provider, select **Refresh models**, pick an available model and click **Test model**. The test uses a small synthetic prompt with no repository data and checks for a structured response. **Save changes** sets the connection for future audits. The Test button does not save settings. Discovery only confirms that a model is listed.
+
+| Provider | Setup |
+| --- | --- |
+| ChatGPT | Sign in with `codex login`. The default is GPT-6 Luna with low effort. Testing uses one Codex invocation. |
+| [Ollama](https://docs.ollama.com/integrations/codex) | Install a local model and start Ollama on port 11434. Use a model with a large enough context window and structured response support. |
+| [LM Studio](https://lmstudio.ai/docs/developer/openai-compat) | Load a compatible model and start the local developer server on port 1234. |
+
+All three use the installed [Codex CLI](https://developers.openai.com/codex/cli/reference/). Local connections use its `--oss --local-provider` mode. CyberShell does not install model weights, accept arbitrary endpoints or collect API keys. The selected provider applies to all roles. **Agents** can override individual models within that provider. Changing providers clears model and effort overrides while retaining role instructions. Resuming an audit uses its original provider. **Solo and Standard benchmarks always use ChatGPT Luna** with separate authorization.
 
 ## Modes and budgets
 
@@ -70,7 +89,7 @@ Select **Repositories → View code** to explore the included `orbit-api` sample
 | Deep | Standard plus broader performance eligibility and QA patch proposals, with optional regression runs | Up to 7 attempts |
 | Solo benchmark | One independent Luna review without local findings | 1 attempt |
 
-The default is **GPT-6 Luna** (`gpt-6-luna`) at **low** reasoning effort. Choose a different Codex model or enter a model ID in Settings. Changes apply to future audits. An unsupported model or effort pauses a run. No automatic model escalation, paid API integration or API-key fallback is included. Code sent to Codex uses your ChatGPT account allowance. A user-selected model or higher effort may use more of it.
+The default is **GPT-6 Luna** (`gpt-6-luna`) at **low** reasoning effort. Choose a different listed model in Settings. Changes apply to future audits. An unsupported model or effort pauses a run. No automatic model escalation, paid API integration or API-key fallback is included. The ChatGPT connection uses your ChatGPT account allowance. A user-selected model or higher effort may use more of it.
 
 The initial limits are two parallel specialists, 120 seconds per agent or test execution and zero retries. A retry uses another attempt. The cap counts dispatches including failed preflights. Usage is measured when Codex supplies it. CyberShell cannot enforce a hard token ceiling. Benchmarks use fixed settings. Interrupted runs resume with the original configuration and completed task results. Changed source requires a new audit.
 

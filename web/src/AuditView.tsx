@@ -15,6 +15,7 @@ import {
   duration,
   pretty,
   type Run,
+  providerNames,
 } from "./api";
 
 import { roles, Badge, Icon, levels } from "./components";
@@ -127,6 +128,8 @@ export function AuditView({
           <div className="inline">
             <Badge>{r.state}</Badge>
             {r.mode} audit · {date(r.started)}
+            {r.mode !== "Quick" &&
+              " · " + providerNames[r.settings.provider ?? "chatgpt"]}
           </div>
           <div className="inline wrap">
             {r.state === "Paused" && (
@@ -156,7 +159,14 @@ export function AuditView({
                 Cancel audit
               </button>
             )}
-            <a className="btn" href={"#Repositories/" + r.project}>
+            <a
+              className="btn"
+              href={
+                "#Repositories/" +
+                r.project +
+                (r.revision ? "?audit=" + r.id : "")
+              }
+            >
               <Code2 />
               View code
             </a>

@@ -1,3 +1,5 @@
+import { ConnectionPanel } from "./ConnectionPanel";
+import { providerNames } from "./api";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -20,7 +22,7 @@ import {
   Play,
   Plus,
   Radar,
-  RefreshCw,
+  Cloud,
   ScanLine,
   Search,
   Settings2,
@@ -51,7 +53,6 @@ import { Art } from "./Art";
 import "./styles.css";
 import "./source.css";
 import { Source } from "./Source";
-
 import { roles, Badge, Icon, Modal, Severity } from "./components";
 import { Findings, AuditView } from "./AuditView";
 const nav: Record<string, LucideIcon> = {
@@ -70,7 +71,7 @@ const descriptions: Record<string, string> = {
   Audits: "Review past runs or follow an audit in progress.",
   Findings: "Explore observations from every audit, including rejected claims.",
   Agents: "Customize the instructions and Codex model for each role.",
-  Settings: "Manage Codex defaults and execution limits for future audits.",
+  Settings: "Connect models and set execution limits for future audits.",
   Benchmarks: "Compare detection on the same four-file sample repository.",
   Usage: "Track measured Codex usage and execution budgets.",
 };
@@ -93,19 +94,41 @@ function App() {
     [incremental, inc] = useState(false),
     [tests, test] = useState(false),
     [consent, agree] = useState(false),
+    [github, remote] = useState(false),
+    [recheck, ping] = useState(0),
     [path, setPath] = useState("");
+  useEffect(() => {
+    agree(false);
+  }, [
+    data?.settingsVersion,
+    data?.projects.find((p) => p.id === project)?.revision,
+  ]);
   const refresh = () =>
     api<State>("state")
       .then(set)
       .catch((e) => fail(e.message));
-  const check = () => {
+  const provider = draft?.provider ?? data?.settings.provider;
+  useEffect(() => {
+    if (!provider) return;
+    let live = true;
     setHealth(undefined);
-    api<Health>("runtime")
-      .then(setHealth)
-      .catch((e) => fail(e.message));
-  };
+    api<Health>("runtime?provider=" + provider)
+      .then((h) => {
+        if (live) setHealth(h);
+      })
+      .catch((e) => {
+        if (live) fail(e.message);
+      });
+    return () => {
+      live = false;
+    };
+  }, [provider, recheck]);
   const open = (name: string) => {
     fail("");
+    if (name === "Import repository") {
+      remote(false);
+      setPath("");
+    }
     show(name);
     search("");
     agree(false);
@@ -117,7 +140,7 @@ function App() {
   };
   useEffect(() => {
     refresh();
-    check();
+
     api<Run[]>("comparison")
       .then(setComparison)
       .catch((e) => fail(e.message));
@@ -183,6 +206,12 @@ function App() {
   const source = projects.find(
     (p) => route.split("?")[0] === "Repositories/" + p.id,
   );
+  const viewedRevision =
+    runs.find(
+      (r) =>
+        r.project === source?.id &&
+        r.id === new URLSearchParams(route.split("?")[1]).get("audit"),
+    )?.revision ?? source?.revision;
   const page = detail
     ? "Audits"
     : source
@@ -238,7 +267,16 @@ function App() {
         "audits",
         bench
           ? { project: "sample", mode: bench, benchmark: true, consent: true }
-          : { project, mode, calls: budget, incremental, tests, consent },
+          : {
+              project,
+              mode,
+              calls: budget,
+              incremental,
+              tests,
+              consent,
+              settingsVersion: data.settingsVersion,
+              sourceRevision: current?.revision,
+            },
       );
       go(result.id);
     });
@@ -248,13 +286,16 @@ function App() {
       open("");
       notify("Settings saved for future audits");
     });
+  const local = draft.provider !== "chatgpt";
+  const catalog = health?.provider === draft.provider ? health.models : {};
   const modelOptions = [
-    ...new Set([
-      settings.model,
-      draft.model,
-      "gpt-6-luna",
-      ...Object.keys(health?.models || {}),
-    ]),
+    ...new Set(
+      [
+        draft.model,
+        ...Object.values(draft.profiles).map((p) => p.model),
+        ...Object.keys(catalog),
+      ].filter(Boolean),
+    ),
   ];
   const fields = (role?: string) => {
     const value = role ? draft.profiles[role] : draft;
@@ -272,15 +313,18 @@ function App() {
       );
     return (
       <>
-        <div className="pair">
+        <div className={local ? "" : "pair"}>
           <label>
-            Codex model
+            {local ? "Local model" : "Codex model"}
             <select
               value={value.model}
               onChange={(e) => patch("model", e.target.value)}
             >
               {role && (
                 <option value="">Default · {pretty(draft.model)}</option>
+              )}
+              {!role && !draft.model && (
+                <option value="">Choose a model</option>
               )}
               {modelOptions.map((m) => (
                 <option value={m} key={m}>
@@ -289,40 +333,29 @@ function App() {
               ))}
             </select>
           </label>
-          <label>
-            Reasoning effort
-            <select
-              value={value.effort}
-              onChange={(e) => patch("effort", e.target.value)}
-            >
-              {role && <option value="">Default · {draft.effort}</option>}
-              {(
-                health?.models[value.model || draft.model] || [
-                  "low",
-                  "medium",
-                  "high",
-                  "xhigh",
-                  "max",
-                ]
-              ).map((v) => (
-                <option key={v}>{v}</option>
-              ))}
-            </select>
-          </label>
+          {!local && (
+            <label>
+              Reasoning effort
+              <select
+                value={value.effort}
+                onChange={(e) => patch("effort", e.target.value)}
+              >
+                {role && <option value="">Default · {draft.effort}</option>}
+                {(
+                  catalog[value.model || draft.model] || [
+                    "low",
+                    "medium",
+                    "high",
+                    "xhigh",
+                    "max",
+                  ]
+                ).map((v) => (
+                  <option key={v}>{v}</option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
-        {!role && (
-          <label>
-            Custom Codex model ID
-            <input
-              value={draft.model}
-              onChange={(e) => patch("model", e.target.value)}
-              placeholder="gpt-6-luna"
-            />
-            <small>
-              Must be available to your ChatGPT account. No automatic fallback.
-            </small>
-          </label>
-        )}
         {role && (
           <>
             <label>
@@ -354,8 +387,9 @@ function App() {
           </>
         )}
         <small>
-          Saving approves this model and effort for future runs. Higher effort
-          can use more ChatGPT allowance.
+          {local
+            ? "Only use a trusted local server. CyberShell won’t switch to ChatGPT if the server is unavailable."
+            : "Saving approves this model and effort for future audits. Higher effort can use more ChatGPT allowance."}
         </small>
       </>
     );
@@ -451,7 +485,12 @@ function App() {
       "Findings",
     ],
   ];
-  const available = health?.models[settings.model]?.includes(settings.effort);
+  const available =
+    health?.provider === settings.provider &&
+    health?.reachable &&
+    !!health.models[settings.model] &&
+    (settings.provider !== "chatgpt" ||
+      health.models[settings.model]?.includes(settings.effort));
   return (
     <div
       className={
@@ -537,20 +576,29 @@ function App() {
               <h1>{source?.name ?? detail?.name ?? page}</h1>
               <p>
                 {source
-                  ? (source.sample ? "Sample repository" : "Local repository") +
-                    " · Source code"
+                  ? (source.sample
+                      ? "Sample repository"
+                      : source.github
+                        ? "GitHub · " + viewedRevision?.slice(0, 8)
+                        : "Local repository") + " · Source code"
                   : detail
                     ? "Audit " +
                       detail.id +
                       " · " +
-                      (detail.project === "sample"
-                        ? "Sample repository"
-                        : "Local repository")
+                      (detail.revision
+                        ? "GitHub · " + detail.revision.slice(0, 8)
+                        : detail.project === "sample"
+                          ? "Sample repository"
+                          : "Local repository")
                     : descriptions[page]}
               </p>
             </div>
             {page === "Settings" ? (
-              <button className="primary" disabled={busy} onClick={save}>
+              <button
+                className="primary"
+                disabled={busy || !draft.model}
+                onClick={save}
+              >
                 <Check />
                 Save changes
               </button>
@@ -629,7 +677,11 @@ function App() {
                     <div className="inline">
                       <span>Codex CLI</span>
                       <i />{" "}
-                      <span className="cap">{settings.effort} effort</span>
+                      <span className="cap">
+                        {settings.provider === "chatgpt"
+                          ? settings.effort + " effort"
+                          : providerNames[settings.provider]}
+                      </span>
                       <i />
                       {enabled} agents
                     </div>
@@ -654,6 +706,11 @@ function App() {
                       {p.name}
                     </a>
                     {p.sample && <span className="tag">Sample</span>}
+                    {p.github && (
+                      <span className="tag">
+                        GitHub · {p.revision?.slice(0, 8)}
+                      </span>
+                    )}
                   </div>
                   <code title={p.path}>
                     {p.sample ? "benchmarks/" + p.name : p.path}
@@ -731,16 +788,18 @@ function App() {
                   <Icon icon={Cpu} />
                   <div>
                     <h3>
-                      {pretty(settings.model)} · {settings.effort}
+                      {pretty(settings.model)} ·{" "}
+                      {settings.provider === "chatgpt"
+                        ? settings.effort
+                        : providerNames[settings.provider]}
                     </h3>
                     <small>
-                      {health?.authenticated
-                        ? available
-                          ? "ChatGPT connected · Model listed"
-                          : "Model or effort unavailable"
-                        : health
-                          ? "ChatGPT sign-in required"
-                          : "Checking Codex…"}
+                      {!health
+                        ? "Checking Codex…"
+                        : available
+                          ? providerNames[settings.provider] +
+                            " connected · Model listed"
+                          : "Model unavailable · Check Settings"}
                     </small>
                   </div>
                 </div>
@@ -766,8 +825,9 @@ function App() {
                       {p.enabled
                         ? pretty(p.model || settings.model) +
                           " · " +
-                          (p.effort || settings.effort) +
-                          " effort"
+                          (settings.provider === "chatgpt"
+                            ? (p.effort || settings.effort) + " effort"
+                            : providerNames[settings.provider])
                         : "Disabled"}
                     </small>
                   </button>
@@ -776,32 +836,24 @@ function App() {
             </>
           ) : page === "Settings" ? (
             <>
-              <section className="card pad stack">
-                <div className="row">
-                  <h3>Default runtime</h3>
-                  <button onClick={check}>
-                    <RefreshCw />
-                    Recheck
-                  </button>
-                </div>
-                <div className="inline wrap">
-                  <Badge>
-                    {health?.authenticated
-                      ? "Connected"
-                      : health
-                        ? "Offline"
-                        : "Checking"}
-                  </Badge>
-                  {health?.version || "Codex CLI"} · ChatGPT subscription &nbsp;
-                  / &nbsp;{" "}
-                  {health?.docker
-                    ? "pytest image ready"
-                    : "pytest image unavailable"}
-                </div>
+              <ConnectionPanel
+                saved={settings}
+                draft={draft}
+                health={health}
+                edit={edit}
+                refresh={() => ping((v) => v + 1)}
+              >
                 {fields()}
-              </section>
+              </ConnectionPanel>
               <section className="card pad stack">
-                <h3>Execution budgets</h3>
+                <div className="row wrap">
+                  <h3>Execution budgets</h3>
+                  <small>
+                    {health?.docker
+                      ? "Docker · pytest ready"
+                      : "Docker · pytest image unavailable"}
+                  </small>
+                </div>
                 <div className="grid">
                   {(
                     [
@@ -976,7 +1028,7 @@ function App() {
                 onClick={() => open("Import repository")}
               >
                 <Plus />
-                Import local repository
+                Import repository
               </button>
               <label>Audit mode</label>
               <div className="modes">
@@ -1011,8 +1063,8 @@ function App() {
                     onChange={(e) => limit(Number(e.target.value))}
                   />
                   <small>
-                    {pretty(settings.model)} · {settings.effort} effort by
-                    default · Role overrides apply
+                    {providerNames[settings.provider]} ·{" "}
+                    {pretty(settings.model)} by default · Role overrides apply
                   </small>
                 </label>
               )}
@@ -1041,8 +1093,17 @@ function App() {
                     checked={consent}
                     onChange={(e) => agree(e.target.checked)}
                   />
-                  I authorize sending selected code from {current?.name} to
-                  Codex using my ChatGPT allowance.
+                  I authorize sending selected code from {current?.name}
+                  {current?.revision
+                    ? " (" + current.revision.slice(0, 8) + ")"
+                    : ""}{" "}
+                  to{" "}
+                  {settings.provider === "chatgpt"
+                    ? "Codex using my ChatGPT allowance"
+                    : "my " +
+                      providerNames[settings.provider] +
+                      " server through Codex"}
+                  .
                 </label>
               )}
               <button
@@ -1061,11 +1122,48 @@ function App() {
             </>
           ) : modal === "Import repository" ? (
             <>
+              <div className="modes import-tabs">
+                <button
+                  disabled={busy}
+                  aria-pressed={!github}
+                  onClick={() => {
+                    if (github) {
+                      remote(false);
+                      setPath("");
+                      agree(false);
+                    }
+                  }}
+                >
+                  <FolderGit2 />
+                  Local folder
+                </button>
+                <button
+                  disabled={busy}
+                  aria-pressed={github}
+                  onClick={() => {
+                    if (!github) {
+                      remote(true);
+                      setPath("");
+                      agree(false);
+                    }
+                  }}
+                >
+                  <Cloud />
+                  GitHub URL
+                </button>
+              </div>
               <label>
-                Absolute folder path
+                {github ? "Public repository URL" : "Absolute folder path"}
                 <input
                   autoFocus
-                  placeholder="C:\Projects\my-app"
+                  disabled={busy}
+                  type={github ? "url" : "text"}
+                  key={String(github)}
+                  placeholder={
+                    github
+                      ? "https://github.com/owner/repository"
+                      : "C:\\Projects\\my-app"
+                  }
                   value={path}
                   onChange={(e) => {
                     setPath(e.target.value);
@@ -1074,9 +1172,9 @@ function App() {
                 />
               </label>
               <small>
-                Paste the full path of a folder on this computer. For GitHub
-                projects, clone the repository first. CyberShell saves the path
-                and reads the current files on each audit.
+                {github
+                  ? "Import the latest default-branch snapshot. Reimport the URL to update it. Public projects only, up to 16 MiB compressed. For private repositories, use a local checkout."
+                  : "Paste the full path of a folder on this computer. CyberShell saves the path and reads the current files on each audit."}
               </small>
               <label className="check">
                 <input
@@ -1084,17 +1182,21 @@ function App() {
                   checked={consent}
                   onChange={(e) => agree(e.target.checked)}
                 />
-                I have permission to review this folder.
+                I have permission to review this{" "}
+                {github ? "repository" : "folder"}.
               </label>
               <button
                 disabled={!path || !consent || busy}
                 className="primary"
                 onClick={() =>
                   run(async () => {
-                    const p = await api<{ id: string }>("projects", {
-                      path,
-                      authorized: true,
-                    });
+                    const p = await api<{ id: string }>(
+                      github ? "projects/github" : "projects",
+                      {
+                        ...(github ? { url: path } : { path }),
+                        authorized: true,
+                      },
+                    );
                     setPath("");
                     notify(
                       "Repository connected. Choose an audit or close to browse the code.",
@@ -1104,7 +1206,7 @@ function App() {
                   })
                 }
               >
-                Import and configure
+                {busy ? "Importing…" : "Import and configure"}
                 <ArrowRight />
               </button>
             </>
@@ -1151,9 +1253,9 @@ function App() {
           ) : modal === "Quick guide" ? (
             <>
               <p>
-                Import a local folder from Repositories or use the included
-                orbit-api sample. The first sample audit runs locally when the
-                server starts.
+                Import a GitHub URL or local folder from Repositories or use the
+                included orbit-api sample. The first sample audit runs locally
+                when the server starts.
               </p>
               <p>
                 Quick runs local checks. Standard adds Codex specialists. Deep
@@ -1162,7 +1264,7 @@ function App() {
               </p>
               <p>
                 Change the default model in Settings or customize each role
-                under Agents. The CLI must be signed in with ChatGPT. Keep
+                under Agents. Choose ChatGPT or a local model server. Keep
                 private code out of AI audits unless sharing is authorized.
               </p>
               <button onClick={() => go("Settings")}>
@@ -1174,7 +1276,8 @@ function App() {
             <>
               <p>
                 Run one approach on the bundled sample with fixed settings. Both
-                agent modes use GPT-6 Luna at low effort.
+                agent modes use GPT-6 Luna at low effort through your ChatGPT
+                subscription, even when a local provider is selected.
               </p>
               {["Quick", "Solo", "Standard"].map((m) => (
                 <button

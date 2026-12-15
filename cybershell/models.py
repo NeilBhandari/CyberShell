@@ -23,16 +23,24 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+Provider = Literal["chatgpt", "ollama", "lmstudio"]
+MODEL_ID = r"^[a-zA-Z0-9][a-zA-Z0-9._:/@+-]{0,159}$"
+
+
 class Profile(Strict):
-    model: str = Field(default="", pattern=r"^([a-zA-Z0-9][a-zA-Z0-9._-]{0,63})?$")
+    model: str = Field(default="", pattern=r"^$|" + MODEL_ID)
     effort: Literal["", "low", "medium", "high", "xhigh", "max", "ultra"] = ""
     guidance: str = Field(default="", max_length=1200)
     enabled: bool = True
 
 
-class Settings(Strict):
-    model: str = Field(default=LUNA, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$")
+class Connection(Strict):
+    provider: Provider = "chatgpt"
+    model: str = Field(default=LUNA, pattern=MODEL_ID)
     effort: Literal["low", "medium", "high", "xhigh", "max", "ultra"] = "low"
+
+
+class Settings(Connection):
     calls: int = Field(default=7, ge=1, le=24)
     parallel: int = Field(default=2, ge=1, le=4)
     retries: int = Field(default=0, ge=0, le=2)
@@ -56,6 +64,8 @@ class Settings(Strict):
 
 class Audit(Strict):
     project: str
+    settingsVersion: str | None = Field(default=None, exclude=True)
+    sourceRevision: str | None = Field(default=None, exclude=True)
     mode: Literal["Quick", "Standard", "Deep", "Solo"] = "Standard"
     incremental: bool = False
     calls: int | None = Field(default=None, ge=1, le=24)
