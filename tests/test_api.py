@@ -37,7 +37,16 @@ def test_lifecycle(tmp_path):
         ).json()["id"]
         events = client.get(f"/api/audits/{key}/events").text
         assert "Completed" in events
-        assert "Mutable default" in client.get(f"/api/audits/{key}/report").text
+        exported = client.get(f"/api/audits/{key}/report").text
+        assert "Mutable default" in exported
+        assert (
+            "Python creates the default once" in events
+            and "Python creates the default once" in exported
+        )
+        labels = ["Evidence —", "Impact —", "Recommendation —", "Explanation —"]
+        assert [exported.index(label) for label in labels] == sorted(
+            exported.index(label) for label in labels
+        )
         settings = client.get("/api/state").json()["settings"]
         settings["profiles"]["QA"]["guidance"] = "Check rounding."
         assert client.post("/api/settings", json=settings).status_code == 200

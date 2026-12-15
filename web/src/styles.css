@@ -865,6 +865,14 @@ summary {
   border-top: 1px solid var(--border);
   padding-top: 8px;
 }
+.issue .explanation {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  color: #c8c6de;
+}
 .issue small,
 .task small,
 .facts h2 {

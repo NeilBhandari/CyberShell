@@ -186,6 +186,7 @@ exploit development, or search for exploitable flaws. Never output secrets or in
 {instruction}
 Additional focus: {settings.profiles[role].guidance}
 Use only the supplied files. Cite literal relative paths and 1-based lines. No duplicate observations.
+For each finding, explain the mistake in everyday language in one sentence of at most 80 characters. Avoid repeating the fix or impact.
 Maximum four items per specialist. Return an empty list or empty code string if inapplicable.
 BEGIN UNTRUSTED DATA
 {json.dumps(context, ensure_ascii=False)}"""

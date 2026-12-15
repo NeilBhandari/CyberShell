@@ -86,6 +86,9 @@ class Issue(Strict):
     evidence: str
     impact: str
     fix: str
+    explanation: str = Field(
+        description="In one short plain-English sentence, explain what went wrong and why. Maximum 80 characters."
+    )
     severity: Literal["High", "Medium", "Low", "Critical"]
 
 

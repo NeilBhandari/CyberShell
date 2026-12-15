@@ -16,6 +16,7 @@ from pydantic import Field
 
 from . import github
 from .engine import Engine, create, identifier
+from .explanations import explanation
 from .models import ROOT, SAMPLE, Audit, Connection, Provider, Settings, Strict
 from .runtime import Blocked, Codex, registry, status, validate
 from .snapshot import TYPES, digest, project_source, repository, snapshot
@@ -46,9 +47,11 @@ def version(settings):
 
 
 def public(run):
-    return {
+    result = {
         k: v for k, v in run.items() if k not in ("results", "hashes", "advisories")
     }
+    result["findings"] = [dict(f, explanation=explanation(f)) for f in run["findings"]]
+    return result
 
 
 def report(r):
@@ -78,10 +81,11 @@ def report(r):
             [
                 f"### {f['severity']} · {f['title']} ({f['status']})",
                 f"{f['path']}:{f['line']} · {f['origin']} · {f['role']}",
-                f["evidence"],
-                f["impact"],
+                "Evidence — " + f["evidence"],
+                "Impact — " + f["impact"],
                 "Recommendation — " + f["fix"],
-                f.get("review", ""),
+                "Explanation — " + explanation(f),
+                "Independent review — " + f["review"] if f.get("review") else "",
                 "",
             ]
         )

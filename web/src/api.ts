@@ -50,6 +50,7 @@ export type Finding = {
   impact: string;
   fix: string;
   evidence: string;
+  explanation: string;
   review?: string;
 };
 export type Test = { name: string; state: string; summary: string };

@@ -19,6 +19,25 @@ test("local audit, evidence, usage, report, benchmark and settings", async ({
   await button("Findings (4)").click();
   await page.getByText("Mutable default argument").click();
   await expect(page.getByText(/fresh object/)).toBeVisible();
+  const finding = page.locator("details.issue[open]");
+  await expect(finding.locator("h4")).toHaveText([
+    "Evidence",
+    "Impact",
+    "Recommendation",
+    "Explanation",
+  ]);
+  await expect(finding.locator(".explanation")).toContainText(
+    "Python creates the default once",
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await finding
+      .locator(".explanation")
+      .evaluate(
+        (el) => el.scrollHeight / parseFloat(getComputedStyle(el).lineHeight),
+      ),
+  ).toBeLessThanOrEqual(2.05);
+  await page.setViewportSize({ width: 1280, height: 720 });
   const download = page.waitForEvent("download");
   await page.getByRole("link", { name: "Export report" }).click();
   expect((await download).suggestedFilename()).toBe("cybershell-audit.md");

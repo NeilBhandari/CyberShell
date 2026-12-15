@@ -76,6 +76,10 @@ export function Findings({ runs }: { runs: Run[] }) {
             <p>{f.impact}</p>
             <h4>Recommendation</h4>
             <p>{f.fix}</p>
+            <h4>Explanation</h4>
+            <p className="explanation" title={f.explanation}>
+              {f.explanation}
+            </p>
             {f.review && (
               <>
                 <h4>Independent review</h4>
