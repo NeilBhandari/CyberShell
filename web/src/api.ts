@@ -76,6 +76,8 @@ export type Project = {
   path: string;
   sample: boolean;
   head?: string;
+  backup?: string;
+  pendingLocal?: string;
   github?: boolean;
   revision?: string;
   imported?: number;

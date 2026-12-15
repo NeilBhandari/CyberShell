@@ -73,3 +73,51 @@
     flex: auto;
   }
 }
+.dialog:has(.local-target) {
+  width: min(100%, 780px);
+}
+.local-target code {
+  display: block;
+  margin-top: 6px;
+  color: #dedaf7;
+}
+.local-diff {
+  min-width: 0;
+}
+.local-diff pre {
+  max-height: 38dvh;
+  padding: 10px 0;
+  margin: 12px 0 0;
+  border: 1px solid var(--border);
+  line-height: 1.65;
+  tab-size: 4;
+}
+.local-diff pre span {
+  display: block;
+  padding: 0 14px;
+}
+.local-diff .file {
+  color: #ececf6;
+  font-weight: 600;
+}
+.local-diff .hunk {
+  color: #b59cf9;
+  background: #211b35;
+}
+.local-diff .added {
+  color: #8fe4c3;
+  background: #112827;
+}
+.local-diff .removed {
+  color: #f9a1af;
+  background: #311b27;
+}
+@media (max-width: 540px) {
+  .dialog:has(.local-target) {
+    padding: 18px;
+  }
+  .dialog:has(.local-target) .actions button {
+    width: 100%;
+    white-space: normal;
+  }
+}

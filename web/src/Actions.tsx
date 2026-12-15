@@ -4,6 +4,10 @@ import {
   TriangleAlert,
   Download,
   GitBranch,
+  FolderOutput,
+  Undo2,
+  ShieldCheck,
+  CheckCircle2,
   Copy,
   Archive,
 } from "lucide-react";
@@ -256,6 +260,197 @@ type Delivery = {
   branch: string;
   cli: boolean;
 };
+type LocalPreview = Delivery & { review: string };
+type LocalResult = { count: number; outcome: string; backup?: string };
+
+function LocalChanges({ project: p }: { project: Project }) {
+  const { refresh } = useContext(Workspace);
+  const { open, show, busy, error, act, close } = useDialog();
+  const [preview, setPreview] = useState<LocalPreview>();
+  const [result, setResult] = useState<LocalResult>();
+  const [undoing, setUndoing] = useState(false);
+  const base = "projects/" + p.id + "/local";
+  const backup = p.pendingLocal || p.backup;
+  const recovery = !!p.pendingLocal;
+  const undo = recovery || (!p.head && !!backup);
+  const submit = (rollback: boolean, id?: string) => {
+    show(true);
+    setUndoing(rollback);
+    setResult(undefined);
+    act(async () => {
+      try {
+        const reply = await api<LocalResult>(
+          base + (rollback ? "/rollback" : "/apply"),
+          rollback
+            ? { backup: id, confirm: true }
+            : { head: preview?.head, review: preview?.review, confirm: true },
+        );
+        setResult(reply);
+      } finally {
+        await refresh();
+      }
+    });
+  };
+  function review() {
+    setPreview(undefined);
+    setResult(undefined);
+    setUndoing(false);
+    show(true);
+    act(async () => setPreview(await api<LocalPreview>(base)));
+  }
+  if (p.github || p.sample) return null;
+  return (
+    <>
+      {(p.head || backup) && (
+        <button
+          className={undo ? "" : "primary"}
+          disabled={busy}
+          onClick={() => (undo ? submit(true, backup) : review())}
+        >
+          {undo ? <Undo2 /> : <FolderOutput />}
+          {recovery
+            ? "Recover local files"
+            : undo
+              ? "Roll back last apply"
+              : "Apply to original repository"}
+        </button>
+      )}
+      {open && (
+        <Modal
+          title={
+            result
+              ? "Local files updated"
+              : undoing
+                ? "Local rollback"
+                : "Review local changes"
+          }
+          close={close}
+        >
+          <div className="local-target">
+            <small>Destination folder</small>
+            <code>{p.path}</code>
+          </div>
+          {result ? (
+            <div className="stack">
+              <div className="review-summary">
+                <strong className="inline connection-ok">
+                  <CheckCircle2 />
+                  {result.outcome}
+                </strong>
+                <small>
+                  {result.count} {result.count === 1 ? "file" : "files"} · No
+                  Git commit or push. Run a new audit to check the current
+                  files.
+                </small>
+              </div>
+              {!undoing && result.backup && (
+                <small>
+                  You can roll back here or from Repositories. CyberShell will
+                  stop if an affected file has changed.
+                </small>
+              )}
+              <div className="row wrap">
+                {!undoing && result.backup && (
+                  <button
+                    disabled={busy}
+                    onClick={() => submit(true, result.backup)}
+                  >
+                    <Undo2 />
+                    Roll back
+                  </button>
+                )}
+                <button className="primary" disabled={busy} onClick={close}>
+                  Done
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              {!undoing && preview && (
+                <>
+                  <div className="local-diff">
+                    <div className="row wrap">
+                      <strong>Approved changes</strong>
+                      <span className="tag">
+                        {preview.paths.length}{" "}
+                        {preview.paths.length === 1 ? "file" : "files"}
+                      </span>
+                    </div>
+                    <pre tabIndex={0} aria-label="Full local diff">
+                      {preview.patch.split("\n").map((line, i) => (
+                        <span
+                          key={i}
+                          className={
+                            line.startsWith("@@")
+                              ? "hunk"
+                              : line.startsWith("+++") || line.startsWith("---")
+                                ? "file"
+                                : line.startsWith("+")
+                                  ? "added"
+                                  : line.startsWith("-")
+                                    ? "removed"
+                                    : ""
+                          }
+                        >
+                          {line + "\n"}
+                        </span>
+                      ))}
+                    </pre>
+                  </div>
+                  <div className="review-summary">
+                    <strong className="inline">
+                      <ShieldCheck />
+                      Automatic backup
+                    </strong>
+                    <small>
+                      CyberShell checks the audited files again and saves the
+                      originals in its local database before writing. Close
+                      editors with unsaved changes first.
+                    </small>
+                  </div>
+                  <small>
+                    Only the files in this diff will be replaced. Your changes
+                    stay local and unstaged.
+                  </small>
+                </>
+              )}
+              {busy && (
+                <small role="status">
+                  {undoing
+                    ? "Restoring the backup…"
+                    : preview
+                      ? "Backing up and applying changes…"
+                      : "Checking local files…"}
+                </small>
+              )}
+              {error && (
+                <p className="warning" role="alert">
+                  {error}
+                </p>
+              )}
+              <div className="actions">
+                <button disabled={busy} onClick={close}>
+                  {error ? "Close dialog" : "Cancel"}
+                </button>
+                {!undoing && preview && !error && (
+                  <button
+                    className="primary"
+                    disabled={busy || preview.head !== p.head}
+                    onClick={() => submit(false)}
+                  >
+                    <FolderOutput />
+                    Apply to original repository
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+        </Modal>
+      )}
+    </>
+  );
+}
+
 export function ExportButton({ project: p }: { project: Project }) {
   const { refresh } = useContext(Workspace);
   const { open, show, busy, error, act, close } = useDialog();
@@ -297,6 +492,7 @@ export function ExportButton({ project: p }: { project: Project }) {
   }
   return (
     <>
+      <LocalChanges project={p} />
       <button
         onClick={() => {
           show(true);
@@ -321,7 +517,11 @@ export function ExportButton({ project: p }: { project: Project }) {
                 : p.sample
                   ? "Sample repository"
                   : "Local repository"}
-              {p.head ? " · Approved working copy" : " · Original source"}
+              {p.head
+                ? " · Approved working copy"
+                : p.backup
+                  ? " · Changes applied locally"
+                  : " · Original source"}
             </small>
           </div>
           <button className="primary" disabled={busy} onClick={() => act(zip)}>

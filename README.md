@@ -1,6 +1,6 @@
 # CyberShell
 
-**Local QA orchestration with reviewable evidence.** Point CyberShell at a source folder, run a local check or an AI-assisted audit, and follow the work from initial inventory to a Markdown report. The original folder stays untouched.
+**Local QA orchestration with reviewable evidence.** Point CyberShell at a source folder, run a local check or an AI-assisted audit, and follow the work from initial inventory to a Markdown report. Audits leave the original folder untouched. You choose when to write reviewed fixes.
 
 ![CyberShell overview with two completed sample audits, the Luna runtime and a severity chart](docs/overview.png)
 
@@ -74,6 +74,15 @@ The GitHub importer accepts archives up to 16 MiB compressed and 80 MiB expanded
 2. The agent proposes one change in the cited file. CyberShell stages it in an isolated copy, reruns local checks and asks the same model to review the diff in a fresh call. The optional secondary reviewer adds one call. Enable Docker to compare pytest before and after. The UI shows when no tests ran.
 3. Regressions appear in **Findings** with the original title, audit and finding ID. Model suspicions need human verification. CyberShell withholds failed candidates. Retry from the original finding to include the last rejected attempt’s feedback.
 4. Review the before and after code in **Patches**. **Apply to working copy** makes the change visible in the repository browser, subsequent audits and exports. Run a new audit before fixing another finding. A separate Deep audit proposal still only unlocks its individual patch on approval.
+
+## Apply fixes to a local folder
+
+1. Save open files in your editor. After approving a **Fix it now** change, select **Apply to original repository** on the fix or in **Repositories**.
+2. Verify the destination folder and the full diff of all approved edits. Cancel to keep the changes inside CyberShell. Confirm **Apply to original repository** to write them.
+3. CyberShell compares the audited files against their original byte hashes, saves a backup in the local SQLite database, then replaces the affected files. Check the working tree and run your own tests. CyberShell leaves Git staging, commits and pushes to you.
+4. Select **Roll back** on the success screen or **Roll back last apply** in Repositories. The backup survives restarts. Rollback stops if an affected file changed after the write. If you have already approved another working copy, export or apply that copy first. To discard a pending copy after saving it, use **Export → Restore original source**.
+
+After an interrupted write, use **Recover local files** to restore the saved originals. If another program changed a target, preserve those edits separately before reconciling it. Audits from versions without byte hashes require a fresh audit and fix for direct writes. You can still save the existing patch. Samples and GitHub imports have no local apply action.
 
 ## Export and publish
 

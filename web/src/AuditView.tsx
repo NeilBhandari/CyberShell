@@ -257,9 +257,11 @@ export function AuditView({
                   New findings ({r.findings.length})
                 </button>
               )}
-              {project && project.head === r.id && (
-                <ExportButton project={project} />
-              )}
+              {project &&
+                (project.head === r.id ||
+                  (!project.head && project.backup === r.id)) && (
+                  <ExportButton project={project} />
+                )}
             </div>
           </div>
         )}
@@ -408,7 +410,9 @@ export function AuditView({
               </p>
               <small>
                 {r.fix
-                  ? "Approval updates the CyberShell working copy for future audits and exports. The original stays unchanged."
+                  ? project && !project.github && !project.sample
+                    ? "Approval updates the CyberShell working copy. Choose Apply to original repository separately to write local files."
+                    : "Approval updates the CyberShell working copy for future audits and exports. The original stays unchanged."
                   : "Approval enables patch export only. The original stays unchanged."}
               </small>
               <div className="actions">

@@ -306,7 +306,14 @@ class Engine:
             project.pop("head", None)
         if r.get("head") != project.get("head"):
             raise Blocked("Working copy changed. Start a new audit.")
-        files, hashes, summary = project_source(self.db, project)
+        disk_hashes = {}
+        files, hashes, summary = project_source(
+            self.db, project, disk_hashes=disk_hashes
+        )
+        if r.get("diskHashes", disk_hashes) != disk_hashes:
+            raise Blocked("Local files changed since pause. Start a new audit.")
+        if disk_hashes:
+            r["diskHashes"] = disk_hashes
         full = files
         if r.get("revision") != project.get("revision"):
             raise Blocked("GitHub snapshot changed. Start a new audit.")

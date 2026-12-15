@@ -20,7 +20,7 @@ from fastapi.responses import (
 from fastapi.staticfiles import StaticFiles
 from pydantic import Field
 
-from . import cloud, delivery, github, installations, vault
+from . import cloud, delivery, github, installations, local_changes, vault
 from .engine import Engine, create, identifier
 from .explanations import explanation
 from .fixes import FixEngine, FixRequest, promote, size, start_fix
@@ -37,6 +37,17 @@ from .runtime import (
 from .snapshot import TYPES, digest, project_source, repository, snapshot
 from .store import Store
 from .tools import trivy
+
+
+class ApplyLocal(Strict):
+    head: str = Field(min_length=1, max_length=64)
+    review: str = Field(pattern="^[a-f0-9]{64}$")
+    confirm: Literal[True]
+
+
+class UndoLocal(Strict):
+    backup: str = Field(min_length=1, max_length=64)
+    confirm: Literal[True]
 
 
 class CliChoice(Strict):
@@ -72,7 +83,9 @@ def version(settings):
 
 def public(run):
     result = {
-        k: v for k, v in run.items() if k not in ("results", "hashes", "advisories")
+        k: v
+        for k, v in run.items()
+        if k not in ("results", "hashes", "diskHashes", "advisories")
     }
     result["findings"] = [
         dict(f, explanation=explanation(f), fixSize=size(f)[0], caution=size(f)[1])
@@ -165,7 +178,7 @@ def report(r):
             if r["usage"]
             else "No usage measurements.",
             "",
-            "Verified means a deterministic check matched. Imported advisories, model opinions and test output need human review. Original source folders are unchanged.",
+            "Verified means a deterministic check matched. Imported advisories, model opinions and test output need human review. Only a separately confirmed local apply or rollback writes to a source folder.",
         ]
     )
     return "\n\n".join(line.strip() for line in lines if line.strip()) + "\n"
@@ -523,7 +536,7 @@ def application(path=None):
         if previous and previous.get("revision") and project.get("github"):
             project["archive"] = key + "." + previous["revision"]
         try:
-            files, hashes, _ = project_source(db(), project)
+            files, hashes, _ = project_source(db(), project, historical=bool(previous))
         except (OSError, ValueError) as exc:
             raise HTTPException(
                 409,
@@ -535,16 +548,17 @@ def application(path=None):
             raise HTTPException(
                 404, "This file is missing or excluded from the current snapshot."
             )
+        expected = previous["hashes"].get(selected) if previous else None
+        if previous and previous.get("fix"):
+            edit = db().get("copy", previous["id"], {}).get(selected)
+            if edit:
+                expected = digest(edit["text"])
         return {
             "paths": paths,
             "path": selected,
             "language": TYPES.get(Path(selected).suffix.lower(), "Text"),
             "text": files[selected],
-            "changed": bool(
-                previous
-                and not previous.get("fix")
-                and previous["hashes"].get(selected) != hashes[selected]
-            ),
+            "changed": bool(previous and expected != hashes[selected]),
         }
 
     @app.post("/api/projects/{key}/trivy")
@@ -571,24 +585,56 @@ def application(path=None):
     def restore(key: str, req: dict):
         with lock:
             project = lookup("project", key)
-            if active or not project.get("head") or req.get("head") != project["head"]:
+            if (
+                active
+                or project.get("pendingLocal")
+                or not project.get("head")
+                or req.get("head") != project["head"]
+            ):
                 raise HTTPException(
                     409, "Working copy changed or busy. Refresh and retry."
                 )
-            # Restore the base audit's original status without deleting review history.
-            approved = lookup("run", project.pop("head"))
-            while approved.get("head"):
-                approved = lookup("run", approved["head"])
-            info = approved["fix"]
-            original = lookup("run", info["audit"])
-            for item in original["findings"]:
-                if item.get("fixedBy") == approved["id"]:
-                    item.pop("fixedBy")
-                    item["status"] = info.get("originalStatus", "Needs review")
+            original = local_changes.reopened(db(), project.pop("head"))
             project.pop("advisories", None)
             project.pop("imported", None)
-            db().batch(("project", key, project), ("run", original["id"], original))
+            db().batch(("project", key, project), *original)
             return {"id": key}
+
+    def local_operation(key, action):
+        with lock:
+            if active:
+                raise HTTPException(409, "Wait for the current workflow to finish.")
+            try:
+                return action(db(), lookup("project", key))
+            except (ValueError, OSError) as exc:
+                raise HTTPException(
+                    409,
+                    str(exc)
+                    if type(exc) is ValueError
+                    else "Cannot read or replace a local file. Check access and close other editors before retrying.",
+                ) from exc
+
+    @app.get("/api/projects/{key}/local")
+    def preview_local(key: str):
+        return local_operation(
+            key, lambda store, project: local_changes.preflight(store, project)[0]
+        )
+
+    @app.post("/api/projects/{key}/local/apply")
+    def write_local(key: str, req: ApplyLocal):
+        return local_operation(
+            key,
+            lambda store, project: local_changes.apply(
+                store, project, req.head, req.review
+            ),
+        )
+
+    @app.post("/api/projects/{key}/local/rollback")
+    def rollback_local(key: str, req: UndoLocal):
+        return local_operation(
+            key,
+            lambda store, project: local_changes.rollback(store, project, req.backup),
+        )
 
     @app.get("/api/projects/{key}/delivery")
     def handoff(key: str):
@@ -597,7 +643,11 @@ def application(path=None):
     @app.get("/api/projects/{key}/export")
     def archive(key: str, head: str = "", revision: str = ""):
         project = lookup("project", key)
-        if head != project.get("head", "") or revision != project.get("revision", ""):
+        if (
+            project.get("pendingLocal")
+            or head != project.get("head", "")
+            or revision != project.get("revision", "")
+        ):
             raise HTTPException(409, "The source changed. Reopen Export.")
         try:
             content, omitted = delivery.export_zip(db(), project)

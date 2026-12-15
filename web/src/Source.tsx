@@ -103,7 +103,17 @@ export function Source({
     return () => {
       live = false;
     };
-  }, [file, project.id, project.revision, project.head, revision, audit, line]);
+  }, [
+    file,
+    project.id,
+    project.revision,
+    project.head,
+    project.backup,
+    project.pendingLocal,
+    revision,
+    audit,
+    line,
+  ]);
   useEffect(() => {
     const box = code.current;
     if (!box) return;

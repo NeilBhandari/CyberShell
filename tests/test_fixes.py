@@ -234,3 +234,185 @@ def test_new_test_failure_prevents_approval(client, monkeypatch):
     result = launch(client, tests=True)
     assert result["findings"][0]["title"] == "Regression test failed"
     assert not approve(client, result).is_success
+
+
+@pytest.fixture
+def local_copy(tmp_path, client, monkeypatch):
+    stub(monkeypatch)
+    root = tmp_path / "Local shop"
+    root.mkdir()
+    for name in ("a.py", "b.py"):
+        (root / name).write_bytes(
+            b"def add_item(name, items=[]):\r\n    return items\r\n"
+        )
+    (root / "info.md").write_bytes(b"unchanged\n")
+    key = client.post(
+        "/api/projects", json=dict(path=str(root), authorized=True)
+    ).json()["id"]
+    base = f"/api/projects/{key}/"
+    audits = []
+    for _ in range(2):
+        audit = client.post("/api/audits", json=dict(project=key, mode="Quick")).json()[
+            "id"
+        ]
+        client.get(f"/api/audits/{audit}/events")
+        audits.append(audit)
+        run = launch(client)
+        assert approve(client, run).is_success
+    preview = client.get(base + "local")
+    assert preview.is_success, preview.text
+    data = preview.json()
+    assert data["paths"] == ["a.py", "b.py"]
+    assert data["patch"].count("+def add_item(name, items=None):") == 2
+    return (
+        root,
+        base,
+        dict(head=data["head"], review=data["review"], confirm=True),
+        audits,
+    )
+
+
+def test_local_apply_and_rollback(client, local_copy, tmp_path):
+    root, base, req, audits = local_copy
+    original = {p.name: p.read_bytes() for p in root.iterdir()}
+    assert b"items=[]" in original["a.py"]
+    assert (
+        client.post(base + "local/apply", json=dict(req, confirm=False)).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            base + "local/apply", json=dict(req, path="../other.py")
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(base + "local/apply", json=dict(req, review="0" * 64)).status_code
+        == 409
+    )
+    assert original == {p.name: p.read_bytes() for p in root.iterdir()}
+    result = client.post(base + "local/apply", json=req)
+    assert result.is_success, result.text
+    assert result.json()["count"] == 2
+    backup = result.json()["backup"]
+    assert client.post(base + "local/apply", json=req).status_code == 409
+    db = client.app.state.db
+    assert (
+        db.get("local_backup", backup)["files"]["a.py"]["before"].encode()
+        == original["a.py"]
+    )
+    assert "items=None" in client.get(base + "source").json()["text"]
+    assert not client.get(base + "source?audit=" + req["head"]).json()["changed"]
+    for name in ("a.py", "b.py"):
+        assert b"items=None):\r\n" in (root / name).read_bytes()
+    assert original["info.md"] == (root / "info.md").read_bytes()
+    assert not any(p.name.startswith(".cybershell-") for p in root.iterdir())
+    # A fresh application loads the backup from SQLite.
+    with TestClient(
+        application(tmp_path / "db"),
+        base_url="http://127.0.0.1:8717",
+        headers={"X-CyberShell": "local"},
+    ) as reopened:
+        undo = dict(backup=backup, confirm=True)
+        assert reopened.post(base + "local/rollback", json=undo).is_success
+        assert reopened.post(base + "local/rollback", json=undo).status_code == 409
+        assert original == {p.name: p.read_bytes() for p in root.iterdir()}
+        assert "items=[]" in reopened.get(base + "source").json()["text"]
+        for key in audits:
+            assert not any(f.get("fixedBy") for f in db.get("run", key)["findings"])
+
+
+@pytest.mark.parametrize("name", ["a.py", "info.md"])
+def test_local_conflicts_before_apply(client, local_copy, name):
+    root, base, req, _ = local_copy
+    # Even a CRLF-only change must invalidate the earlier preview.
+    file = root / name
+    file.write_bytes(
+        file.read_bytes().replace(b"\r\n", b"\n") if name == "a.py" else b"edited\n"
+    )
+    before = {p.name: p.read_bytes() for p in root.iterdir()}
+    assert client.post(base + "local/apply", json=req).status_code == 409
+    assert before == {p.name: p.read_bytes() for p in root.iterdir()}
+
+
+def test_rollback_preserves_later_edits(client, local_copy):
+    root, base, req, _ = local_copy
+    applied = client.post(base + "local/apply", json=req).json()
+    (root / "b.py").write_bytes(b"edited by user\n")
+    undo = dict(backup=applied["backup"], confirm=True)
+    assert client.post(base + "local/rollback", json=undo).status_code == 409
+    assert (root / "b.py").read_bytes() == b"edited by user\n"
+    assert b"items=None" in (root / "a.py").read_bytes()
+    assert client.get(base + "source?audit=" + req["head"] + "&file=b.py").json()[
+        "changed"
+    ]
+
+
+def test_partial_failure_and_recovery(client, local_copy, monkeypatch):
+    from cybershell import local_changes
+
+    root, base, req, _ = local_copy
+    original = {p.name: p.read_bytes() for p in root.iterdir()}
+    install = local_changes.install
+    calls = 0
+
+    def fail(temp, path):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise OSError("Temporary failure")
+        install(temp, path)
+
+    monkeypatch.setattr(local_changes, "install", fail)
+    assert client.post(base + "local/apply", json=req).status_code == 409
+    assert original == {p.name: p.read_bytes() for p in root.iterdir()}
+    assert client.get(base + "local").is_success
+
+    def interrupt(temp, path):
+        if path.name == "b.py" or b"items=[]" in temp.read_bytes():
+            raise OSError("Destination busy")
+        install(temp, path)
+
+    monkeypatch.setattr(local_changes, "install", interrupt)
+    assert client.post(base + "local/apply", json=req).status_code == 409
+    assert client.get(base + "local").status_code == 409
+    assert client.post(base + "restore", json={"head": req["head"]}).status_code == 409
+    monkeypatch.setattr(local_changes, "install", install)
+    assert client.post(
+        base + "local/rollback", json=dict(backup=req["head"], confirm=True)
+    ).is_success
+    assert original == {p.name: p.read_bytes() for p in root.iterdir()}
+    assert client.get(base + "local").is_success
+
+
+def test_local_targets_are_scoped(client, local_copy, monkeypatch):
+    import os
+    from pathlib import Path
+
+    root, base, req, _ = local_copy
+    db = client.app.state.db
+    db.put(
+        "project",
+        "remote",
+        dict(id="remote", github=True, path="https://github.com/example/sample"),
+    )
+    for key in ("sample", "remote"):
+        assert (
+            client.post(f"/api/projects/{key}/local/apply", json=req).status_code == 409
+        )
+    # The Windows sandbox disallows creating hardlinks. Simulate the stat
+    # result while keeping the inventory and remaining file operations real.
+    original = Path.stat
+
+    def multiple_links(path, *args, **kwargs):
+        st = original(path, *args, **kwargs)
+        if path == root / "b.py":
+            values = list(st)
+            values[3] = 2
+            return os.stat_result(values)
+        return st
+
+    monkeypatch.setattr(Path, "stat", multiple_links)
+    assert client.post(base + "local/apply", json=req).status_code == 409
+    assert b"items=[]" in (root / "b.py").read_bytes()
+    assert b"items=[]" in (root / "a.py").read_bytes()

@@ -95,17 +95,23 @@ def repository(raw):
     return path
 
 
-def project_source(store, project):
+def project_source(store, project, *, disk_hashes=None, historical=False):
+    if project.get("pendingLocal"):
+        raise ValueError("Recover the interrupted local write in Repositories first.")
     if project.get("github"):
         data = store.get("archive", project["archive"])
         if not data:
             raise ValueError("Snapshot unavailable. Re-import this GitHub URL.")
         files, hashes, summary = data
     else:
-        files, hashes, summary = snapshot(repository(project["path"]))
+        files, hashes, summary = snapshot(
+            repository(project["path"]), disk_hashes=disk_hashes
+        )
     if project.get("head"):
         for path, edit in store.get("copy", project["head"]).items():
             if hashes.get(path) != digest(edit["base"]):
+                if historical and not project.get("github"):
+                    continue
                 raise ValueError(
                     "Original file changed. Export your patch and reconcile it in a clean checkout."
                 )
@@ -114,7 +120,7 @@ def project_source(store, project):
     return files, hashes, summary
 
 
-def snapshot(root):
+def snapshot(root, *, disk_hashes=None):
     def entries():
         seen = 0
         for folder, dirs, names in os.walk(root, followlinks=False):
@@ -134,10 +140,10 @@ def snapshot(root):
                 if not linked(p) and p.is_file():
                     yield p.relative_to(root).as_posix(), lambda path=p: path.open("rb")
 
-    return scan_entries(entries())
+    return scan_entries(entries(), disk_hashes=disk_hashes)
 
 
-def scan_entries(entries):
+def scan_entries(entries, *, disk_hashes=None):
     files, hashes = {}, {}
     total = skipped = 0
     for rel, open_stream in entries:
@@ -165,6 +171,8 @@ def scan_entries(entries):
         if len(files) >= 1000 or total > 8_000_000:
             raise ValueError("Source limit reached. Choose a smaller repository.")
         text = raw.decode("utf8", errors="replace").replace("\r\n", "\n")
+        if disk_hashes is not None:
+            disk_hashes[rel] = hashlib.sha256(raw).hexdigest()
         hashes[rel] = digest(text)
         files[rel] = redact(text)
     if not files:

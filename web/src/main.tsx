@@ -737,7 +737,13 @@ function App() {
                     <small>
                       {runs.filter((r) => r.project === p.id).length} audits ·{" "}
                       {p.imported || 0} imported advisories{" "}
-                      {p.head && " · Approved working copy"}
+                      {p.pendingLocal
+                        ? " · Recovery needed"
+                        : p.head
+                          ? " · Approved working copy"
+                          : p.backup
+                            ? " · Applied locally · Backup saved"
+                            : ""}
                     </small>
                     <div className="row wrap project-actions">
                       <a className="btn" href={"#Repositories/" + p.id}>
@@ -1304,8 +1310,10 @@ function App() {
                 </p>
                 <p>
                   Open a finding and select Fix it now to request a reviewed
-                  change. Approve the diff in Patches. Use Repositories → Export
-                  to download the working copy or publish a branch.
+                  change. Approve the diff in Patches. For a local folder,
+                  choose Apply to original repository to review and write the
+                  files. Roll back the last write in Repositories. Export lets
+                  you download the working copy or publish a GitHub branch.
                 </p>
                 <p>
                   Settings lets you choose models, enter API keys and enable a
