@@ -1,0 +1,446 @@
+[
+  {
+    "mode": "Quick",
+    "state": "Completed",
+    "error": "",
+    "duration": 0.005,
+    "metrics": {
+      "precision": 1.0,
+      "recall": 0.8,
+      "falsePositive": 0.0,
+      "hits": 4,
+      "false": 0,
+      "targets": 5
+    },
+    "calls": 0,
+    "usage": [],
+    "findings": [
+      {
+        "path": "basket.py",
+        "line": 3,
+        "title": "Mutable default argument",
+        "role": "QA",
+        "severity": "Medium",
+        "evidence": "add_item uses a mutable literal as a parameter default.",
+        "impact": "Calls share a default object and may retain previous data.",
+        "fix": "Accept None and create a fresh object inside the function.",
+        "origin": "Local checks",
+        "status": "Verified",
+        "id": "e38dac9361"
+      },
+      {
+        "path": "basket.py",
+        "line": 18,
+        "title": "Duplicate dictionary key",
+        "role": "QA",
+        "severity": "High",
+        "evidence": "A literal key occurs twice in one dictionary.",
+        "impact": "The later entry overwrites the earlier value.",
+        "fix": "Keep one entry for each intended key.",
+        "origin": "Local checks",
+        "status": "Verified",
+        "id": "1831313194"
+      },
+      {
+        "path": "requirements.txt",
+        "line": 1,
+        "title": "Unpinned requirement",
+        "role": "Dependency",
+        "severity": "Low",
+        "evidence": "This requirement lacks an exact version.",
+        "impact": "Installations may differ without a separate lock.",
+        "fix": "Use a reviewed lock file for deployments.",
+        "origin": "Local checks",
+        "status": "Verified",
+        "id": "4b4d2cd5fb"
+      },
+      {
+        "path": "settings.py",
+        "line": 2,
+        "title": "Sensitive-looking assignment redacted",
+        "role": "Security",
+        "severity": "Medium",
+        "evidence": "The redaction filter masked this line.",
+        "impact": "A value matched a protection rule. Its validity is unknown.",
+        "fix": "Check the original locally. Keep live credentials outside source control.",
+        "origin": "Local checks",
+        "status": "Verified",
+        "id": "1794c3a6d3"
+      }
+    ],
+    "tasks": [
+      {
+        "name": "Inventory",
+        "parents": [],
+        "role": null,
+        "state": "Completed",
+        "model": "",
+        "seconds": 0
+      },
+      {
+        "name": "Local checks",
+        "parents": [
+          "Inventory"
+        ],
+        "role": null,
+        "state": "Completed",
+        "model": "",
+        "seconds": 0
+      },
+      {
+        "name": "Report",
+        "parents": [
+          "Local checks"
+        ],
+        "role": null,
+        "state": "Completed",
+        "model": "",
+        "seconds": 0
+      }
+    ],
+    "strategy": "",
+    "hashes": {
+      "basket.py": "7e1ec05cc3aec318d36d169eada2267011f429e2e397b9ad9f165cedfe78ecad",
+      "requirements.txt": "e5d9943702bb51c0b13a5891bf396d41a5b0d269f583ad57534e5021a32af50d",
+      "settings.py": "e65e93e75d9c9274fdb27fc9e5cc862bae560314c3d33750892d6c86dea98a85",
+      "test_basket.py": "75af7759918f266018d1384681e7d23fd0471f6c4fbc82fff07147e8b44cefa9"
+    }
+  },
+  {
+    "mode": "Solo",
+    "state": "Completed",
+    "error": "",
+    "duration": 13.304,
+    "metrics": {
+      "precision": 0.3333333333333333,
+      "recall": 0.2,
+      "falsePositive": 0.06060606060606061,
+      "hits": 1,
+      "false": 2,
+      "targets": 5
+    },
+    "calls": 1,
+    "usage": [
+      {
+        "name": "QA",
+        "model": "gpt-6-luna",
+        "input_tokens": 12789,
+        "cached_input_tokens": 0,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 404,
+        "reasoning_output_tokens": 0
+      }
+    ],
+    "findings": [
+      {
+        "title": "Discount threshold excludes carts exactly at the documented minimum",
+        "path": "basket.py",
+        "line": 8,
+        "evidence": "The docstring says the discount applies \"at or above 10000 cents,\" but the condition is `if cents > 10000`.",
+        "impact": "A 10000-cent cart receives no discount, contrary to the documented pricing rule.",
+        "fix": "Use `>= 10000` and add a boundary assertion for 10000 cents.",
+        "severity": "Medium",
+        "role": "QA",
+        "status": "Suspected",
+        "origin": "Codex",
+        "id": "d13077d72e"
+      },
+      {
+        "title": "Duplicate shipping key discards the standard rate",
+        "path": "basket.py",
+        "line": 15,
+        "evidence": "The returned dictionary contains two `\"standard\"` keys, first mapped to 500 and then to 800.",
+        "impact": "Python retains only the later value, so the 500-cent standard shipping rate is inaccessible.",
+        "fix": "Use distinct keys for the intended shipping options or remove the duplicate entry.",
+        "severity": "Medium",
+        "role": "QA",
+        "status": "Suspected",
+        "origin": "Codex",
+        "id": "e3d08f8770"
+      },
+      {
+        "title": "Mutable default shares items across calls",
+        "path": "basket.py",
+        "line": 3,
+        "evidence": "`add_item` declares `items=[]` as its default and appends to that list.",
+        "impact": "Calls that omit `items` unexpectedly share accumulated items, which can contaminate separate carts.",
+        "fix": "Use `None` as the default and create a new list inside the function when no list is supplied.",
+        "severity": "Medium",
+        "role": "QA",
+        "status": "Suspected",
+        "origin": "Codex",
+        "id": "bd5bdaebe1"
+      }
+    ],
+    "tasks": [
+      {
+        "name": "Inventory",
+        "parents": [],
+        "role": null,
+        "state": "Completed",
+        "model": "",
+        "seconds": 0
+      },
+      {
+        "name": "Local checks",
+        "parents": [
+          "Inventory"
+        ],
+        "role": null,
+        "state": "Skipped",
+        "model": "",
+        "seconds": 0
+      },
+      {
+        "name": "QA",
+        "parents": [
+          "Inventory"
+        ],
+        "role": "QA",
+        "state": "Completed",
+        "model": "gpt-6-luna",
+        "seconds": 13.3
+      },
+      {
+        "name": "Report",
+        "parents": [
+          "QA"
+        ],
+        "role": null,
+        "state": "Completed",
+        "model": "",
+        "seconds": 0
+      }
+    ],
+    "strategy": "",
+    "hashes": {
+      "basket.py": "7e1ec05cc3aec318d36d169eada2267011f429e2e397b9ad9f165cedfe78ecad",
+      "requirements.txt": "e5d9943702bb51c0b13a5891bf396d41a5b0d269f583ad57534e5021a32af50d",
+      "settings.py": "e65e93e75d9c9274fdb27fc9e5cc862bae560314c3d33750892d6c86dea98a85",
+      "test_basket.py": "75af7759918f266018d1384681e7d23fd0471f6c4fbc82fff07147e8b44cefa9"
+    }
+  },
+  {
+    "mode": "Standard",
+    "state": "Completed",
+    "error": "",
+    "duration": 23.736,
+    "metrics": {
+      "precision": 0.75,
+      "recall": 0.6,
+      "falsePositive": 0.030303030303030304,
+      "hits": 3,
+      "false": 1,
+      "targets": 5
+    },
+    "calls": 5,
+    "usage": [
+      {
+        "name": "Orchestrator",
+        "model": "gpt-6-luna",
+        "input_tokens": 12532,
+        "cached_input_tokens": 0,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 79,
+        "reasoning_output_tokens": 0
+      },
+      {
+        "name": "Security",
+        "model": "gpt-6-luna",
+        "input_tokens": 12667,
+        "cached_input_tokens": 0,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 101,
+        "reasoning_output_tokens": 0
+      },
+      {
+        "name": "QA",
+        "model": "gpt-6-luna",
+        "input_tokens": 13028,
+        "cached_input_tokens": 0,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 265,
+        "reasoning_output_tokens": 0
+      },
+      {
+        "name": "Dependency",
+        "model": "gpt-6-luna",
+        "input_tokens": 12667,
+        "cached_input_tokens": 0,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 82,
+        "reasoning_output_tokens": 0
+      },
+      {
+        "name": "Verification",
+        "model": "gpt-6-luna",
+        "input_tokens": 13247,
+        "cached_input_tokens": 0,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 339,
+        "reasoning_output_tokens": 0
+      }
+    ],
+    "findings": [
+      {
+        "path": "basket.py",
+        "line": 3,
+        "title": "Mutable default argument",
+        "role": "QA",
+        "severity": "Medium",
+        "evidence": "add_item uses a mutable literal as a parameter default.",
+        "impact": "Calls share a default object and may retain previous data.",
+        "fix": "Accept None and create a fresh object inside the function.",
+        "origin": "Local checks",
+        "status": "Verified",
+        "id": "e38dac9361",
+        "review": "`basket.py` line 3 uses `items=[]` as a default; calls that omit `items` share the same list, which persists across calls. Medium severity is reasonable. The suggested `None` default and fresh list address this."
+      },
+      {
+        "path": "basket.py",
+        "line": 18,
+        "title": "Duplicate dictionary key",
+        "role": "QA",
+        "severity": "High",
+        "evidence": "A literal key occurs twice in one dictionary.",
+        "impact": "The later entry overwrites the earlier value.",
+        "fix": "Keep one entry for each intended key.",
+        "origin": "Local checks",
+        "status": "Verified",
+        "id": "1831313194",
+        "review": "`basket.py` lines 13–16 contain the `\"standard\"` key twice in one dictionary literal; the later value overwrites the earlier one. Severity depends on intended shipping prices, but the duplicate and overwrite are supported; keeping one intended entry is a reasonable fix."
+      },
+      {
+        "path": "requirements.txt",
+        "line": 1,
+        "title": "Unpinned requirement",
+        "role": "Dependency",
+        "severity": "Low",
+        "evidence": "This requirement lacks an exact version.",
+        "impact": "Installations may differ without a separate lock.",
+        "fix": "Use a reviewed lock file for deployments.",
+        "origin": "Local checks",
+        "status": "Verified",
+        "id": "4b4d2cd5fb",
+        "review": "`requirements.txt` line 1 specifies `pytest>=8`, not an exact version. The deployment impact depends on whether a separate lock is used, as the finding acknowledges. Using a reviewed lock for deployments is a reasonable fix."
+      },
+      {
+        "path": "settings.py",
+        "line": 2,
+        "title": "Sensitive-looking assignment redacted",
+        "role": "Security",
+        "severity": "Medium",
+        "evidence": "The redaction filter masked this line.",
+        "impact": "A value matched a protection rule. Its validity is unknown.",
+        "fix": "Check the original locally. Keep live credentials outside source control.",
+        "origin": "Local checks",
+        "status": "Rejected",
+        "id": "1794c3a6d3",
+        "review": "The supplied `settings.py` line 2 is redacted, so its contents and whether they are sensitive cannot be independently verified. A redaction alone does not support this finding."
+      },
+      {
+        "title": "Discount threshold excludes exactly 10,000 cents",
+        "path": "basket.py",
+        "line": 11,
+        "evidence": "The docstring says the discount applies “at or above 10000 cents,” but the condition is `if cents > 10000:`.",
+        "impact": "A 10,000-cent purchase receives no discount despite meeting the documented threshold.",
+        "fix": "Use `>= 10000` and add a boundary assertion for `discount(10000)`.",
+        "severity": "Medium",
+        "role": "QA",
+        "status": "Supported",
+        "origin": "Codex",
+        "id": "0d91b8b771",
+        "review": "`basket.py` lines 9–12 document a discount at or above 10,000 cents but use `cents > 10000`, excluding the boundary. The mismatch and impact are supported; changing to `>=` and adding a boundary assertion is appropriate."
+      }
+    ],
+    "tasks": [
+      {
+        "name": "Inventory",
+        "parents": [],
+        "role": null,
+        "state": "Completed",
+        "model": "",
+        "seconds": 0
+      },
+      {
+        "name": "Local checks",
+        "parents": [
+          "Inventory"
+        ],
+        "role": null,
+        "state": "Completed",
+        "model": "",
+        "seconds": 0
+      },
+      {
+        "name": "Orchestrator",
+        "parents": [
+          "Local checks"
+        ],
+        "role": "Orchestrator",
+        "state": "Completed",
+        "model": "gpt-6-luna",
+        "seconds": 4.21
+      },
+      {
+        "name": "QA",
+        "parents": [
+          "Orchestrator"
+        ],
+        "role": "QA",
+        "state": "Completed",
+        "model": "gpt-6-luna",
+        "seconds": 7.43
+      },
+      {
+        "name": "Security",
+        "parents": [
+          "Orchestrator"
+        ],
+        "role": "Security",
+        "state": "Completed",
+        "model": "gpt-6-luna",
+        "seconds": 5.26
+      },
+      {
+        "name": "Dependency",
+        "parents": [
+          "Orchestrator"
+        ],
+        "role": "Dependency",
+        "state": "Completed",
+        "model": "gpt-6-luna",
+        "seconds": 5.11
+      },
+      {
+        "name": "Verification",
+        "parents": [
+          "QA",
+          "Security",
+          "Dependency"
+        ],
+        "role": "Verification",
+        "state": "Completed",
+        "model": "gpt-6-luna",
+        "seconds": 9.13
+      },
+      {
+        "name": "Report",
+        "parents": [
+          "Verification"
+        ],
+        "role": null,
+        "state": "Completed",
+        "model": "",
+        "seconds": 0
+      }
+    ],
+    "strategy": "Architecture: a small Python basket module uses settings and one requirements manifest, with a single test file and no identified entrypoint. Audit executable basket behavior and its tests, then check supplied configuration and dependency declarations for correctness and defensive policy indicators; cite only supplied paths and 1-based lines.",
+    "hashes": {
+      "basket.py": "7e1ec05cc3aec318d36d169eada2267011f429e2e397b9ad9f165cedfe78ecad",
+      "requirements.txt": "e5d9943702bb51c0b13a5891bf396d41a5b0d269f583ad57534e5021a32af50d",
+      "settings.py": "e65e93e75d9c9274fdb27fc9e5cc862bae560314c3d33750892d6c86dea98a85",
+      "test_basket.py": "75af7759918f266018d1384681e7d23fd0471f6c4fbc82fff07147e8b44cefa9"
+    }
+  }
+]

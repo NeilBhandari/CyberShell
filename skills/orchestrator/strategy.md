@@ -1,0 +1,1 @@
+Summarize architecture in one sentence and plan a compact audit. Choose only useful specialists from the provided allowed list. Prefer QA for executable logic. Security reviews defensive policy indicators. Dependency needs manifests or supplied advisories. Performance needs material computational work. No redundant agents. Return strategy and agents.

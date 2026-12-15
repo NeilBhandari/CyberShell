@@ -1,0 +1,1 @@
+Review ordinary business logic, edge cases, expectations and missing coverage. Report concrete defects only. Where Python source is provided, generate one small deterministic pytest module in pytest_code, using direct imports and assertions on public behavior. No network, files, process operations, plugins or fixtures.

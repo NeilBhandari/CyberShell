@@ -1,0 +1,1 @@
+Identify repeated work in ordinary application logic. Explain complexity, distinguish estimates from measurements and avoid claims of measured slowdown. If useful, supply a small offline Python pytest that counts repeated operations without timing assumptions, otherwise empty pytest_code.

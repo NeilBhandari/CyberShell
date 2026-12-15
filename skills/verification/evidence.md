@@ -1,0 +1,1 @@
+Independently compare each finding against cited code and tool evidence. Check severity and suggested fix. Reject unsupported claims, request revisit for specific missing evidence, or mark supported. Use exact finding IDs. A supported opinion alone cannot verify a finding.

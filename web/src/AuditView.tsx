@@ -1,0 +1,353 @@
+import { useState } from "react";
+import {
+  ChevronDown,
+  FileDown,
+  Play,
+  Search,
+  Workflow,
+} from "lucide-react";
+import {
+  active,
+  alive,
+  date,
+  download,
+  duration,
+  pretty,
+  type Run,
+} from "./api";
+
+import { roles, Badge, Icon, levels } from "./components";
+export function Findings({ runs }: { runs: Run[] }) {
+  const [q, setQ] = useState(""),
+    [level, setLevel] = useState("");
+  const rows = runs
+    .flatMap((r) => r.findings.map((f) => ({ r, f })))
+    .filter(
+      ({ r, f }) =>
+        (!level || f.severity === level) &&
+        [f.title, f.path, f.role, f.status, r.name]
+          .join(" ")
+          .toLowerCase()
+          .includes(q.toLowerCase()),
+    );
+  return (
+    <div className="stack">
+      <div className="row filters">
+        <label className="input">
+          <Search />
+          <input
+            value={q}
+            placeholder="Filter by title, file, agent, or status"
+            onChange={(e) => setQ(e.target.value)}
+          />
+        </label>
+        <select
+          aria-label="Severity"
+          value={level}
+          onChange={(e) => setLevel(e.target.value)}
+        >
+          <option value="">All severities</option>
+          {levels.map((l) => (
+            <option key={l}>{l}</option>
+          ))}
+        </select>
+      </div>
+      {!rows.length && <p className="empty">No matching findings.</p>}
+      {rows.map(({ r, f }) => (
+        <details className="card issue" key={r.id + f.id}>
+          <summary>
+            <Badge>{f.severity}</Badge>
+            <span className="grow">
+              <strong>{f.title}</strong>
+              <small>
+                {r.name} / {f.path}:{f.line} &nbsp;·&nbsp; {f.role}{" "}
+                &nbsp;·&nbsp; {f.origin}
+              </small>
+            </span>
+            <Badge>{f.status}</Badge>
+            <ChevronDown />
+          </summary>
+          <div className="pad">
+            <h4>Evidence</h4>
+            <p>{f.evidence}</p>
+            <h4>Impact</h4>
+            <p>{f.impact}</p>
+            <h4>Recommendation</h4>
+            <p>{f.fix}</p>
+            {f.review && (
+              <>
+                <h4>Independent review</h4>
+                <p>{f.review}</p>
+              </>
+            )}
+            <small>
+              {date(r.started)} · {r.id}
+            </small>
+          </div>
+        </details>
+      ))}
+      <small>
+        Verified means a local rule matched. Supported means an agent agrees
+        with the evidence. Neither guarantees production impact.
+      </small>
+    </div>
+  );
+}
+export function AuditView({
+  run: r,
+  action,
+}: {
+  run: Run;
+  action: (path: string, data: unknown) => void;
+}) {
+  const [tab, setTab] = useState("Workflow");
+  const base = "audits/" + r.id + "/";
+  const a = r.architecture;
+  return (
+    <div className="stack">
+      <section className="card pad stack">
+        <div className="row wrap">
+          <div className="inline">
+            <Badge>{r.state}</Badge>
+            {r.mode} audit · {date(r.started)}
+          </div>
+          <div className="inline wrap">
+            {r.state === "Paused" && (
+              <button
+                className="primary"
+                onClick={() =>
+                  action(base + "resume", {
+                    extra:
+                      r.calls >= r.settings.calls &&
+                      !r.benchmark &&
+                      r.settings.calls < 24
+                        ? 1
+                        : 0,
+                  })
+                }
+              >
+                <Play />
+                {r.calls >= r.settings.calls &&
+                !r.benchmark &&
+                r.settings.calls < 24
+                  ? "Resume (+1 call)"
+                  : "Resume"}
+              </button>
+            )}
+            {(alive(r) || r.state === "Paused") && (
+              <button onClick={() => action(base + "cancel", {})}>
+                Cancel audit
+              </button>
+            )}
+            <a className="btn" href={"/api/" + base + "report"} download>
+              <FileDown />
+              Export report
+            </a>
+          </div>
+        </div>
+        {r.error && <p className="warning">{r.error}</p>}
+        <div className="facts">
+          {[
+            ["Files in scope", (a.inScope ?? "—") + " / " + (a.files ?? "—")],
+            ["Findings", active(r).length],
+            [
+              "Codex calls",
+              r.calls + " / " + (r.mode === "Quick" ? 0 : r.settings.calls),
+            ],
+            ["Elapsed", duration(r)],
+          ].map(([k, v]) => (
+            <div key={k}>
+              <small>{k}</small>
+              <h2>{v}</h2>
+            </div>
+          ))}
+        </div>
+        {r.strategy && <p>{r.strategy}</p>}
+        <small>
+          {Object.entries(a.languages || {})
+            .map(([k, v]) => v + " " + k)
+            .join(" · ")}{" "}
+          {a.skipped ? " · " + a.skipped + " skipped files" : ""}{" "}
+          {r.incremental ? " · Incremental scope" : ""}
+        </small>
+      </section>
+      <div className="tabs">
+        {["Workflow", "Findings", "Tests", "Patches", "Usage"].map((t) => (
+          <button
+            key={t}
+            className={tab === t ? "selected" : ""}
+            onClick={() => setTab(t)}
+          >
+            {t}
+            {t === "Findings"
+              ? " (" + r.findings.length + ")"
+              : t === "Patches"
+                ? " (" + r.patches.length + ")"
+                : ""}
+          </button>
+        ))}
+      </div>
+      {tab === "Workflow" && (
+        <div className="split">
+          <section className="card pad">
+            <h3>Task dependencies</h3>
+            {r.tasks.map((t) => (
+              <div key={t.name} className="task">
+                <Icon
+                  icon={t.role ? roles[t.role][0] : Workflow}
+                  color={t.role ? roles[t.role][1] : "blue"}
+                />
+                <span className="grow">
+                  {t.name}
+                  <small>
+                    {t.parents.length
+                      ? "After " + t.parents.join(" + ")
+                      : "Root task"}{" "}
+                    {t.model && " · " + pretty(t.model)}
+                  </small>
+                </span>
+                <Badge>{t.state}</Badge>
+              </div>
+            ))}
+          </section>
+          <section className="card pad">
+            <h3>Activity log</h3>
+            {r.events
+              .slice()
+              .reverse()
+              .map((e, i) => (
+                <div className="event" key={i}>
+                  <code>{new Date(e.at * 1000).toLocaleTimeString()}</code>
+                  <span>{e.message}</span>
+                </div>
+              ))}
+          </section>
+        </div>
+      )}
+      {tab === "Findings" && <Findings runs={[r]} />}
+      {tab === "Tests" && (
+        <>
+          <section className="card pad">
+            <h3>Isolated pytest</h3>
+            {r.tests.map((t) => (
+              <div key={t.name}>
+                <h4>
+                  {t.name} · {t.state}
+                </h4>
+                <pre>{t.summary}</pre>
+              </div>
+            ))}
+            {!r.tests.length && (
+              <p>
+                No isolated test run recorded. Enable pytest for a Python audit
+                with the local Docker image available.
+              </p>
+            )}
+          </section>
+          {r.generated && (
+            <section className="card pad">
+              <div className="row">
+                <h3>Generated tests</h3>
+                <button
+                  onClick={() => download(r.generated, "test_cybershell.py")}
+                >
+                  <FileDown />
+                  Save Python
+                </button>
+              </div>
+              <pre>{r.generated}</pre>
+            </section>
+          )}
+        </>
+      )}
+      {tab === "Patches" && (
+        <>
+          {!r.patches.length && (
+            <p className="empty">
+              No proposals. Deep audits can propose patches for verified QA
+              findings.
+            </p>
+          )}
+          {r.patches.map((p) => (
+            <section className="card pad" key={p.id}>
+              <div className="row">
+                <h3>{p.path}</h3>
+                <Badge>{p.state}</Badge>
+              </div>
+              <p>{p.rationale}</p>
+              <div className="split diff">
+                <div>
+                  Before<pre>{p.before}</pre>
+                </div>
+                <div>
+                  After<pre>{p.after}</pre>
+                </div>
+              </div>
+              <p>
+                Baseline · {r.tests[0]?.state || "Untested"} &nbsp; / &nbsp;
+                After · {p.test?.state || "Untested"}
+              </p>
+              <small>
+                Approval enables export only. CyberShell never writes to your
+                repository.
+              </small>
+              <div className="actions">
+                {p.state === "Pending" &&
+                  r.state === "Completed" &&
+                  ["Rejected", "Approved"].map((v) => (
+                    <button
+                      key={v}
+                      className={v === "Approved" ? "primary" : ""}
+                      onClick={() =>
+                        action(base + "patch/" + p.id, { state: v })
+                      }
+                    >
+                      {v === "Approved" ? "Approve export" : "Reject"}
+                    </button>
+                  ))}
+                {p.state === "Approved" && (
+                  <>
+                    <button
+                      onClick={() =>
+                        download(
+                          p.rationale +
+                            "\n\nTests: " +
+                            (p.test?.state || "Not run"),
+                          "pr-description.md",
+                        )
+                      }
+                    >
+                      Save PR description
+                    </button>
+                    <button
+                      className="primary"
+                      onClick={() => download(p.diff, p.id + ".patch")}
+                    >
+                      Save patch
+                    </button>
+                  </>
+                )}
+              </div>
+            </section>
+          ))}
+        </>
+      )}
+      {tab === "Usage" && (
+        <section className="card pad">
+          <h3>Codex usage</h3>
+          {!r.usage.length && <p>No token measurements reported.</p>}
+          {r.usage.map((u) => (
+            <div className="task" key={u.name}>
+              <span className="grow">
+                {u.name}
+                <small>{u.model}</small>
+              </span>
+              {u.input_tokens ?? "—"} input · {u.output_tokens ?? "—"} output ·{" "}
+              {u.cached_input_tokens ?? "—"} cached
+            </div>
+          ))}
+        </section>
+      )}
+    </div>
+  );
+}

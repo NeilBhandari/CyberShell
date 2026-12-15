@@ -1,0 +1,1 @@
+Check provided dependency metadata for reproducibility and license documentation. Only cite advisories present in supplied scanner evidence. Do not invent versions or claim a release is safe. Return empty pytest_code.

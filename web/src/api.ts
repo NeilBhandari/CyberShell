@@ -1,0 +1,175 @@
+export type Profile = {
+  model: string;
+  effort: string;
+  enabled: boolean;
+  guidance: string;
+};
+export type Settings = {
+  model: string;
+  effort: string;
+  calls: number;
+  retries: number;
+  timeout: number;
+  parallel: number;
+  profiles: Record<string, Profile>;
+};
+export type Health = {
+  authenticated: boolean;
+  installed: boolean;
+  models: Record<string, string[]>;
+  version: string;
+  docker: boolean;
+};
+export type Project = {
+  id: string;
+  name: string;
+  path: string;
+  sample: boolean;
+  imported?: number;
+};
+export type Finding = {
+  id: string;
+  title: string;
+  severity: string;
+  line: number;
+  path: string;
+  status: string;
+  origin: string;
+  role: string;
+  impact: string;
+  fix: string;
+  evidence: string;
+  review?: string;
+};
+export type Test = { name: string; state: string; summary: string };
+export type Run = {
+  id: string;
+  name: string;
+  project: string;
+  mode: string;
+  started: number;
+  state: string;
+  error: string;
+  calls: number;
+  duration: number;
+  settings: Settings;
+  findings: Finding[];
+  events: { at: number; message: string }[];
+  benchmark: boolean;
+  incremental: boolean;
+  tasks: {
+    name: string;
+    parents: string[];
+    role?: string;
+    seconds: number;
+    model: string;
+    state: string;
+  }[];
+  usage: {
+    name: string;
+    model: string;
+    input_tokens?: number;
+    output_tokens?: number;
+    cached_input_tokens?: number;
+  }[];
+  strategy: string;
+  architecture: {
+    files?: number;
+    inScope?: number;
+    tests?: number;
+    languages?: Record<string, number>;
+    manifests?: string[];
+    skipped?: number;
+  };
+  generated: string;
+  tests: Test[];
+  patches: {
+    id: string;
+    path: string;
+    before: string;
+    after: string;
+    rationale: string;
+    state: string;
+    test?: Test;
+    diff: string;
+  }[];
+  metrics: {
+    precision: number | null;
+    recall: number;
+    falsePositive: number;
+    hits: number;
+    false: number;
+    targets: number;
+  };
+};
+export type State = {
+  projects: Project[];
+  runs: Run[];
+  settings: Settings;
+  skills: Record<string, string>;
+};
+export async function api<T>(path: string, body?: unknown): Promise<T> {
+  const response = await fetch(
+    "/api/" + path,
+    body === undefined
+      ? {}
+      : {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CyberShell": "local",
+          },
+          body: JSON.stringify(body),
+        },
+  );
+  if (!response.ok) {
+    const detail = (await response.json().catch(() => ({}))).detail;
+    throw new Error(
+      typeof detail === "string"
+        ? detail
+        : (detail?.[0]?.msg ?? "Request failed. Check the local server."),
+    );
+  }
+  return response.json();
+}
+export function download(text: string, name: string) {
+  const el = document.createElement("a");
+  el.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+  el.download = name;
+  el.click();
+  setTimeout(() => URL.revokeObjectURL(el.href), 500);
+}
+export const alive = (r: Run) => ["Running", "Queued"].includes(r.state);
+export const active = (r: Run) =>
+  r.findings.filter((f) => f.status !== "Rejected");
+export const date = (s: number) =>
+  new Date(s * 1000).toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+export const pretty = (model: string) =>
+  model.replace(
+    /^gpt-(\d+(?:\.\d+)?)-(\w)(.*)$/i,
+    (_, v, c, s) => "GPT-" + v + " " + c.toUpperCase() + s,
+  );
+export const pct = (n: number | null) =>
+  n == null ? "—" : Math.round(n * 1000) / 10 + "%";
+export const duration = (r: Run) =>
+  r.duration < 1
+    ? Math.round(r.duration * 1000) + " ms"
+    : r.duration.toFixed(1) + "s";
+export const tokens = (r: Run) => {
+  const measured = r.usage.filter(
+    (e) => e.input_tokens != null && e.output_tokens != null,
+  );
+  if (!measured.length) return "—";
+  const total = measured.reduce(
+    (s, e) => s + e.input_tokens! + e.output_tokens!,
+    0,
+  );
+  return (
+    total.toLocaleString() + (measured.length < r.calls ? " (partial)" : "")
+  );
+};

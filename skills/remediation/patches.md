@@ -1,0 +1,1 @@
+Propose one minimal replacement per verified correctness or maintenance issue in the provided source. original must be a unique exact substring containing the cited line. Preserve formatting. Never change tests or dependencies. Give rationale suitable for a PR. Do not edit redacted content. Omit unsafe or ambiguous changes.
