@@ -428,3 +428,31 @@ def test_local_targets_are_scoped(client, local_copy, monkeypatch):
     assert client.post(base + "local/apply", json=req).status_code == 409
     assert b"items=[]" in (root / "b.py").read_bytes()
     assert b"items=[]" in (root / "a.py").read_bytes()
+
+
+def test_pending_patch_cannot_override_a_dismissal(client, monkeypatch):
+    stub(monkeypatch)
+    proposal = launch(client)
+    parent = proposal["fix"]["audit"]
+    url = f"/api/audits/{parent}/findings/{proposal['fix']['issue']}/"
+    assert client.post(
+        url + "decision", json=dict(action="Dismiss", reason="Wait", days=7, version=0)
+    ).is_success
+    assert approve(client, proposal).status_code == 409
+    assert client.post(
+        url + "decision", json=dict(action="Reopen", reason="Ready", version=1)
+    ).is_success
+    assert approve(client, proposal).is_success
+    assert client.get(url + "history").json()["history"][-1]["action"] == "Fix approved"
+    item = next(
+        f
+        for r in state(client)["runs"]
+        if r["id"] == parent
+        for f in r["findings"]
+        if f["id"] == proposal["fix"]["issue"]
+    )
+    assert item["triage"]["state"] == "Fixed"
+    assert client.post(
+        "/api/projects/sample/restore", json=dict(head=proposal["id"])
+    ).is_success
+    assert client.get(url + "history").json()["history"][-1]["action"] == "Restored"

@@ -15,6 +15,7 @@ import {
   api,
   download,
   destination,
+  deferred,
   alive,
   type Finding,
   type Run,
@@ -31,7 +32,7 @@ export const Workspace = createContext<{
   go: (id: string) => void;
 }>(null!);
 
-function useDialog() {
+export function useDialog() {
   const [open, show] = useState(false),
     [busy, wait] = useState(false),
     [error, fail] = useState("");
@@ -79,6 +80,8 @@ export function FixAction({ r, f }: { r: Run; f: Finding }) {
   const prior = data.runs.find(
     (a) => a.fix?.issue === f.id && a.fix.audit === r.id,
   );
+  if (deferred(f))
+    return <small>Reopen this finding before requesting a fix.</small>;
   if (f.afterFix)
     return (
       <p className="warning">

@@ -22,7 +22,16 @@ from fastapi.responses import (
 from fastapi.staticfiles import StaticFiles
 from pydantic import Field
 
-from . import cloud, delivery, github, installations, local_changes, vault
+from . import (
+    cloud,
+    delivery,
+    github,
+    installations,
+    issues,
+    local_changes,
+    storage,
+    vault,
+)
 from .engine import Engine, create, identifier
 from .explanations import explanation
 from .fixes import FixEngine, FixRequest, is_dependency, promote, size, start_fix
@@ -84,7 +93,7 @@ def version(settings):
     return digest(json.dumps(settings.model_dump(), sort_keys=True))
 
 
-def public(run):
+def public(run, records=None):
     result = {
         k: v
         for k, v in run.items()
@@ -92,7 +101,7 @@ def public(run):
     }
     result["findings"] = [
         dict(
-            f,
+            issues.present(run, f, records or {}),
             dependency=is_dependency(f),
             explanation=explanation(f),
             fixSize=size(f)[0],
@@ -101,6 +110,70 @@ def public(run):
         for f in run["findings"]
     ]
     return result
+
+
+def workspace_runs(runs, records, focus="", history=-1):
+    """Return light history rows and load full evidence on demand."""
+    projects = set()
+    for index, run in enumerate(runs):
+        recent = (
+            run["state"] in issues.FINISHED
+            and not run.get("fix")
+            and not run["benchmark"]
+            and run["project"] not in projects
+        )
+        if recent:
+            projects.add(run["project"])
+        if run["id"] == focus or run["state"] in ("Running", "Queued"):
+            yield public(run, records)
+            continue
+        include = recent or index // 15 == history
+        row = {
+            k: run[k]
+            for k in (
+                "id",
+                "name",
+                "project",
+                "mode",
+                "head",
+                "started",
+                "state",
+                "calls",
+                "duration",
+                "benchmark",
+                "revision",
+                "incremental",
+                "metrics",
+                "usage",
+            )
+            if k in run
+        }
+        row.update(
+            brief=True,
+            events=run["events"][-12:] if index < 12 else [],
+            settings={k: run["settings"].get(k) for k in ("calls", "provider")},
+            patches=[dict(state=p["state"]) for p in run["patches"]],
+            tests=[dict(state=t["state"]) for t in run["tests"]],
+            tasks=[],
+            architecture={},
+            generated="",
+            error="",
+            strategy="",
+        )
+        if run.get("fix"):
+            row["fix"] = {k: run["fix"].get(k) for k in ("audit", "issue", "title")}
+        if include:
+            row["findings"] = public(run, records)["findings"]
+        else:
+            row["findings"] = []
+            row["openCount"] = sum(
+                1
+                for f in run["findings"]
+                if f["status"] not in ("Fixed", "Rejected")
+                and issues.status(records.get(issues.key_for(run, f), {}))["state"]
+                not in ("Dismissed", "Risk accepted")
+            )
+        yield row
 
 
 def report(r):
@@ -147,6 +220,7 @@ def report(r):
                 "Carried forward from " + f["carriedFrom"]
                 if f.get("carriedFrom")
                 else "",
+                issues.describe(f),
                 "Incomplete review" if f.get("unreviewed") else "",
                 "Evidence — " + f["evidence"],
                 "Impact — " + f["impact"],
@@ -304,8 +378,100 @@ def application(path=None):
         threading.Thread(target=worker, daemon=True).start()
         return {"id": r["id"]}
 
+    def reviews():
+        return {doc["id"]: doc for doc in db().all("issue")}
+
+    def finding(run, issue):
+        item = next((f for f in run["findings"] if f["id"] == issue), None)
+        if not item:
+            raise HTTPException(404, "Unknown finding.")
+        return item
+
+    @app.get("/api/audits/{key}/findings/{issue}/history")
+    def history(key: str, issue: str):
+        r = lookup("run", key)
+        item = finding(r, issue)
+        identity = issues.key_for(r, item)
+        doc = db().get("issue", identity, {})
+        return dict(id=identity, history=doc.get("history", []), **issues.status(doc))
+
+    @app.post("/api/audits/{key}/findings/{issue}/decision")
+    def decision(key: str, issue: str, req: issues.ReviewDecision):
+        with lock:
+            r = lookup("run", key)
+            item = finding(r, issue)
+            if (
+                active
+                or r.get("fix")
+                or r["benchmark"]
+                or r["state"] not in issues.FINISHED
+                or item["status"] in ("Rejected", "Fixed")
+            ):
+                raise HTTPException(
+                    409,
+                    "Select an open finding from a finished audit when the workspace is idle.",
+                )
+            latest = db().previous(r["project"], "")
+            if not latest or latest["id"] != key:
+                raise HTTPException(409, "Use the latest audit for this repository.")
+            try:
+                project = lookup("project", r["project"])
+                files, hashes, _ = project_source(db(), project)
+                if hashes != r["hashes"] or any(
+                    project.get(name) != r.get(name) for name in ("head", "revision")
+                ):
+                    raise ValueError(
+                        "Source changed. Run a new audit before reviewing this finding."
+                    )
+                if "issueKey" not in item:
+                    issues.identify(r, files)
+                doc = issues.record(
+                    db(),
+                    r,
+                    item,
+                    req.action,
+                    req.reason.strip(),
+                    owner=req.assignee.strip(),
+                    days=req.days,
+                    version=req.version,
+                )
+                db().batch(("run", key, r), doc)
+                return issues.status(doc[2])
+            except (ValueError, OSError) as exc:
+                raise HTTPException(
+                    409,
+                    str(exc)
+                    if type(exc) is ValueError
+                    else "Cannot read the original source.",
+                ) from exc
+
+    @app.get("/api/storage")
+    def inventory():
+        return storage.summary(db())
+
+    def cleanup(req):
+        with lock:
+            if active:
+                raise HTTPException(
+                    409, "Finish the active audit before managing storage."
+                )
+            try:
+                return storage.manage(db(), req)
+            except ValueError as exc:
+                raise HTTPException(409, str(exc)) from exc
+
+    @app.post("/api/storage/preview")
+    def preview_cleanup(req: storage.Selection):
+        return cleanup(req)
+
+    @app.post("/api/storage/clear")
+    def clear(req: storage.Confirmation):
+        return cleanup(req)
+
     @app.get("/api/state")
-    def state():
+    def state(compact: bool = False, focus: str = "", history: int = -1):
+        runs = sorted(db().all("run"), key=lambda r: -r["started"])
+        records = reviews()
         config = db().settings()
         projects = [
             {k: v for k, v in p.items() if k != "advisories"}
@@ -313,9 +479,9 @@ def application(path=None):
         ]
         return dict(
             projects=projects,
-            runs=sorted(
-                [public(r) for r in db().all("run")], key=lambda r: -r["started"]
-            ),
+            runs=list(workspace_runs(runs, records, focus, history))
+            if compact
+            else [public(r, records) for r in runs],
             settings=config,
             settingsVersion=version(config),
             skills=registry(),
@@ -861,6 +1027,15 @@ def application(path=None):
             patch = next((p for p in r["patches"] if p["id"] == issue), None)
             if not patch or patch["state"] != "Pending" or r["state"] != "Completed":
                 raise HTTPException(409, "No pending proposal on a completed run.")
+            if decision.state == "Approved":
+                parent = lookup("run", r["fix"]["audit"]) if r.get("fix") else r
+                target = finding(parent, issue)
+                if issues.status(db().get("issue", issues.key_for(parent, target), {}))[
+                    "state"
+                ] in ("Dismissed", "Risk accepted"):
+                    raise HTTPException(
+                        409, "Reopen this finding before approving changes."
+                    )
             patch["state"] = decision.state
             r["events"].append(
                 dict(at=time.time(), message=f"{issue} · {decision.state} by user")
@@ -879,7 +1054,14 @@ def application(path=None):
                         ) from exc
                     return {"state": decision.state}
                 r["fix"]["outcome"] = "Rejected by user. Working copy unchanged."
-            db().put("run", key, r)
+            parent = lookup("run", r["fix"]["audit"]) if r.get("fix") else r
+            target = finding(parent, issue)
+            db().batch(
+                ("run", key, r),
+                issues.record(
+                    db(), parent, target, "Patch " + decision.state.lower(), via=key
+                ),
+            )
             return {"state": decision.state}
 
     @app.get("/api/audits/{key}/events")
@@ -889,7 +1071,7 @@ def application(path=None):
         async def changes():
             last = None
             while True:
-                r = public(lookup("run", key))
+                r = public(lookup("run", key), reviews())
                 if r != last:
                     yield "data: " + json.dumps(r) + "\n\n"
                     last = r
@@ -902,7 +1084,7 @@ def application(path=None):
     @app.get("/api/audits/{key}/report")
     def export(key: str):
         return PlainTextResponse(
-            report(lookup("run", key)),
+            report(public(lookup("run", key), reviews())),
             headers={"Content-Disposition": "attachment; filename=cybershell-audit.md"},
         )
 

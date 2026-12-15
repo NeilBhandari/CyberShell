@@ -9,6 +9,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from . import issues
 from .models import ROOT, SAMPLE, SPECIALISTS, Audit, Settings
 from .runtime import Blocked, Codex
 from .snapshot import (
@@ -161,9 +162,15 @@ def reconcile(run, previous):
     """Retain unresolved evidence without passing old observations to this run’s models."""
     old = previous["findings"] if previous else []
     current = {
-        i["id"] for i in run["findings"] if i["status"] not in ("Rejected", "Fixed")
+        issues.key_for(run, i)
+        for i in run["findings"]
+        if i["status"] not in ("Rejected", "Fixed")
     }
-    prior = {i["id"] for i in old if i["status"] not in ("Rejected", "Fixed")}
+    prior = {
+        issues.key_for(previous, i)
+        for i in old
+        if i["status"] not in ("Rejected", "Fixed")
+    }
     counts = dict(
         added=len(current - prior),
         persistent=len(current & prior),
@@ -174,12 +181,16 @@ def reconcile(run, previous):
     )
     run["delta"] = counts
     for item in old:
-        if item["id"] not in prior - current:
+        if issues.key_for(previous, item) not in prior - current:
             continue
         path = item["path"]
         if path not in run["hashes"]:
             counts["outOfScope"] += 1
-        elif any(i["id"] == item["id"] for i in run["findings"]) or (
+        elif any(
+            issues.key_for(run, i) == issues.key_for(previous, item)
+            or i["id"] == item["id"]
+            for i in run["findings"]
+        ) or (
             item["origin"] == "Trivy import"
             and (
                 item.get("sourceHash") != run["hashes"][path]
@@ -433,7 +444,11 @@ class Engine:
             prev = self.db.get("run", r["baselineId"])
 
         def compatible(prior):
-            if prior["mode"] != r["mode"] or "coverage" not in prior:
+            if (
+                prior["mode"] != r["mode"]
+                or "coverage" not in prior
+                or any("issueKey" not in f for f in prior["findings"])
+            ):
                 return False
             if r["mode"] == "Quick":
                 return True
@@ -590,6 +605,7 @@ class Engine:
             for patch in r["patches"]:
                 if patch["state"] == "Pending":
                     patch["state"] = "Withheld"
+        issues.identify(r, full)
         reconcile(r, prev)
         if r["benchmark"]:
             r["metrics"] = score(r, files)

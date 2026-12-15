@@ -14,7 +14,7 @@ test("review a local diff, apply explicitly and roll back after reopening", asyn
   let applied = false,
     rolledBack = false,
     posts = 0;
-  await page.route("**/api/state", async (route) => {
+  await page.route("**/api/state*", async (route) => {
     const response = await route.fetch();
     const data = await response.json();
     data.projects = [

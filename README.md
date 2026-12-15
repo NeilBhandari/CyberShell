@@ -176,6 +176,18 @@ The initial limits are two parallel specialists, 120 seconds per agent or test e
 - **Inconclusive** means requested test evidence is missing or cannot be compared. Both incomplete states withhold patch approval. Run a fresh full audit after addressing the reason.
 - **Analyze only changed files** compares a compatible baseline and carries unresolved findings forward for unchanged paths. Changing audit mode or model profiles triggers a full review. The report separates new, repeated, carried, cleared, out-of-scope and unconfirmed findings. A carried finding links back to its original audit. Recheck it with a full audit before requesting a fix.
 
+### Review and retain findings
+
+Open **Findings → Show latest findings** and expand an issue. **Review finding** records decisions locally. Assign an owner, acknowledge the finding, dismiss it, accept the risk for a limited time or reopen it. Assignment is a local label and sends no messages. Dismissal and risk acceptance require a reason and expiry. They hide the issue from open counts until it expires or is reopened. The **Review status** filter still shows those issues. Deferred findings cannot be fixed or approved until reopened.
+
+An issue has a repository-specific identity in addition to each audit’s finding ID. An unchanged declaration can move down the file without losing its history. Changed code, ambiguous duplicates, renamed paths, and masked or unparseable content can require a new review. Human decisions stay separate from model prompts. Open a prior audit for its evidence and the current decision history. Reports show the current decision at export time.
+
+**Settings → Local storage → Manage storage** shows local database usage. Preview changes before typing the confirmation text. Cleanup only runs on request.
+
+- Clear the shared analysis cache to recompute local observations on future full audits.
+- Prune audit history by age. The latest audit, interrupted work, pending proposals, active copies, rollback chains, linked source audits and decision records are retained. Pruned evidence is no longer available through previous audit links.
+- Remove an imported repository to discard its local records, snapshots, history, working copies and backups. This also clears the shared analysis cache. Save approved changes first. Losing a backup permanently removes the ability to roll back that write through CyberShell. Original files, GitHub repositories and stored provider keys stay untouched. SQLite may reuse freed pages without immediately shrinking the database file.
+
 ### Optional integrations
 
 - **Docker and pytest** — Build the local runner with `docker build -t cybershell-py:2 runner`. Recheck Settings, then enable isolated pytest when creating a Python audit. The runner receives sanitized Python files and generated tests. It has no project dependencies beyond the image. The container path needs validation on your Docker installation. See [isolation details](SECURITY.md).

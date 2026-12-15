@@ -4,7 +4,7 @@ import { destination, paid } from "./api";
 import { CliVersions } from "./CliVersions";
 import { ConnectionPanel, SecondReviewer } from "./ConnectionPanel";
 import { providerNames } from "./api";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ArrowRight,
@@ -54,6 +54,7 @@ import {
   type Health,
 } from "./api";
 import { Art } from "./Art";
+import { Storage } from "./Storage";
 import "./styles.css";
 import "./source.css";
 import { Source } from "./Source";
@@ -127,10 +128,25 @@ function App() {
       live = false;
     };
   }, [project, modal]);
-  const refresh = () =>
-    api<State>("state")
-      .then(set)
-      .catch((e) => fail(e.message));
+  const requestId = useRef(0);
+  const refresh = async () => {
+    const id = ++requestId.current;
+    const view = location.hash.slice(1);
+    const parameters = new URLSearchParams({ compact: "true" });
+    if (/^[a-f0-9]{12}$/.test(view.split("/")[0]))
+      parameters.set("focus", view.split("/")[0]);
+    if (view === "Findings" || view.startsWith("History/"))
+      parameters.set(
+        "history",
+        String(Math.max(0, parseInt(view.split("/")[1]) || 0)),
+      );
+    try {
+      const next = await api<State>("state?" + parameters);
+      if (id === requestId.current) set(next);
+    } catch (e) {
+      if (id === requestId.current) fail((e as Error).message);
+    }
+  };
   const provider = draft?.provider ?? data?.settings.provider;
   useEffect(() => {
     if (!provider) return;
@@ -188,7 +204,14 @@ function App() {
       .then(setComparison)
       .catch((e) => fail(e.message));
     const hash = () => {
-      setRoute(location.hash.slice(1) || "Overview");
+      const next = location.hash.slice(1) || "Overview";
+      setRoute(next);
+      if (
+        next === "Findings" ||
+        next.startsWith("History/") ||
+        /^[a-f0-9]{12}$/.test(next.split("/")[0])
+      )
+        refresh();
       window.scrollTo(0, 0);
     };
     const keys = (e: KeyboardEvent) => {
@@ -213,6 +236,21 @@ function App() {
     const t = setTimeout(() => notify(""), 3500);
     return () => clearTimeout(t);
   }, [notice]);
+  useEffect(() => {
+    const times = (data?.runs || [])
+      .flatMap((r) => r.findings.map((f) => f.triage))
+      .filter((t) => t?.expires && !t.expired)
+      .map((t) => t!.expires! * 1000);
+    if (!times.length) return;
+    const timer = window.setTimeout(
+      refresh,
+      Math.min(
+        2_000_000_000,
+        Math.max(1000, Math.min(...times) - Date.now() + 200),
+      ),
+    );
+    return () => clearTimeout(timer);
+  }, [data]);
   const running = data?.runs.find(alive)?.id;
   useEffect(() => {
     if (!running) return;
@@ -235,7 +273,7 @@ function App() {
   }, [running]);
   useEffect(() => {
     if (data) edit(structuredClone(data.settings));
-  }, [route, data?.settings]);
+  }, [route, data?.settingsVersion]);
   if (!data || !draft)
     return (
       <div className="splash">
@@ -259,11 +297,13 @@ function App() {
     ? "Audits"
     : source
       ? "Repositories"
-      : route.startsWith("Findings/")
-        ? "Findings"
-        : nav[route]
-          ? route
-          : "Overview";
+      : route.startsWith("Audits/")
+        ? "Audits"
+        : route.startsWith("Findings/") || route.startsWith("History/")
+          ? "Findings"
+          : nav[route]
+            ? route
+            : "Overview";
   const latest = runs.filter(
     (r, i) =>
       !r.benchmark &&
@@ -414,6 +454,38 @@ function App() {
       </>
     );
   };
+  const pageNumber = Math.max(0, parseInt(route.split("/")[1]) || 0);
+  const historyPage = (view: string) =>
+    runs.length > 15 && (
+      <div className="row wrap history-pages">
+        <small>
+          Audits {pageNumber * 15 + 1}–
+          {Math.min(runs.length, (pageNumber + 1) * 15)} of {runs.length}
+        </small>
+        <div className="inline">
+          <button
+            disabled={!pageNumber}
+            onClick={() =>
+              go(
+                pageNumber === 1
+                  ? view === "History"
+                    ? "Findings"
+                    : view
+                  : view + "/" + (pageNumber - 1),
+              )
+            }
+          >
+            Newer
+          </button>
+          <button
+            disabled={(pageNumber + 1) * 15 >= runs.length}
+            onClick={() => go(view + "/" + (pageNumber + 1))}
+          >
+            Older
+          </button>
+        </div>
+      </div>
+    );
   const table = (list: Run[], title: string, short = false) => (
     <section className="card table">
       <div className="row">
@@ -462,7 +534,7 @@ function App() {
                 <td>
                   <Badge>{r.state}</Badge>
                 </td>
-                <td>{active(r).length}</td>
+                <td>{r.openCount ?? active(r).length}</td>
                 <td>{duration(r)}</td>
                 <td>{date(r.started)}</td>
                 <td>
@@ -667,6 +739,8 @@ function App() {
             {error && !modal && <p className="warning">{error}</p>}
             {source ? (
               <Source key={source.id} project={source} route={route} />
+            ) : detail?.brief ? (
+              <p>Loading audit evidence…</p>
             ) : detail ? (
               <AuditView
                 key={route}
@@ -803,7 +877,13 @@ function App() {
                 ))}
               </div>
             ) : page === "Audits" ? (
-              table(runs, "Audit history")
+              <>
+                {table(
+                  runs.slice(pageNumber * 15, (pageNumber + 1) * 15),
+                  "Audit history",
+                )}
+                {historyPage("Audits")}
+              </>
             ) : page === "Findings" ? (
               route.startsWith("Findings/") ? (
                 <>
@@ -812,14 +892,19 @@ function App() {
                       Latest finished audit per repository ·{" "}
                       {route.endsWith("Verified")
                         ? "Verified only"
-                        : "Excludes rejected findings"}
+                        : "Includes deferred decisions"}
                     </small>
                     <button onClick={() => go("Findings")}>Full history</button>
                   </div>
                   <Findings
                     runs={latest.map((r) => ({
                       ...r,
-                      findings: active(r).filter(
+                      findings: (route.endsWith("Verified")
+                        ? active(r)
+                        : r.findings.filter(
+                            (f) => !["Fixed", "Rejected"].includes(f.status),
+                          )
+                      ).filter(
                         (f) =>
                           !route.endsWith("Verified") ||
                           f.status === "Verified",
@@ -837,7 +922,10 @@ function App() {
                       Show latest findings
                     </button>
                   </div>
-                  <Findings runs={runs} />
+                  {historyPage("History")}
+                  <Findings
+                    runs={runs.slice(pageNumber * 15, (pageNumber + 1) * 15)}
+                  />
                 </>
               )
             ) : page === "Agents" ? (
@@ -904,6 +992,7 @@ function App() {
                 >
                   {fields()}
                 </ConnectionPanel>
+                <Storage />
                 <CliVersions refresh={() => ping((v) => v + 1)} />
                 <SecondReviewer
                   saved={settings}

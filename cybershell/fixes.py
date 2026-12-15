@@ -6,6 +6,7 @@ from typing import Literal
 
 from pydantic import Field
 
+from . import issues
 from .dependencies import pin_error, version_allowed
 from .engine import Engine, create
 from .explanations import explanation
@@ -73,6 +74,11 @@ def start_fix(store, parent, issue, req):
         or f["status"] in {"Rejected", "Fixed"}
     ):
         raise ValueError("Select an open finding from a completed audit.")
+    if issues.status(store.get("issue", issues.key_for(parent, f), {}))["state"] in (
+        "Dismissed",
+        "Risk accepted",
+    ):
+        raise ValueError("Reopen this finding before requesting a fix.")
     if f.get("carriedFrom"):
         raise ValueError("Run a full audit before fixing a carried finding.")
     label, reason = size(f)
@@ -221,6 +227,7 @@ def promote(store, r):
     store.batch(
         ("project", project["id"], project),
         ("run", parent["id"], parent),
+        issues.record(store, parent, f, "Fix approved", via=r["id"]),
         ("run", r["id"], r),
     )
 

@@ -7,6 +7,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from . import issues
 from .delivery import details
 from .models import SAMPLE
 from .snapshot import digest, linked, redact, repository, snapshot
@@ -269,6 +270,7 @@ def reopened(store, head):
         original = store.get("run", info["audit"])
         for item in original["findings"]:
             if item.get("fixedBy") == head:
+                yield issues.record(store, original, item, "Restored", via=head)
                 item.pop("fixedBy")
                 item["status"] = info.get("originalStatus", "Needs review")
         yield "run", original["id"], original

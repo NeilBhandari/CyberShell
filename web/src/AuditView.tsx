@@ -1,3 +1,4 @@
+import { Decisions } from "./Decisions";
 import { FixAction, ExportButton, Workspace } from "./Actions";
 import { useState, useContext } from "react";
 import {
@@ -22,12 +23,14 @@ import {
 import { roles, Badge, Icon, levels } from "./components";
 export function Findings({ runs, focus }: { runs: Run[]; focus?: string }) {
   const [q, setQ] = useState(focus || ""),
-    [level, setLevel] = useState("");
+    [level, setLevel] = useState(""),
+    [disposition, filter] = useState("");
   const rows = runs
     .flatMap((r) => r.findings.map((f) => ({ r, f })))
     .filter(
       ({ r, f }) =>
         (!level || f.severity === level) &&
+        (!disposition || f.triage?.state === disposition) &&
         [
           f.title,
           f.path,
@@ -38,6 +41,10 @@ export function Findings({ runs, focus }: { runs: Run[]; focus?: string }) {
           f.afterFix?.issue,
           f.afterFix ? "Fix it now" : "",
           f.id,
+          f.issueKey,
+          f.triage?.assignee,
+          f.triage?.reason,
+          f.triage?.state,
         ]
           .join(" ")
           .toLowerCase()
@@ -64,6 +71,23 @@ export function Findings({ runs, focus }: { runs: Run[]; focus?: string }) {
             <option key={l}>{l}</option>
           ))}
         </select>
+        <select
+          aria-label="Review status"
+          value={disposition}
+          onChange={(e) => filter(e.target.value)}
+        >
+          <option value="">All decisions</option>
+          {[
+            "Open",
+            "Acknowledged",
+            "Dismissed",
+            "Risk accepted",
+            "Fixed",
+            "Rejected",
+          ].map((t) => (
+            <option key={t}>{t}</option>
+          ))}
+        </select>
       </div>
       {!rows.length && <p className="empty">No matching findings.</p>}
       {rows.map(({ r, f }) => (
@@ -83,6 +107,11 @@ export function Findings({ runs, focus }: { runs: Run[]; focus?: string }) {
                 {f.carriedFrom && " · Carried forward"}
                 {f.unreviewed && " · Incomplete review"}
                 {f.unlocated && " · Line unconfirmed"}
+                {f.triage?.assignee && " · " + f.triage.assignee}
+                {f.triage &&
+                  f.triage.state !== "Open" &&
+                  f.triage.state !== f.status &&
+                  " · " + f.triage.state}
               </small>
             </span>
             <span className={"size-label " + f.fixSize.toLowerCase()}>
@@ -107,6 +136,7 @@ export function Findings({ runs, focus }: { runs: Run[]; focus?: string }) {
               {f.explanation}
             </p>
             <FixAction r={r} f={f} />
+            <Decisions f={f} run={r} />
             {f.secondReview && (
               <>
                 <h4>Second opinion</h4>

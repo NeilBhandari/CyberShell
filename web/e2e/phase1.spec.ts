@@ -38,7 +38,7 @@ test("unchanged audit preserves the four sample issues in overview and report", 
 test("a partial report shows missing evidence and the lines actually supplied", async ({
   page,
 }) => {
-  await page.route("**/api/state", async (route) => {
+  await page.route("**/api/state*", async (route) => {
     const response = await route.fetch();
     const data = await response.json();
     const sample = data.runs.find(
@@ -46,6 +46,7 @@ test("a partial report shows missing evidence and the lines actually supplied", 
     );
     Object.assign(sample, {
       id: "fabc1234def0",
+      brief: false,
       mode: "Standard",
       state: "Partial",
       limitations: ["Missing reviewer verdict."],

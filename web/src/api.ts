@@ -83,7 +83,17 @@ export type Project = {
   imported?: number;
   includeUntracked?: boolean;
 };
+export type Triage = {
+  state: string;
+  reason: string;
+  assignee: string;
+  expires?: number;
+  expired: boolean;
+  version: number;
+};
 export type Finding = {
+  issueKey?: string;
+  triage?: Triage;
   id: string;
   title: string;
   severity: string;
@@ -120,6 +130,8 @@ export type Test = {
   cases?: Record<string, { name: string; outcome: string }>;
 };
 export type Run = {
+  brief?: boolean;
+  openCount?: number;
   id: string;
   name: string;
   project: string;
@@ -251,7 +263,14 @@ export function download(text: string, name: string) {
 }
 export const alive = (r: Run) => ["Running", "Queued"].includes(r.state);
 export const active = (r: Run) =>
-  r.findings.filter((f) => f.status !== "Rejected" && f.status !== "Fixed");
+  r.findings.filter(
+    (f) => f.status !== "Rejected" && f.status !== "Fixed" && !deferred(f),
+  );
+export const deferred = (f: Finding) =>
+  !!f.triage &&
+  ["Dismissed", "Risk accepted"].includes(f.triage.state) &&
+  !!f.triage.expires &&
+  f.triage.expires * 1000 > Date.now();
 export const date = (s: number) =>
   new Date(s * 1000).toLocaleString(undefined, {
     month: "short",
