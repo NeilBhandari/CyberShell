@@ -132,6 +132,11 @@ def test_reject_unexpected_paths_and_broken_zip(monkeypatch):
     "provider,model", [("ollama", "qwen:7b"), ("lmstudio", "local/model-v1")]
 )
 def test_local_model_invocation(provider, model, client, monkeypatch):
+    monkeypatch.setattr(
+        runtime.installations,
+        "resolve",
+        lambda *a: dict(path="codex", source="PATH", version="1.0.0", id="mock"),
+    )
     models = {model: []}
     monkeypatch.setattr(runtime, "local_models", lambda service: models)
     monkeypatch.setattr(

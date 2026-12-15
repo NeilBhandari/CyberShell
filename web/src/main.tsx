@@ -1,6 +1,7 @@
 import { ModelFields, UsageModels, listed } from "./ModelFields";
 import { Workspace, ExportButton } from "./Actions";
 import { destination, paid } from "./api";
+import { CliVersions } from "./CliVersions";
 import { ConnectionPanel, SecondReviewer } from "./ConnectionPanel";
 import { providerNames } from "./api";
 import { useEffect, useState } from "react";
@@ -688,7 +689,11 @@ function App() {
                       <h2>{pretty(settings.model)}</h2>
                       <div className="inline">
                         <span>
-                          {paid(settings.provider) ? "API" : "Codex CLI"}
+                          {settings.provider === "claude_cli"
+                            ? "Claude Code CLI"
+                            : paid(settings.provider)
+                              ? "API"
+                              : "Codex CLI"}
                         </span>
                         <i />{" "}
                         <span className="cap">
@@ -862,6 +867,7 @@ function App() {
                 >
                   {fields()}
                 </ConnectionPanel>
+                <CliVersions refresh={() => ping((v) => v + 1)} />
                 <SecondReviewer
                   saved={settings}
                   draft={draft}

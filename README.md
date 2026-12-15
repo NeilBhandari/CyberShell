@@ -116,7 +116,18 @@ Storage uses [Windows DPAPI](https://learn.microsoft.com/en-us/windows/win32/api
 
 For a ChatGPT login, CyberShell requests the signed-in [Codex model list](https://developers.openai.com/codex/app-server/) and falls back to the CLI catalog if that interface is unavailable. The menu follows the returned models and levels, including new ones. An unavailable saved selection stays flagged until you choose a replacement. GPT-6 Luna at low effort remains the initial default.
 
-**Missing a model you can use in Codex?** Check the CLI version and source shown under **Settings → Model connection**. CyberShell uses the desktop app's CLI when the app provides `CODEX_APP_RUNTIME_CLI_PATH`. In an ordinary terminal it uses the first Codex installation on PATH. These installations may list different models. To pin a trusted installation, set `CYBERSHELL_CODEX_CLI` to its absolute executable path before starting CyberShell. The override takes priority. Login checks, model discovery and inference use the same executable.
+### Choose a CLI version
+
+Open **Settings → CLI versions**. **Automatic** compares the version numbers reported by installed executables each time CyberShell resolves a connection. It checks common user and system locations, registered Windows Codex packages, macOS application bundles and the normal PATH command. The desktop app can supply another candidate. You can launch CyberShell independently. It never downloads or updates a CLI.
+
+- Expand a source to check paths. Select a version to pin that exact installation for both reviewers. The choice saves immediately and survives a restart. If the file moves or its version changes, select a replacement or return to **Automatic**.
+- Choose **Rescan** after installing an update. This refreshes version checks and the open model lists. Different Codex builds may list different models for the same login. The saved model stays selected. Test unlisted IDs again when changing CLI versions.
+- For an unusual installation, set `CYBERSHELL_CODEX_CLI` or `CYBERSHELL_CLAUDE_CLI` to an absolute executable path before launching. This locks that selector until you remove the variable and restart. On Windows point to a native `.exe`. Use only trusted locations.
+- ChatGPT, Ollama and LM Studio share the selected Codex CLI. Ollama and LM Studio still use their running local servers. OpenRouter, Grok and direct Claude API connections have no local CLI dependency.
+
+**Claude** defaults to the direct API. Choose **Claude connection → Claude Code CLI** to run the selected [Claude Code executable](https://code.claude.com/docs/en/cli-reference) with your Anthropic API key instead. Check the executable path before use. Both routes list models through the Anthropic API. The CLI route requires a version supporting [structured output](https://code.claude.com/docs/en/headless) and bare mode. It uses API billing and never asks for Claude subscription credentials.
+
+### Test an unlisted model
 
 **Enter model ID** lets you test an unlisted ChatGPT or API model. Enter the provider’s exact ID, choose the effort and select **Test & select**. One small structured request uses the selected connection with no repository content. Normal provider charges may apply. On success, the picker remembers the tested combination and stages the selection. Click **Save changes** or **Save agent** to make it active. A failed test leaves the current selection unchanged. Local model servers still require a listed, loaded model.
 

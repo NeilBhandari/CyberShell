@@ -23,31 +23,19 @@ def client(tmp_path, monkeypatch):
 
     monkeypatch.setattr(runtime, "status", status)
     monkeypatch.setattr(api, "status", status)
-    monkeypatch.setattr(runtime, "codex_cli", lambda: ("mock-codex", "Desktop app"))
+    monkeypatch.setattr(
+        runtime.installations,
+        "resolve",
+        lambda *a: dict(
+            path="mock-codex", source="Desktop app", version="1.0.0", id="mock"
+        ),
+    )
     with TestClient(
         api.application(tmp_path / "test.db"),
         base_url="http://127.0.0.1:8717",
         headers={"X-CyberShell": "local"},
     ) as c:
         yield c
-
-
-def test_desktop_and_explicit_cli_precedence(tmp_path, monkeypatch):
-    desktop = tmp_path / "app.exe"
-    override = tmp_path / "other.exe"
-    for binary in [desktop, override]:
-        binary.touch()
-    monkeypatch.setattr(runtime.shutil, "which", lambda binary: "from-path")
-    monkeypatch.setenv("CODEX_APP_RUNTIME_CLI_PATH", str(desktop))
-    monkeypatch.delenv("CYBERSHELL_CODEX_CLI", raising=False)
-    assert runtime.codex_cli() == (str(desktop), "Desktop app")
-    monkeypatch.setenv("CYBERSHELL_CODEX_CLI", str(override))
-    assert runtime.codex_cli() == (str(override), "Override")
-    monkeypatch.setenv("CYBERSHELL_CODEX_CLI", "relative.exe")
-    assert runtime.codex_cli()[0] is None
-    monkeypatch.delenv("CYBERSHELL_CODEX_CLI")
-    monkeypatch.delenv("CODEX_APP_RUNTIME_CLI_PATH")
-    assert runtime.codex_cli() == ("from-path", "PATH")
 
 
 def test_unlisted_model_exact_test_and_use(client, monkeypatch):

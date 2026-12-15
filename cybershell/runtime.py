@@ -1,7 +1,6 @@
-"""Only this adapter launches the trusted Codex CLI. No repository working directories."""
+"""Trusted model adapters. No repository working directories."""
 
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -11,7 +10,8 @@ from pathlib import Path
 
 import httpx
 
-from . import catalog, cloud
+from . import catalog, cloud, installations
+from .installations import clean_env
 from .models import MODEL_ID, ROLES, SCHEMAS, SKILLS, Review, SelfReview
 
 
@@ -19,44 +19,16 @@ class Blocked(Exception):
     """Intervention needed. Never retry a billing or authentication problem."""
 
 
-def codex_cli():
-    """Prefer the CLI selected by the desktop app over an unrelated PATH install."""
-    override = os.environ.get("CYBERSHELL_CODEX_CLI")
-    desktop = os.environ.get("CODEX_APP_RUNTIME_CLI_PATH")
-    if override:
-        if not Path(override).is_absolute() or not Path(override).is_file():
-            return None, "Invalid override"
-        return override, "Override"
-    if desktop and Path(desktop).is_absolute() and Path(desktop).is_file():
-        return desktop, "Desktop app"
-    return shutil.which("codex"), "PATH"
+def service(provider):
+    return "anthropic" if provider == "claude_cli" else provider
 
 
-def clean_env():
-    allowed = {
-        "PATH",
-        "PATHEXT",
-        "SYSTEMROOT",
-        "WINDIR",
-        "USERPROFILE",
-        "HOME",
-        "LOCALAPPDATA",
-        "APPDATA",
-        "TMP",
-        "TEMP",
-        "TMPDIR",
-        "LANG",
-        "COMSPEC",
-        "PROGRAMFILES",
-        "SYSTEMDRIVE",
-        "HOMEDRIVE",
-        "HOMEPATH",
-        "USERNAME",
-        "USER",
-        "XDG_RUNTIME_DIR",
-        "CODEX_HOME",
-    }
-    return {k: v for k, v in os.environ.items() if k.upper() in allowed}
+def selected_cli(provider, store=None):
+    if provider in cloud.SERVICES:
+        return dict(path=None, source="", version="", id="")
+    return installations.resolve(
+        "claude" if provider == "claude_cli" else "codex", store
+    )
 
 
 def registry():
@@ -105,15 +77,17 @@ def local_models(provider):
 
 
 def status(provider="chatgpt", *, connection=None, stop=lambda: False, cli=None):
-    executable, source = cli or codex_cli()
+    cli = cli or selected_cli(provider)
+    executable = cli["path"]
     result = {
         "provider": provider,
-        "cliSource": source,
+        "cliSource": cli["source"],
+        "cliId": cli["id"],
         "reachable": False,
         "installed": bool(executable),
         "authenticated": False,
         "models": {},
-        "version": "",
+        "version": cli["version"],
         "docker": False,
     }
     with tempfile.TemporaryDirectory() as tmp:
@@ -138,21 +112,24 @@ def status(provider="chatgpt", *, connection=None, stop=lambda: False, cli=None)
         except (OSError, subprocess.TimeoutExpired):
             pass
         try:
-            if provider in cloud.SERVICES:
-                key, details = connection or cloud.resolve(provider)
+            if service(provider) in cloud.SERVICES:
+                key, details = connection or cloud.resolve(service(provider))
+                uses_cli = provider == "claude_cli"
                 result.update(
-                    installed=True,
+                    installed=bool(executable) if uses_cli else True,
                     authenticated=bool(key),
-                    version=details["source"] + " key",
+                    version=cli["version"] if uses_cli else details["source"] + " key",
                     credential=details,
                 )
+                if uses_cli and not executable:
+                    result["authenticated"] = False
+                    return result
                 if result["authenticated"]:
-                    result["models"] = cloud.catalog(provider, key, stop)
+                    result["models"] = cloud.catalog(service(provider), key, stop)
                     result["reachable"] = True
                 return result
             if not executable:
                 return result
-            result["version"] = check(executable, "--version").stdout.strip()
             if provider in LOCAL:
                 result["models"] = local_models(provider)
                 result["reachable"] = True
@@ -192,6 +169,8 @@ def model_options(health, store):
     """Expose successful unlisted IDs without overriding live provider metadata."""
     if store is None or health["provider"] in LOCAL or not health["authenticated"]:
         return health
+    if store.get("manual_scope", health["provider"], "") != health.get("cliId", ""):
+        return health
     verified = store.get("manual_models", health["provider"], {})
     extra = {k: v for k, v in verified.items() if v and k not in health["models"]}
     if extra:
@@ -205,6 +184,9 @@ def model_options(health, store):
 
 def validate(health, model, effort, *, probing=False):
     provider = health.get("provider")
+    if health.get("installed") is False:
+        name = "Claude Code" if provider == "claude_cli" else "Codex CLI"
+        raise Blocked(f"{name} unavailable. Check CLI versions in Settings.")
     if (
         provider not in LOCAL
         and health.get("authenticated")
@@ -215,7 +197,7 @@ def validate(health, model, effort, *, probing=False):
         raise Blocked(
             "Test this unlisted model ID and reasoning effort in Settings first."
         )
-    if health.get("provider") in cloud.SERVICES:
+    if service(provider) in cloud.SERVICES:
         if not health["reachable"] or model not in health["models"]:
             raise Blocked("Check your API key and model selection in Settings.")
         choices = health["models"][model]
@@ -228,8 +210,6 @@ def validate(health, model, effort, *, probing=False):
                 "The selected reasoning effort is unavailable. Choose a supported level in Settings."
             )
         return
-    if health.get("installed") is False:
-        raise Blocked("Install Codex CLI and restart CyberShell.")
     if health.get("provider") in LOCAL:
         if not health["reachable"]:
             raise Blocked(
@@ -248,6 +228,77 @@ def validate(health, model, effort, *, probing=False):
         )
 
 
+def run_cli(cmd, tmp, env, prompt, stop):
+    p = subprocess.Popen(
+        cmd,
+        cwd=tmp,
+        env=env,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    payload = prompt.encode()
+    try:
+        while True:
+            if stop():
+                raise InterruptedError("Invocation cancelled or timed out")
+            try:
+                out, err = p.communicate(payload, timeout=0.5)
+                return out, err, p.returncode
+            except subprocess.TimeoutExpired:
+                payload = None
+    finally:
+        if p.poll() is None:
+            p.kill()
+            p.wait()
+
+
+def claude_invoke(executable, key, model, effort, prompt, schema, stop):
+    """Only the explicit Claude Code connection passes a key to a local process."""
+    cmd = [
+        executable,
+        "-p",
+        "--bare",
+        "--tools",
+        "",
+        "--strict-mcp-config",
+        "--no-session-persistence",
+        "--output-format",
+        "json",
+        "--json-schema",
+        json.dumps(schema.model_json_schema()),
+        "--model",
+        model,
+    ]
+    if effort != "default":
+        cmd.extend(["--effort", effort])
+    with tempfile.TemporaryDirectory() as tmp:
+        env = clean_env()
+        env.update(
+            ANTHROPIC_API_KEY=key, CLAUDE_CONFIG_DIR=tmp, DISABLE_AUTOUPDATER="1"
+        )
+        out, _, returncode = run_cli(cmd, tmp, env, prompt, stop)
+    try:
+        if key.encode() in out:
+            raise ValueError()
+        result = json.loads(out)
+        if returncode or result.get("is_error") or result.get("subtype") != "success":
+            raise ValueError()
+        usage = {
+            k: v
+            for k, v in result.get("usage", {}).items()
+            if k in ("input_tokens", "output_tokens", "cache_read_input_tokens")
+            and isinstance(v, int)
+        }
+        if "cache_read_input_tokens" in usage:
+            usage["cached_input_tokens"] = usage.pop("cache_read_input_tokens")
+        return schema.model_validate(result["structured_output"]).model_dump(), usage
+    except (ValueError, KeyError, AttributeError, TypeError):
+        raise Blocked(
+            "Claude Code returned no valid structured reply. Check the CLI version, model and Anthropic API access."
+        ) from None
+
+
 class Codex:
     def __init__(self, store=None, *, probe=False, manual=False):
         self.store = store
@@ -259,15 +310,16 @@ class Codex:
         model, effort = settings.selection(role)
         deadline = time.monotonic() + settings.timeout
         connection = (
-            cloud.resolve(settings.provider, inspect_storage=False)
-            if settings.provider in cloud.SERVICES
+            cloud.resolve(service(settings.provider), inspect_storage=False)
+            if service(settings.provider) in cloud.SERVICES
             else None
         )
-        cli = codex_cli()
+        cli = selected_cli(settings.provider, self.store)
         health = status(settings.provider, connection=connection, stop=stop, cli=cli)
         unlisted = model not in health["models"]
         if self.probe:
             self.unlisted = unlisted
+            self.scope = health.get("cliId", "")
         health = model_options(health, self.store)
         validate(health, model, effort, probing=self.manual)
         if stop():
@@ -295,6 +347,16 @@ BEGIN UNTRUSTED DATA
 {json.dumps(context, ensure_ascii=False)}"""
         if self.probe:
             prompt = 'Connection check. Do not use tools. Return exactly {"strategy":"Ready","agents":[]} as JSON.'
+        if settings.provider == "claude_cli":
+            return claude_invoke(
+                cli["path"],
+                connection[0],
+                model,
+                effort if unlisted or health["models"].get(model) else "default",
+                prompt,
+                schema,
+                stop,
+            )
         if settings.provider in cloud.SERVICES:
             try:
                 return cloud.invoke(
@@ -346,7 +408,7 @@ BEGIN UNTRUSTED DATA
                     'model_provider="openai"',
                 ]
             cmd = [
-                cli[0],
+                cli["path"],
                 "--no-daemon",
                 "-a",
                 "never",
@@ -370,28 +432,7 @@ BEGIN UNTRUSTED DATA
                 *[v for flag in disabled for v in ("--disable", flag)],
                 "-",
             ]
-            p = subprocess.Popen(
-                cmd,
-                cwd=tmp,
-                env=env,
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-            )
-            payload = prompt.encode()
-            try:
-                while True:
-                    if stop():
-                        raise InterruptedError("Invocation cancelled or timed out")
-                    try:
-                        out, err = p.communicate(payload, timeout=0.5)
-                        break
-                    except subprocess.TimeoutExpired:
-                        payload = None
-            finally:
-                if p.poll() is None:
-                    p.kill()
-                    p.wait()
+            out, err, returncode = run_cli(cmd, tmp, env, prompt, stop)
         message = ""
         usage = {}
         error = ""
@@ -419,7 +460,7 @@ BEGIN UNTRUSTED DATA
                 usage = {
                     k: v for k, v in ev.get("usage", {}).items() if isinstance(v, int)
                 }
-        if p.returncode or not message:
+        if returncode or not message:
             if settings.provider in LOCAL:
                 raise Blocked(
                     "Local Codex request failed. Confirm the model is loaded and supports the Responses API and structured output."

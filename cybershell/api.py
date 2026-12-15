@@ -20,15 +20,28 @@ from fastapi.responses import (
 from fastapi.staticfiles import StaticFiles
 from pydantic import Field
 
-from . import cloud, delivery, github, vault
+from . import cloud, delivery, github, installations, vault
 from .engine import Engine, create, identifier
 from .explanations import explanation
 from .fixes import FixEngine, FixRequest, promote, size, start_fix
 from .models import ROOT, SAMPLE, Audit, Cloud, Connection, Provider, Settings, Strict
-from .runtime import Blocked, Codex, model_options, registry, status, validate
+from .runtime import (
+    Blocked,
+    Codex,
+    model_options,
+    registry,
+    selected_cli,
+    status,
+    validate,
+)
 from .snapshot import TYPES, digest, project_source, repository, snapshot
 from .store import Store
 from .tools import trivy
+
+
+class CliChoice(Strict):
+    tool: Literal["codex", "claude"]
+    pin: str = Field(pattern="^([0-9a-f]{64})?$")
 
 
 class ModelTest(Connection):
@@ -290,6 +303,11 @@ def application(path=None):
                         credential_versions.get(provider, 0) + 1
                     )
                     db().put("manual_models", provider, {})
+                    if provider == "anthropic":
+                        credential_versions["claude_cli"] = (
+                            credential_versions.get("claude_cli", 0) + 1
+                        )
+                        db().put("manual_models", "claude_cli", {})
                     return {"configured": body["key"] is not None}
 
             return await asyncio.to_thread(update)
@@ -298,9 +316,42 @@ def application(path=None):
         except (KeyError, TypeError, ValueError) as exc:
             raise HTTPException(400, "Enter a valid API key without spaces.") from exc
 
+    @app.get("/api/installations")
+    def installed(refresh: bool = False):
+        return {
+            tool: installations.inventory(tool, db(), refresh=refresh)
+            for tool in installations.TOOLS
+        }
+
+    @app.post("/api/installations")
+    def choose_cli(req: CliChoice):
+        with lock:
+            if active:
+                raise HTTPException(
+                    409, "Wait for the active workflow before changing CLI versions."
+                )
+            info = installations.inventory(req.tool, db(), refresh=True)
+            if info["locked"]:
+                raise HTTPException(
+                    409, "An environment override controls this installation."
+                )
+            if req.pin and not any(item["id"] == req.pin for item in info["choices"]):
+                raise HTTPException(
+                    409, "Installation unavailable. Rescan and choose another version."
+                )
+            db().put("cli", req.tool, req.pin)
+            providers = (
+                ["claude_cli"]
+                if req.tool == "claude"
+                else ["chatgpt", "ollama", "lmstudio"]
+            )
+            for provider in providers:
+                credential_versions[provider] = credential_versions.get(provider, 0) + 1
+            return installed()
+
     @app.get("/api/runtime")
     def runtime(provider: Provider = "chatgpt"):
-        return model_options(status(provider), db())
+        return model_options(status(provider, cli=selected_cli(provider, db())), db())
 
     @app.post("/api/runtime/test")
     def test_model(req: ModelTest):
@@ -331,14 +382,19 @@ def application(path=None):
             if generation != credential_versions.get(req.provider, 0):
                 raise HTTPException(
                     409,
-                    "The API key changed during the test. Test again with the current key.",
+                    "The connection changed during the test. Test again with the current settings.",
                 )
             if req.manual and tester.unlisted:
                 verified = db().get("manual_models", req.provider, {})
+                if db().get("manual_scope", req.provider, "") != tester.scope:
+                    verified = {}
                 efforts = verified.setdefault(req.model, [])
                 if req.effort not in efforts:
                     efforts.append(req.effort)
-                db().put("manual_models", req.provider, verified)
+                db().batch(
+                    ("manual_models", req.provider, verified),
+                    ("manual_scope", req.provider, tester.scope),
+                )
         return dict(
             seconds=round(time.monotonic() - start, 1),
             model=req.model,

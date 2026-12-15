@@ -5,17 +5,24 @@ export type Profile = {
   guidance: string;
 };
 export type Provider =
-  "chatgpt" | "ollama" | "lmstudio" | "anthropic" | "openrouter" | "xai";
+  | "chatgpt"
+  | "ollama"
+  | "lmstudio"
+  | "anthropic"
+  | "claude_cli"
+  | "openrouter"
+  | "xai";
 export const providerNames = {
   chatgpt: "ChatGPT",
   ollama: "Ollama",
   lmstudio: "LM Studio",
   anthropic: "Claude",
+  claude_cli: "Claude Code CLI",
   openrouter: "OpenRouter",
   xai: "Grok",
 };
 export const paid = (p: Provider) =>
-  ["anthropic", "openrouter", "xai"].includes(p);
+  ["anthropic", "claude_cli", "openrouter", "xai"].includes(p);
 export type Connection = { provider: Provider; model: string; effort: string };
 export function destination(c: Connection) {
   return (

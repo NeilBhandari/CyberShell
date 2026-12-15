@@ -24,7 +24,9 @@ class Strict(BaseModel):
 
 
 Cloud = Literal["anthropic", "openrouter", "xai"]
-Provider = Literal["chatgpt", "ollama", "lmstudio", "anthropic", "openrouter", "xai"]
+Provider = Literal[
+    "chatgpt", "ollama", "lmstudio", "anthropic", "claude_cli", "openrouter", "xai"
+]
 MODEL_ID = r"^[a-zA-Z0-9][a-zA-Z0-9._:/@+-]{0,159}$"
 
 

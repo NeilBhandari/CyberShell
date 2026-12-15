@@ -81,7 +81,9 @@ export function ConnectionPanel({
     text: string;
   }>();
   const { provider, model, effort } = draft;
-  const connection = providers.find((p) => p.id === provider)!;
+  const claudeCli = provider === "claude_cli";
+  const service = claudeCli ? "anthropic" : provider;
+  const connection = providers.find((p) => p.id === service)!;
   const key = JSON.stringify({ provider, model, effort });
   useEffect(() => {
     if (!health) setResult(undefined);
@@ -161,22 +163,46 @@ export function ConnectionPanel({
           <button
             key={id}
             disabled={testing}
-            aria-pressed={id === provider}
-            onClick={() => pick(id)}
+            aria-pressed={id === service}
+            onClick={() => id !== service && pick(id)}
           >
             <Icon />
             <span>
               {providerNames[id]}
               <small>{caption}</small>
             </span>
-            {id === provider && <Check />}
+            {id === service && <Check />}
           </button>
         ))}
       </div>
+      {service === "anthropic" && (
+        <div className="stack">
+          <label>
+            Claude connection
+            <select
+              value={provider}
+              onChange={(e) => pick(e.target.value as Provider)}
+              disabled={testing}
+            >
+              <option value="anthropic">Anthropic API · Direct</option>
+              <option value="claude_cli">
+                Claude Code CLI · Anthropic API key
+              </option>
+            </select>
+          </label>
+          {claudeCli && (
+            <small className="warning">
+              Claude Code uses your Anthropic API key for model calls. Verify
+              the selected executable under CLI versions before using it. API
+              charges apply.
+            </small>
+          )}
+        </div>
+      )}
       {paid(provider) && (
         <KeyInput
-          key={provider}
-          provider={provider}
+          key={service}
+          provider={service}
           refresh={refresh}
           health={known}
         />
@@ -196,15 +222,19 @@ export function ConnectionPanel({
             ? "Looking for models…"
             : !known.installed
               ? known.cliSource === "Invalid override"
-                ? "Check the absolute path in CYBERSHELL_CODEX_CLI."
-                : "Codex CLI is required for this connection."
+                ? "Check the environment override under CLI versions."
+                : known.cliSource === "Missing selection"
+                  ? "Saved version unavailable. Choose another under CLI versions."
+                  : claudeCli
+                    ? "Claude Code CLI is required for this connection."
+                    : "Codex CLI is required for this connection."
               : known.reachable
                 ? size +
                   " available model" +
                   (size !== 1 ? "s" : "") +
                   " · " +
                   known.version +
-                  (known.cliSource && !paid(provider)
+                  (known.cliSource && (!paid(provider) || claudeCli)
                     ? " · " + known.cliSource
                     : "")
                 : known.authenticated
@@ -215,7 +245,7 @@ export function ConnectionPanel({
       {known && (!known.installed || !known.reachable || !size) && (
         <small>
           {!known.installed
-            ? "Install the Codex CLI, restart CyberShell and refresh models."
+            ? "Check the installation and rescan under CLI versions."
             : known.reachable
               ? connection.setup
               : ""}{" "}
