@@ -195,14 +195,21 @@ export function ConnectionPanel({
           {!known
             ? "Looking for models…"
             : !known.installed
-              ? "Codex CLI is required for this connection."
+              ? known.cliSource === "Invalid override"
+                ? "Check the absolute path in CYBERSHELL_CODEX_CLI."
+                : "Codex CLI is required for this connection."
               : known.reachable
                 ? size +
                   " available model" +
                   (size !== 1 ? "s" : "") +
                   " · " +
-                  known.version
-                : connection.setup}
+                  known.version +
+                  (known.cliSource && !paid(provider)
+                    ? " · " + known.cliSource
+                    : "")
+                : known.authenticated
+                  ? "Catalog unavailable. You can still test a model ID."
+                  : connection.setup}
         </span>
       </div>
       {known && (!known.installed || !known.reachable || !size) && (
@@ -440,6 +447,7 @@ export function SecondReviewer({
           <ModelFields
             key={c.provider}
             {...c}
+            refresh={refresh}
             health={health}
             second
             onChange={(model, effort) => change({ ...c, model, effort })}

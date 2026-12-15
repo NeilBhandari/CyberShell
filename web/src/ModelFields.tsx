@@ -1,5 +1,5 @@
-import { useState, useEffect } from "react";
-import { ArrowRight, RefreshCw } from "lucide-react";
+import { useState, useEffect, useRef } from "react";
+import { ArrowRight, RefreshCw, Plus, Plug } from "lucide-react";
 import {
   api,
   paid,
@@ -22,6 +22,7 @@ export function listed(health: Health | undefined, c: Connection) {
   )
     return false;
   const values = levels(health, c.model);
+  if (health.manual?.includes(c.model)) return values.includes(c.effort);
   return (
     (!values.length &&
       (c.effort === "default" ||
@@ -31,7 +32,10 @@ export function listed(health: Health | undefined, c: Connection) {
   );
 }
 function display(health: Health | undefined, id: string) {
-  const name = health?.names?.[id];
+  const name =
+    health?.names && Object.hasOwn(health.names, id)
+      ? health.names[id]
+      : undefined;
   return name ? name.replace(/^(GPT-[\d.]+)-/, "$1 ") : pretty(id);
 }
 
@@ -42,6 +46,7 @@ type Props = {
   health?: Health;
   inherited?: Connection;
   second?: boolean;
+  refresh: () => void;
   onChange: (model: string, effort: string) => void;
 };
 export function ModelFields({
@@ -51,6 +56,7 @@ export function ModelFields({
   health,
   inherited,
   second,
+  refresh,
   onChange,
 }: Props) {
   const h = health?.provider === provider ? health : undefined;
@@ -58,10 +64,10 @@ export function ModelFields({
   const chosen = model || inherited?.model || "";
   const missing = h?.reachable && model && !all.includes(model);
   const choices = levels(h, chosen);
-  const configurable = provider === "chatgpt";
+  const configurable = provider === "chatgpt" || !!h?.manual?.includes(chosen);
   const label = second
     ? "Reviewer model"
-    : configurable
+    : provider === "chatgpt"
       ? "Codex model"
       : paid(provider)
         ? "API model"
@@ -88,13 +94,14 @@ export function ModelFields({
     }
     const supported = levels(h, id);
     const fallback = h?.defaults?.[id] || supported[0] || "default";
+    const exact = provider === "chatgpt" || h?.manual?.includes(id);
     const next = !supported.length
       ? "default"
       : inherited &&
           (supported.includes(inherited.effort) ||
-            (!configurable && inherited.effort === "default"))
+            (!exact && inherited.effort === "default"))
         ? ""
-        : configurable
+        : exact
           ? supported.includes(current)
             ? current
             : fallback
@@ -130,6 +137,7 @@ export function ModelFields({
             {matches.map((id) => (
               <option key={id} value={id}>
                 {display(h, id)}
+                {h?.manual?.includes(id) ? " · Tested ID" : ""}
               </option>
             ))}
           </select>
@@ -166,7 +174,7 @@ export function ModelFields({
                 )}
                 {choices.map((level) => (
                   <option key={level} value={level}>
-                    {level}
+                    {level === "default" ? "Provider default" : level}
                   </option>
                 ))}
               </>
@@ -174,16 +182,22 @@ export function ModelFields({
           </select>
         </label>
       </div>
-      {chosen && (
-        <small className="model-id">
-          {chosen}{" "}
-          {choices.length > 0
-            ? " · " + choices.length + " effort levels"
-            : h?.reachable && !missing
-              ? " · No adjustable effort reported"
-              : ""}
-        </small>
-      )}
+      <div className="row wrap model-meta">
+        {chosen ? (
+          <small className="model-id">
+            {chosen}{" "}
+            {h?.manual?.includes(chosen)
+              ? " · Manually tested"
+              : choices.length > 0
+                ? " · " + choices.length + " effort levels"
+                : h?.reachable && !missing
+                  ? " · No adjustable effort reported"
+                  : ""}
+          </small>
+        ) : (
+          <span />
+        )}
+      </div>
       {needsDefault && (
         <button type="button" onClick={() => onChange(model, "default")}>
           Use provider default for this model
@@ -198,9 +212,210 @@ export function ModelFields({
       {(missing || invalid) && (
         <small className="warning">
           {missing
-            ? "The saved model is no longer listed. Choose another model."
+            ? "The saved model is no longer listed. Test its ID or choose another model."
             : "Select an effort supported by this model."}{" "}
           CyberShell won’t switch automatically.
+        </small>
+      )}
+      <ManualModel
+        key={provider}
+        provider={provider}
+        health={h}
+        seed={missing ? model : ""}
+        choose={onChange}
+        refresh={refresh}
+      />
+    </div>
+  );
+}
+
+function ManualModel({
+  provider,
+  health,
+  seed,
+  choose,
+  refresh,
+}: {
+  provider: Provider;
+  health?: Health;
+  seed: string;
+  choose: Props["onChange"];
+  refresh: () => void;
+}) {
+  const [open, setOpen] = useState(false),
+    [raw, setRaw] = useState(""),
+    [strength, select] = useState(provider === "chatgpt" ? "low" : "default"),
+    [busy, wait] = useState(false),
+    [error, fail] = useState(""),
+    [success, report] = useState("");
+  const id = raw.trim(),
+    local = provider === "ollama" || provider === "lmstudio";
+  const detected =
+    !!health &&
+    Object.hasOwn(health.models, id) &&
+    !health.manual?.includes(id);
+  const supported = detected ? levels(health, id) : [];
+  const available =
+    provider === "chatgpt"
+      ? [
+          ...new Set([
+            "default",
+            "low",
+            ...Object.values(health?.models || {}).flat(),
+          ]),
+        ]
+      : ["default"];
+  const options = detected
+    ? provider === "chatgpt" && supported.length
+      ? supported
+      : ["default", ...supported]
+    : available;
+  const effort = options.includes(strength) ? strength : options[0];
+  const valid = /^[a-zA-Z0-9][a-zA-Z0-9._:/@+-]{0,159}$/.test(id);
+  const current = useRef(choose);
+  current.current = choose;
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  async function test() {
+    if (!valid || busy) return;
+    wait(true);
+    fail("");
+    report("");
+    try {
+      const reply = await api<{
+        seconds: number;
+        model: string;
+        effort: string;
+      }>("runtime/test", { provider, model: id, effort, manual: true });
+      if (!mounted.current) return;
+      current.current(id, effort);
+      refresh();
+      report(
+        id +
+          " · " +
+          effort +
+          " passed in " +
+          reply.seconds +
+          "s. Save to apply this selection.",
+      );
+      setOpen(false);
+    } catch (e) {
+      fail((e as Error).message);
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <div className={"manual-model" + (open ? " expanded" : "")}>
+      <button
+        type="button"
+        className="bare manual-toggle"
+        aria-expanded={open}
+        disabled={busy}
+        onClick={() => {
+          if (!open) {
+            setRaw(seed);
+            select(provider === "chatgpt" ? "low" : "default");
+            fail("");
+            report("");
+          }
+          setOpen(!open);
+        }}
+      >
+        {open ? (
+          "Cancel"
+        ) : (
+          <>
+            <Plus />
+            Enter model ID
+          </>
+        )}
+      </button>
+      {open && (
+        <>
+          <div className="pair">
+            <label>
+              Model ID
+              <input
+                type="text"
+                value={raw}
+                maxLength={160}
+                spellCheck={false}
+                autoComplete="off"
+                disabled={busy}
+                placeholder={
+                  provider === "chatgpt"
+                    ? "e.g. gpt-6.3-astra"
+                    : "Exact model ID"
+                }
+                onChange={(e) => {
+                  setRaw(e.target.value);
+                  fail("");
+                }}
+              />
+            </label>
+            <label>
+              Test effort
+              <select
+                disabled={busy || options.length === 1}
+                value={effort}
+                onChange={(e) => {
+                  select(e.target.value);
+                  fail("");
+                }}
+              >
+                {options.map((v) => (
+                  <option key={v} value={v}>
+                    {v === "default" ? "Provider default" : v}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <small>
+            {local
+              ? "Load the model on the local server first. Only locally listed models can run."
+              : provider === "chatgpt"
+                ? "Uses one ChatGPT request. An unlisted ID may be rejected."
+                : providerNames[provider] + " API charges may apply."}{" "}
+            No repository code is sent. A successful test adds the ID to the
+            picker.
+          </small>
+          <div className="row wrap">
+            <button
+              type="button"
+              disabled={
+                busy ||
+                !valid ||
+                !health ||
+                (local ? !detected : !health.authenticated)
+              }
+              onClick={test}
+            >
+              <Plug />
+              {busy ? "Testing…" : "Test & select"}
+            </button>
+            {id && !valid ? (
+              <small>Use the exact ID without spaces.</small>
+            ) : health && !local && !health.authenticated ? (
+              <small>Connect {providerNames[provider]} first.</small>
+            ) : null}
+          </div>
+          {error && (
+            <small className="warning" role="alert">
+              {error}
+            </small>
+          )}
+        </>
+      )}
+      {success && (
+        <small role="status" className="connection-ok">
+          {success}
         </small>
       )}
     </div>
@@ -311,6 +526,9 @@ export function UsageModels({
               <div key={id} className="row wrap">
                 <div>
                   {display(h, id)}{" "}
+                  {h?.manual?.includes(id) && (
+                    <span className="tag">Tested ID</span>
+                  )}
                   {id === target.model && (
                     <span className="tag">
                       Selected

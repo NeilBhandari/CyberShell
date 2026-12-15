@@ -25,10 +25,14 @@ from .engine import Engine, create, identifier
 from .explanations import explanation
 from .fixes import FixEngine, FixRequest, promote, size, start_fix
 from .models import ROOT, SAMPLE, Audit, Cloud, Connection, Provider, Settings, Strict
-from .runtime import Blocked, Codex, registry, status, validate
+from .runtime import Blocked, Codex, model_options, registry, status, validate
 from .snapshot import TYPES, digest, project_source, repository, snapshot
 from .store import Store
 from .tools import trivy
+
+
+class ModelTest(Connection):
+    manual: bool = False
 
 
 class Import(Strict):
@@ -157,6 +161,7 @@ def report(r):
 def application(path=None):
     lock = threading.RLock()
     active = {}
+    credential_versions = {}
 
     @asynccontextmanager
     async def lifespan(app):
@@ -281,6 +286,10 @@ def application(path=None):
                         persist=body.get("persist", False),
                         forget=body.get("forget", False),
                     )
+                    credential_versions[provider] = (
+                        credential_versions.get(provider, 0) + 1
+                    )
+                    db().put("manual_models", provider, {})
                     return {"configured": body["key"] is not None}
 
             return await asyncio.to_thread(update)
@@ -291,14 +300,17 @@ def application(path=None):
 
     @app.get("/api/runtime")
     def runtime(provider: Provider = "chatgpt"):
-        return status(provider)
+        return model_options(status(provider), db())
 
     @app.post("/api/runtime/test")
-    def test_model(req: Connection):
-        config = Settings(**req.model_dump())
+    def test_model(req: ModelTest):
+        config = Settings(**req.model_dump(exclude={"manual"}))
+        with lock:
+            generation = credential_versions.get(req.provider, 0)
+        tester = Codex(db(), probe=True, manual=req.manual)
         start = time.monotonic()
         try:
-            _, usage = Codex().invoke(
+            _, usage = tester.invoke(
                 "Orchestrator",
                 {
                     "allowed": [],
@@ -315,8 +327,23 @@ def application(path=None):
                 400,
                 "No valid structured reply. Check model support, sign-in, CLI version or timeout.",
             ) from exc
+        with lock:
+            if generation != credential_versions.get(req.provider, 0):
+                raise HTTPException(
+                    409,
+                    "The API key changed during the test. Test again with the current key.",
+                )
+            if req.manual and tester.unlisted:
+                verified = db().get("manual_models", req.provider, {})
+                efforts = verified.setdefault(req.model, [])
+                if req.effort not in efforts:
+                    efforts.append(req.effort)
+                db().put("manual_models", req.provider, verified)
         return dict(
-            seconds=round(time.monotonic() - start, 1), model=req.model, usage=usage
+            seconds=round(time.monotonic() - start, 1),
+            model=req.model,
+            effort=req.effort,
+            usage=usage,
         )
 
     @app.post("/api/settings")
@@ -325,7 +352,7 @@ def application(path=None):
         if value.secondary and value.secondary != previous.secondary:
             try:
                 validate(
-                    status(value.secondary.provider),
+                    runtime(value.secondary.provider),
                     value.secondary.model,
                     value.secondary.effort,
                 )
@@ -340,7 +367,7 @@ def application(path=None):
                 for role in value.profiles
             )
         ):
-            health = status(value.provider)
+            health = runtime(value.provider)
             try:
                 validate(health, value.model, value.effort)
                 for role, p in value.profiles.items():

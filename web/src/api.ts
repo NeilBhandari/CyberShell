@@ -52,6 +52,8 @@ export type Health = {
   names?: Record<string, string>;
   defaults?: Record<string, string>;
   discovery?: string;
+  cliSource?: string;
+  manual?: string[];
   credential?: {
     source: string;
     storage: string;

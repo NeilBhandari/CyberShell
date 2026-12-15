@@ -167,7 +167,7 @@ class Engine:
     def __init__(self, db, run, cancel=None, runtime=None):
         self.db, self.r = db, run
         self.cancel = cancel or threading.Event()
-        self.runtime = runtime or Codex()
+        self.runtime = runtime or Codex(db)
         self.cfg = Settings.model_validate(run["settings"])
         self.lock = threading.RLock()
         self.halt = threading.Event()

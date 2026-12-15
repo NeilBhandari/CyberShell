@@ -41,9 +41,9 @@ def normalize(entries):
     return dict(models=models, defaults=defaults, names=names)
 
 
-def discover(cwd, env):
+def discover(cwd, env, executable="codex"):
     cmd = [
-        "codex",
+        executable,
         "--no-daemon",
         "-c",
         'model_provider="openai"',

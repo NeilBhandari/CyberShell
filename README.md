@@ -14,7 +14,7 @@ The workflow uses a custom Python scheduler, SQLite checkpoints, a bounded conte
 
 ## Run locally
 
-Use Python 3.12–3.14 and Node.js 22.12+ or 24. The development environment used Python 3.14, Node 24 and Codex CLI 0.162.1 on Windows. Quick audits work without a Codex login or Docker. The server checks the installed CLI's status and model catalog for the settings screen.
+Use Python 3.12–3.14 and Node.js 22.12+ or 24. The development environment used Python 3.14, Node 24 and Codex CLI 0.162.1 and 0.177.4 on Windows. Quick audits work without a Codex login or Docker. The server checks the installed CLI's status and model catalog for the settings screen.
 
 **Windows PowerShell** from the repository root
 
@@ -115,6 +115,12 @@ Storage uses [Windows DPAPI](https://learn.microsoft.com/en-us/windows/win32/api
 **Usage → Available models** shows the model IDs and supported effort levels for the configured connections. Opening Usage, Agents or Settings refreshes discovery. Use **Refresh models** after changing accounts or installing a model. Larger lists include search.
 
 For a ChatGPT login, CyberShell requests the signed-in [Codex model list](https://developers.openai.com/codex/app-server/) and falls back to the CLI catalog if that interface is unavailable. The menu follows the returned models and levels, including new ones. An unavailable saved selection stays flagged until you choose a replacement. GPT-6 Luna at low effort remains the initial default.
+
+**Missing a model you can use in Codex?** Check the CLI version and source shown under **Settings → Model connection**. CyberShell uses the desktop app's CLI when the app provides `CODEX_APP_RUNTIME_CLI_PATH`. In an ordinary terminal it uses the first Codex installation on PATH. These installations may list different models. To pin a trusted installation, set `CYBERSHELL_CODEX_CLI` to its absolute executable path before starting CyberShell. The override takes priority. Login checks, model discovery and inference use the same executable.
+
+**Enter model ID** lets you test an unlisted ChatGPT or API model. Enter the provider’s exact ID, choose the effort and select **Test & select**. One small structured request uses the selected connection with no repository content. Normal provider charges may apply. On success, the picker remembers the tested combination and stages the selection. Click **Save changes** or **Save agent** to make it active. A failed test leaves the current selection unchanged. Local model servers still require a listed, loaded model.
+
+Manually tested IDs are marked **Tested ID**. An earlier test records a successful response and cannot guarantee continued access. Replacing a provider key in CyberShell clears its manual entries. If the provider lists the ID later, its current advertised effort levels take precedence.
 
 The primary connection, each agent and the secondary reviewer can use separate effort settings. Claude uses its [effort capabilities](https://platform.claude.com/docs/en/api/models/list). [OpenRouter effort levels](https://openrouter.ai/docs/guides/best-practices/reasoning-tokens) are gateway options and model behavior varies. When a provider reports no adjustable levels, the picker shows **Provider default**. Test the selected combination before authorizing an audit.
 

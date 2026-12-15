@@ -19,6 +19,19 @@ class Blocked(Exception):
     """Intervention needed. Never retry a billing or authentication problem."""
 
 
+def codex_cli():
+    """Prefer the CLI selected by the desktop app over an unrelated PATH install."""
+    override = os.environ.get("CYBERSHELL_CODEX_CLI")
+    desktop = os.environ.get("CODEX_APP_RUNTIME_CLI_PATH")
+    if override:
+        if not Path(override).is_absolute() or not Path(override).is_file():
+            return None, "Invalid override"
+        return override, "Override"
+    if desktop and Path(desktop).is_absolute() and Path(desktop).is_file():
+        return desktop, "Desktop app"
+    return shutil.which("codex"), "PATH"
+
+
 def clean_env():
     allowed = {
         "PATH",
@@ -91,11 +104,13 @@ def local_models(provider):
     return models
 
 
-def status(provider="chatgpt", *, connection=None, stop=lambda: False):
+def status(provider="chatgpt", *, connection=None, stop=lambda: False, cli=None):
+    executable, source = cli or codex_cli()
     result = {
         "provider": provider,
+        "cliSource": source,
         "reachable": False,
-        "installed": bool(shutil.which("codex")),
+        "installed": bool(executable),
         "authenticated": False,
         "models": {},
         "version": "",
@@ -135,23 +150,27 @@ def status(provider="chatgpt", *, connection=None, stop=lambda: False):
                     result["models"] = cloud.catalog(provider, key, stop)
                     result["reachable"] = True
                 return result
-            result["version"] = check("codex", "--version").stdout.strip()
+            if not executable:
+                return result
+            result["version"] = check(executable, "--version").stdout.strip()
             if provider in LOCAL:
                 result["models"] = local_models(provider)
                 result["reachable"] = True
                 return result
-            login = check("codex", "login", "status")
+            login = check(executable, "login", "status")
             result["authenticated"] = (
                 login.returncode == 0
                 and "logged in using chatgpt" in (login.stdout + login.stderr).lower()
             )
             if result["authenticated"]:
                 try:
-                    listing = catalog.discover(tmp, clean_env())
+                    listing = catalog.discover(tmp, clean_env(), executable)
                     result["discovery"] = "Codex model/list"
                 except (KeyError, TypeError, ValueError, OSError, AttributeError):
                     listing = catalog.normalize(
-                        json.loads(check("codex", "debug", "models").stdout)["models"]
+                        json.loads(check(executable, "debug", "models").stdout)[
+                            "models"
+                        ]
                     )
                     result["discovery"] = "Codex CLI catalog"
                 result.update(listing, reachable=True)
@@ -169,7 +188,33 @@ def status(provider="chatgpt", *, connection=None, stop=lambda: False):
     return result
 
 
-def validate(health, model, effort):
+def model_options(health, store):
+    """Expose successful unlisted IDs without overriding live provider metadata."""
+    if store is None or health["provider"] in LOCAL or not health["authenticated"]:
+        return health
+    verified = store.get("manual_models", health["provider"], {})
+    extra = {k: v for k, v in verified.items() if v and k not in health["models"]}
+    if extra:
+        health = dict(
+            health,
+            models={**health["models"], **extra},
+            manual=list(extra),
+        )
+    return health
+
+
+def validate(health, model, effort, *, probing=False):
+    provider = health.get("provider")
+    if (
+        provider not in LOCAL
+        and health.get("authenticated")
+        and (model not in health["models"] or model in health.get("manual", []))
+    ):
+        if probing or effort in health["models"].get(model, []):
+            return
+        raise Blocked(
+            "Test this unlisted model ID and reasoning effort in Settings first."
+        )
     if health.get("provider") in cloud.SERVICES:
         if not health["reachable"] or model not in health["models"]:
             raise Blocked("Check your API key and model selection in Settings.")
@@ -204,6 +249,12 @@ def validate(health, model, effort):
 
 
 class Codex:
+    def __init__(self, store=None, *, probe=False, manual=False):
+        self.store = store
+        self.probe = probe
+        self.manual = manual and probe
+        self.unlisted = False
+
     def invoke(self, role, context, settings, stop):
         model, effort = settings.selection(role)
         deadline = time.monotonic() + settings.timeout
@@ -212,12 +263,13 @@ class Codex:
             if settings.provider in cloud.SERVICES
             else None
         )
-        health = (
-            status(settings.provider, connection=connection, stop=stop)
-            if connection
-            else status(settings.provider)
-        )
-        validate(health, model, effort)
+        cli = codex_cli()
+        health = status(settings.provider, connection=connection, stop=stop, cli=cli)
+        unlisted = model not in health["models"]
+        if self.probe:
+            self.unlisted = unlisted
+        health = model_options(health, self.store)
+        validate(health, model, effort, probing=self.manual)
         if stop():
             raise Blocked("Task cancelled or timed out.")
         schema = SCHEMAS.get(role, Review)
@@ -241,6 +293,8 @@ For each finding, explain the mistake in everyday language in one sentence of at
 Maximum four items per specialist. Return an empty list or empty code string if inapplicable.
 BEGIN UNTRUSTED DATA
 {json.dumps(context, ensure_ascii=False)}"""
+        if self.probe:
+            prompt = 'Connection check. Do not use tools. Return exactly {"strategy":"Ready","agents":[]} as JSON.'
         if settings.provider in cloud.SERVICES:
             try:
                 return cloud.invoke(
@@ -251,7 +305,9 @@ BEGIN UNTRUSTED DATA
                     deadline - time.monotonic(),
                     stop,
                     key=connection[0],
-                    effort=effort if health["models"][model] else "default",
+                    effort=effort
+                    if unlisted or health["models"].get(model)
+                    else "default",
                 )
             except cloud.ConnectionFailure as exc:
                 raise Blocked(str(exc)) from exc
@@ -290,7 +346,7 @@ BEGIN UNTRUSTED DATA
                     'model_provider="openai"',
                 ]
             cmd = [
-                "codex",
+                cli[0],
                 "--no-daemon",
                 "-a",
                 "never",
@@ -345,6 +401,10 @@ BEGIN UNTRUSTED DATA
             except ValueError:
                 continue
             item = ev.get("item", {})
+            if ev.get("type") in ("model.rerouted", "model/rerouted", "model_rerouted"):
+                raise Blocked(
+                    "Codex rerouted the request. The selected model could not be verified."
+                )
             if ev.get("type") in ("error", "turn.failed"):
                 error = ev.get("message") or str(ev.get("error", ""))
             if item.get("type") == "agent_message":

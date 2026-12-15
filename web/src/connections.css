@@ -122,3 +122,63 @@
 .model-list .tag {
   margin-left: 8px;
 }
+
+.manual-model {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.manual-model.expanded {
+  padding: 16px;
+  background: #11121b;
+  border: 1px solid #3e3859;
+  border-radius: 12px;
+}
+.manual-model .manual-toggle {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  color: #bca9ff;
+  gap: 6px;
+  padding: 0;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.manual-model .manual-toggle:hover {
+  color: #dfd5ff;
+  background: transparent;
+}
+.manual-model .manual-toggle svg {
+  width: 15px;
+  height: 15px;
+}
+.manual-model small {
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.manual-model input {
+  font-family: "IBM Plex Mono", monospace;
+}
+.model-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.model-fields > * {
+  flex: 0 0 100%;
+  min-width: 0;
+}
+.model-fields > .model-meta {
+  flex: 1 1 180px;
+}
+.model-fields > .manual-model:not(.expanded) {
+  flex: 0 1 auto;
+}
+.manual-model:not(.expanded) .connection-ok {
+  max-width: 390px;
+}
+@media (max-width: 680px) {
+  .model-fields > .model-meta {
+    flex-basis: 100%;
+  }
+}

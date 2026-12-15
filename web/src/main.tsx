@@ -333,6 +333,7 @@ function App() {
         <ModelFields
           key={draft.provider + (role || "")}
           provider={draft.provider}
+          refresh={() => ping((v) => v + 1)}
           model={value.model}
           effort={value.effort}
           health={health}
