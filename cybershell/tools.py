@@ -1,6 +1,7 @@
 """Isolated test runner and passive import adapter for Trivy JSON."""
 
 import io
+import json
 import re
 import shutil
 import subprocess
@@ -8,7 +9,8 @@ import tarfile
 import tempfile
 import uuid
 
-from .snapshot import redact
+from .dependencies import matches_dependency
+from .snapshot import digest, redact
 
 
 def trivy(data, files):
@@ -28,9 +30,19 @@ def trivy(data, files):
                 or level not in ("Low", "Medium", "High", "Critical")
             ):
                 continue
-            line = next(
-                (n for n, s in enumerate(files[path].splitlines(), 1) if name in s), 1
-            )
+            matches = [
+                n
+                for n, s in enumerate(files[path].splitlines(), 1)
+                if (
+                    matches_dependency(s, name, version)
+                    if path.split("/")[-1] == "requirements.txt"
+                    else re.search(
+                        r"(?<![\w.-])" + re.escape(name) + r"(?![\w.-])", s, re.I
+                    )
+                )
+            ]
+            located = len(matches) == 1
+            line = matches[0] if located else 1
             findings.append(
                 dict(
                     path=path,
@@ -40,6 +52,8 @@ def trivy(data, files):
                     severity=level,
                     status="Reported",
                     origin="Trivy import",
+                    sourceHash=digest(files[path]),
+                    unlocated=not located,
                     evidence=redact(f"Trivy reported {name} {version} in {path}."),
                     impact="Imported advisory. Check applicability against the installed build.",
                     fix=redact(
@@ -59,6 +73,11 @@ def run_tests(files, generated, stop):
     with tarfile.open(fileobj=archive, mode="w") as tar:
         sources = {p: s for p, s in files.items() if p.endswith(".py")}
         if generated:
+            if "test_cybershell_generated.py" in sources:
+                return dict(
+                    state="Inconclusive",
+                    summary="Generated test filename conflicts with a project test.",
+                )
             sources["test_cybershell_generated.py"] = generated
         for path, source in sources.items():
             data = source.encode()
@@ -86,7 +105,7 @@ def run_tests(files, generated, stop):
         "--log-driver=none",
         "--tmpfs",
         "/tmp:rw,nosuid,nodev,noexec,size=48m",
-        "cybershell-py:1",
+        "cybershell-py:2",
     ]
     with tempfile.TemporaryDirectory() as tmp:
         proc = subprocess.Popen(
@@ -119,15 +138,72 @@ def run_tests(files, generated, stop):
     if proc.returncode == 125:
         return {
             "state": "Unavailable",
-            "summary": "Check Docker and build cybershell-py:1 locally.",
+            "summary": "Check Docker and build cybershell-py:2 locally.",
         }
-    output = output.decode(errors="replace")
-    counts = {
-        label: int(num)
-        for num, label in re.findall(r"(\d+) (passed|failed|skipped|errors?)", output)
-    }
-    return dict(
-        state="Passed" if proc.returncode == 0 and counts.get("passed") else "Failed",
-        summary=redact(output[-1800:]),
-        counts=counts,
-    )
+    return parse_tests(output, proc.returncode, bool(generated))
+
+
+def parse_tests(output, exit_code, generated=False):
+    log, _, payload = output.decode(errors="replace").rpartition("\nCYBERSHELL_CASES\n")
+    summary = redact(log[-1800:])
+    try:
+        items = json.loads(payload)
+        if (
+            not isinstance(items, dict)
+            or not 1 <= len(items) <= 500
+            or exit_code not in (0, 1)
+        ):
+            raise ValueError()
+        cases = {}
+        counts = {}
+        for node, outcome in items.items():
+            if len(node) > 300 or outcome not in ("passed", "failed", "skipped"):
+                raise ValueError()
+            # Keep parameter values out of the evidence and reviewer prompt.
+            label = redact(node.split("[")[0])
+            cases[digest(node)] = {"name": label, "outcome": outcome}
+            counts[outcome] = counts.get(outcome, 0) + 1
+        if bool(exit_code) != bool(counts.get("failed")) or not (
+            counts.get("passed") or counts.get("failed")
+        ):
+            raise ValueError()
+        generated_cases = [
+            status
+            for node, status in items.items()
+            if node.startswith("test_cybershell_generated.py::")
+        ]
+        if generated and (not generated_cases or "skipped" in generated_cases):
+            raise ValueError()
+        return dict(
+            state="Failed" if exit_code else "Passed",
+            summary=summary,
+            cases=cases,
+            counts=counts,
+        )
+    except (TypeError, ValueError, RecursionError):
+        return dict(
+            state="Inconclusive",
+            summary="Missing or incomplete pytest case evidence. " + summary,
+        )
+
+
+def compare_tests(base, after, prior=None):
+    """Only a comparable suite may clear an edit. A missing failure is not a pass."""
+    if after["state"] == "Failed":
+        return "Failed"
+    if after["state"] != "Passed" or base["state"] not in ("Passed", "Failed"):
+        return "Inconclusive"
+    before = base.get("cases", {})
+    current = after.get("cases", {})
+    if not before or before.keys() != current.keys():
+        return "Inconclusive"
+    if prior and prior["state"] in ("Passed", "Failed"):
+        previous = prior.get("cases", {})
+        if previous.keys() != before.keys() or any(
+            before[k]["outcome"] != v["outcome"] for k, v in previous.items()
+        ):
+            return "Inconclusive"
+    for key, case in before.items():
+        if case["outcome"] != "skipped" and current[key]["outcome"] != "passed":
+            return "Inconclusive"
+    return "Passed"

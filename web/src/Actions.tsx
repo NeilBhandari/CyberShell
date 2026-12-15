@@ -95,12 +95,24 @@ export function FixAction({ r, f }: { r: Run; f: Finding }) {
         </a>
       </p>
     );
+  if (f.carriedFrom)
+    return (
+      <p>
+        Carried from{" "}
+        <a className="link" href={"#" + f.carriedFrom + "/finding/" + f.id}>
+          audit {f.carriedFrom}
+        </a>
+        . Run a full audit before fixing.
+      </p>
+    );
   if (f.fixedBy)
     return (
       <a className="link" href={"#" + f.fixedBy}>
         View applied fix
       </a>
     );
+  if (["Partial", "Inconclusive"].includes(r.state))
+    return <p>Complete a fresh audit before requesting a fix.</p>;
   if (
     f.status === "Rejected" ||
     r.benchmark ||
@@ -145,7 +157,7 @@ export function FixAction({ r, f }: { r: Run; f: Finding }) {
             onClick={() => {
               setVersion(data.settingsVersion);
               accept(false);
-              test(false);
+              test(!!r.tests.length);
               show(true);
             }}
           >
@@ -173,7 +185,7 @@ export function FixAction({ r, f }: { r: Run; f: Finding }) {
             </label>
           )}
           <label>
-            {f.role === "Dependency"
+            {f.dependency || f.role === "Dependency"
               ? "Reviewed version"
               : "Engineer notes · Optional"}
             <textarea
@@ -182,7 +194,7 @@ export function FixAction({ r, f }: { r: Run; f: Finding }) {
               maxLength={1000}
               onChange={(e) => setNotes(e.target.value)}
               placeholder={
-                f.role === "Dependency"
+                f.dependency || f.role === "Dependency"
                   ? "Enter the exact approved version, e.g. 2.4.1"
                   : "What behavior should the agent preserve?"
               }
@@ -207,10 +219,11 @@ export function FixAction({ r, f }: { r: Run; f: Finding }) {
             <input
               type="checkbox"
               checked={tests}
-              disabled={!docker}
+              disabled={!docker || !!r.tests.length}
               onChange={(e) => test(e.target.checked)}
             />
             Run pytest before and after in Docker
+            {r.tests.length > 0 && " · Required to repeat the original tests"}
             {!docker && " · Image unavailable"}
           </label>
           <small>
@@ -224,7 +237,8 @@ export function FixAction({ r, f }: { r: Run; f: Finding }) {
             disabled={
               busy ||
               (large && !ack) ||
-              (f.role === "Dependency" && !notes.trim())
+              (tests && !docker) ||
+              ((f.dependency || f.role === "Dependency") && !notes.trim())
             }
             onClick={() =>
               act(async () => {
@@ -458,6 +472,7 @@ export function ExportButton({ project: p }: { project: Project }) {
     [confirm, setConfirm] = useState(""),
     [url, setUrl] = useState(""),
     [notice, tell] = useState(""),
+    [preview, setPreview] = useState<import("./api").Scope>(),
     [reset, setReset] = useState(false);
   const base = "projects/" + p.id + "/";
   const filename = "cybershell-" + p.head + ".patch";
@@ -471,12 +486,13 @@ export function ExportButton({ project: p }: { project: Project }) {
         "git push -u origin " + info.branch,
       ].join("\n")
     : "";
+  const exportPath =
+    base +
+    "export?" +
+    new URLSearchParams({ head: p.head || "", revision: p.revision || "" });
   async function zip() {
     const res = await fetch(
-      "/api/" +
-        base +
-        "export?" +
-        new URLSearchParams({ head: p.head || "", revision: p.revision || "" }),
+      "/api/" + exportPath + (preview ? "&scope=" + preview.scope : ""),
     );
     if (!res.ok) throw Error((await res.json()).detail);
     const a = document.createElement("a");
@@ -498,6 +514,7 @@ export function ExportButton({ project: p }: { project: Project }) {
           show(true);
           tell("");
           setInfo(undefined);
+          setPreview(undefined);
           setConfirm("");
           setReset(false);
           setUrl("");
@@ -524,6 +541,32 @@ export function ExportButton({ project: p }: { project: Project }) {
                   : " · Original source"}
             </small>
           </div>
+          <button
+            disabled={busy}
+            onClick={() =>
+              act(async () =>
+                setPreview(
+                  await api<import("./api").Scope>(
+                    exportPath + "&preview=true",
+                  ),
+                ),
+              )
+            }
+          >
+            {preview ? "Refresh ZIP preview" : "Preview ZIP contents"}
+          </button>
+          {preview && (
+            <div className="scope-panel">
+              <strong>
+                {preview.paths.length} files · {preview.excluded} filtered
+              </strong>
+              <div className="scope-list">
+                {preview.paths.map((path) => (
+                  <code key={path}>{path}</code>
+                ))}
+              </div>
+            </div>
+          )}
           <button className="primary" disabled={busy} onClick={() => act(zip)}>
             <Archive />
             Download ZIP

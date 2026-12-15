@@ -64,7 +64,7 @@ class Store:
                 for r in sorted(self.all("run"), key=lambda r: -r["started"])
                 if r["project"] == project
                 and r["id"] != run_id
-                and r["state"] == "Completed"
+                and r["state"] in ("Completed", "Partial", "Inconclusive")
                 and not r["benchmark"]
                 and not r.get("fix")
             ),

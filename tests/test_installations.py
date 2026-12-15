@@ -190,7 +190,10 @@ def test_claude_cli_opt_in(versions, monkeypatch):
             "Orchestrator", {}, settings, lambda: False
         )
 
-    assert call() == (output, {"cached_input_tokens": 12})
+    assert call() == (
+        output,
+        {"cached_input_tokens": 12, "cliVersion": "0.10.1", "cliSource": "PATH"},
+    )
     output["strategy"] = secret
     with pytest.raises(runtime.Blocked):
         call()

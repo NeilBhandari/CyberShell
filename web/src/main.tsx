@@ -98,6 +98,9 @@ function App() {
     [incremental, inc] = useState(false),
     [tests, test] = useState(false),
     [consent, agree] = useState(false),
+    [scope, setScope] = useState<import("./api").Scope>(),
+    [scopeError, scopeFail] = useState(""),
+    [includeUntracked, setExtras] = useState(false),
     [github, remote] = useState(false),
     [recheck, ping] = useState(0),
     [path, setPath] = useState("");
@@ -108,6 +111,22 @@ function App() {
     data?.projects.find((p) => p.id === project)?.head,
     data?.projects.find((p) => p.id === project)?.revision,
   ]);
+  useEffect(() => {
+    setScope(undefined);
+    scopeFail("");
+    if (modal !== "New audit" || !project) return;
+    let live = true;
+    api<import("./api").Scope>("projects/" + project + "/scope")
+      .then((s) => {
+        if (live) setScope(s);
+      })
+      .catch((e) => {
+        if (live) scopeFail(e.message);
+      });
+    return () => {
+      live = false;
+    };
+  }, [project, modal]);
   const refresh = () =>
     api<State>("state")
       .then(set)
@@ -150,6 +169,7 @@ function App() {
     fail("");
     if (name === "Import repository") {
       remote(false);
+      setExtras(false);
       setPath("");
     }
     show(name);
@@ -248,11 +268,11 @@ function App() {
     (r, i) =>
       !r.benchmark &&
       !r.fix &&
-      r.state === "Completed" &&
+      ["Completed", "Partial", "Inconclusive"].includes(r.state) &&
       runs.findIndex(
         (a) =>
           a.project === r.project &&
-          a.state === "Completed" &&
+          ["Completed", "Partial", "Inconclusive"].includes(a.state) &&
           !a.benchmark &&
           !a.fix,
       ) === i,
@@ -302,6 +322,7 @@ function App() {
               tests,
               consent,
               settingsVersion: data.settingsVersion,
+              sourceScope: scope?.scope,
               sourceHead: current?.head,
               sourceRevision: current?.revision,
             },
@@ -788,7 +809,7 @@ function App() {
                 <>
                   <div className="row">
                     <small>
-                      Latest completed audit per repository ·{" "}
+                      Latest finished audit per repository ·{" "}
                       {route.endsWith("Verified")
                         ? "Verified only"
                         : "Excludes rejected findings"}
@@ -807,7 +828,17 @@ function App() {
                   />
                 </>
               ) : (
-                <Findings runs={runs} />
+                <>
+                  <div className="row">
+                    <small>
+                      Full history · Includes past audits and fix reviews
+                    </small>
+                    <button onClick={() => go("Findings/Latest")}>
+                      Show latest findings
+                    </button>
+                  </div>
+                  <Findings runs={runs} />
+                </>
               )
             ) : page === "Agents" ? (
               <>
@@ -962,9 +993,21 @@ function App() {
                               {r.mode === "Quick" ? 0 : r.settings.calls}
                             </td>
                             <td>
-                              {[...new Set(r.usage.map((u) => u.model))].join(
-                                ", ",
-                              ) || "—"}
+                              {[
+                                ...new Set(
+                                  r.usage.map(
+                                    (u) =>
+                                      u.model +
+                                      (!u.reportedModel
+                                        ? " · unverified"
+                                        : u.reportedModel === u.model
+                                          ? " · matched"
+                                          : " → " +
+                                            u.reportedModel +
+                                            " (catalog alias)"),
+                                  ),
+                                ),
+                              ].join(", ") || "—"}
                             </td>
                             <td>{tokens(r)}</td>
                             <td>{duration(r)}</td>
@@ -1134,6 +1177,45 @@ function App() {
                   Run pytest in Docker{" "}
                   {health?.docker ? "" : "· Image unavailable"}
                 </label>
+                {scope ? (
+                  <details className="scope-panel">
+                    <summary>
+                      {scope.paths.length} eligible files · {scope.policy} ·
+                      Review scope
+                    </summary>
+                    <p>
+                      {scope.excluded} filtered within the folders visited. Git
+                      and CyberShell ignore rules apply.
+                    </p>
+                    {mode !== "Quick" && (
+                      <p>
+                        {destination(settings)} may receive paths, masked
+                        excerpts and findings{tests ? " with test results" : ""}
+                        .{" "}
+                        {settings.secondary &&
+                          "The second reviewer at " +
+                            destination(settings.secondary) +
+                            " may receive the same verification evidence."}{" "}
+                        Each call uses a subset selected during the audit.
+                      </p>
+                    )}
+                    {tests && (
+                      <p>
+                        Docker receives all eligible Python files and generated
+                        tests, including on incremental runs.
+                      </p>
+                    )}
+                    <div className="scope-list">
+                      {scope.paths.map((path) => (
+                        <code key={path}>{path}</code>
+                      ))}
+                    </div>
+                  </details>
+                ) : scopeError ? (
+                  <p className="warning">{scopeError}</p>
+                ) : (
+                  <small>Checking eligible files…</small>
+                )}
                 {mode !== "Quick" && (
                   <label className="check">
                     <input
@@ -1158,7 +1240,9 @@ function App() {
                     busy ||
                     !!running ||
                     !current ||
-                    (mode !== "Quick" && !consent)
+                    !scope ||
+                    (mode !== "Quick" &&
+                      (!consent || (!!settings.secondary && budget < 3)))
                   }
                   onClick={() => start()}
                 >
@@ -1222,6 +1306,24 @@ function App() {
                     ? "Import the latest default-branch snapshot. Reimport the URL to update it. Public projects only, up to 16 MiB compressed. For private repositories, use a local checkout."
                     : "Paste the full path of a folder on this computer. CyberShell saves the path and reads the current files on each audit."}
                 </small>
+                {!github && (
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={includeUntracked}
+                      onChange={(e) => {
+                        setExtras(e.target.checked);
+                        agree(false);
+                      }}
+                    />
+                    Include untracked Git files. Git defaults to tracked files
+                    only. Both ignore files still apply.
+                  </label>
+                )}
+                <small>
+                  Use .gitignore or .cybershellignore to exclude files from
+                  audits and ZIP exports.
+                </small>
                 <label className="check">
                   <input
                     type="checkbox"
@@ -1239,7 +1341,9 @@ function App() {
                       const p = await api<{ id: string }>(
                         github ? "projects/github" : "projects",
                         {
-                          ...(github ? { url: path } : { path }),
+                          ...(github
+                            ? { url: path }
+                            : { path, includeUntracked }),
                           authorized: true,
                         },
                       );

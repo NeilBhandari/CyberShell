@@ -147,7 +147,7 @@ def levels(provider, item):
     )
 
 
-def catalog(provider, key, stop=lambda: False):
+def catalog(provider, key, stop=lambda: False, *, aliases=None):
     deadline = time.monotonic() + 10
     models = {}
     page = "/models"
@@ -168,13 +168,44 @@ def catalog(provider, key, stop=lambda: False):
                 and (not outputs or "text" in outputs)
             ):
                 models[name] = levels(provider, item)
+                slug = item.get("canonical_slug")
+                if (
+                    provider == "openrouter"
+                    and aliases is not None
+                    and isinstance(slug, str)
+                    and re.fullmatch(MODEL_ID, slug)
+                ):
+                    aliases[name] = slug
         page = ""
         if provider == "anthropic" and data.get("has_more"):
             page = "/models?" + urlencode({"after_id": data["last_id"]})
     return models
 
 
-def invoke(provider, model, prompt, schema, timeout, stop, *, key, effort="default"):
+def check_model(requested, reported, canonical=None):
+    if reported is None:
+        return {}
+    if canonical and reported == canonical and reported != requested:
+        return {"reportedModel": reported, "identity": "catalog alias"}
+    if not isinstance(reported, str) or reported != requested:
+        raise ConnectionFailure(
+            "The provider reported a different model. Select the exact returned model ID and test again."
+        )
+    return {"reportedModel": requested}
+
+
+def invoke(
+    provider,
+    model,
+    prompt,
+    schema,
+    timeout,
+    stop,
+    *,
+    key,
+    effort="default",
+    canonical=None,
+):
     claude = provider == "anthropic"
     body = {
         "model": model,
@@ -207,6 +238,9 @@ def invoke(provider, model, prompt, schema, timeout, stop, *, key, effort="defau
         key=key,
     )
     try:
+        identity = check_model(
+            model, data.get("model"), canonical if provider == "openrouter" else None
+        )
         message = (
             "".join(
                 block["text"] for block in data["content"] if block["type"] == "text"
@@ -224,7 +258,7 @@ def invoke(provider, model, prompt, schema, timeout, stop, *, key, effort="defau
             ]
             if isinstance((v := usage.get(name, usage.get(alias))), int)
         }
-        return result.model_dump(), tokens
+        return result.model_dump(), {**tokens, **identity}
     except (KeyError, ValueError, TypeError, IndexError, AttributeError) as exc:
         raise ConnectionFailure(
             "Invalid structured reply. Check model compatibility and try again."

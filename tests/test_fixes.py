@@ -199,6 +199,18 @@ def test_github_new_ref_only(client, monkeypatch):
     monkeypatch.setattr(delivery, "gh", gh)
     url = "/api/projects/gh/publish"
     assert client.post(url, json={}).status_code == 409 and not calls
+    # Legacy snapshots must be reimported before use.
+    confirmation = dict(repo=project["name"], revision=sha, head=project["head"])
+    assert client.post(url, json=confirmation).status_code == 409 and not calls
+    db.put(
+        "archive",
+        "base",
+        [
+            {"app.py": "x=1\n"},
+            {"app.py": digest("x=1\n")},
+            {"policy": "GitHub snapshot"},
+        ],
+    )
     res = client.post(
         url, json=dict(repo=project["name"], revision=sha, head=project["head"])
     )

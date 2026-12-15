@@ -106,7 +106,7 @@ def status(provider="chatgpt", *, connection=None, stop=lambda: False, cli=None)
         try:
             if shutil.which("docker"):
                 result["docker"] = (
-                    check("docker", "image", "inspect", "cybershell-py:1").returncode
+                    check("docker", "image", "inspect", "cybershell-py:2").returncode
                     == 0
                 )
         except (OSError, subprocess.TimeoutExpired):
@@ -125,7 +125,14 @@ def status(provider="chatgpt", *, connection=None, stop=lambda: False, cli=None)
                     result["authenticated"] = False
                     return result
                 if result["authenticated"]:
-                    result["models"] = cloud.catalog(service(provider), key, stop)
+                    if provider == "openrouter":
+                        aliases = {}
+                        result["models"] = cloud.catalog(
+                            provider, key, stop, aliases=aliases
+                        )
+                        result["aliases"] = aliases
+                    else:
+                        result["models"] = cloud.catalog(service(provider), key, stop)
                     result["reachable"] = True
                 return result
             if not executable:
@@ -253,6 +260,13 @@ def run_cli(cmd, tmp, env, prompt, stop):
             p.wait()
 
 
+def cli_identity(model, reported):
+    try:
+        return cloud.check_model(model, reported)
+    except cloud.ConnectionFailure as exc:
+        raise Blocked(str(exc)) from exc
+
+
 def claude_invoke(executable, key, model, effort, prompt, schema, stop):
     """Only the explicit Claude Code connection passes a key to a local process."""
     cmd = [
@@ -290,6 +304,9 @@ def claude_invoke(executable, key, model, effort, prompt, schema, stop):
             if k in ("input_tokens", "output_tokens", "cache_read_input_tokens")
             and isinstance(v, int)
         }
+        usage.update(cli_identity(model, result.get("model")))
+        for reported in result.get("modelUsage", {}):
+            usage.update(cli_identity(model, reported))
         if "cache_read_input_tokens" in usage:
             usage["cached_input_tokens"] = usage.pop("cache_read_input_tokens")
         return schema.model_validate(result["structured_output"]).model_dump(), usage
@@ -340,7 +357,7 @@ Scope is software correctness, maintenance and defensive policy review. No offen
 exploit development, or search for exploitable flaws. Never output secrets or infer hidden data.
 {instruction}
 Additional focus: {settings.profiles[role].guidance}
-Use only the supplied files. Cite literal relative paths and 1-based lines. No duplicate observations.
+Use only the supplied files. Cite literal relative paths and absolute 1-based file lines. Each supplied excerpt starts at ranges[path].firstLine, or 1 if absent. No duplicate observations.
 For each finding, explain the mistake in everyday language in one sentence of at most 80 characters. Avoid repeating the fix or impact.
 Maximum four items per specialist. Return an empty list or empty code string if inapplicable.
 BEGIN UNTRUSTED DATA
@@ -348,7 +365,7 @@ BEGIN UNTRUSTED DATA
         if self.probe:
             prompt = 'Connection check. Do not use tools. Return exactly {"strategy":"Ready","agents":[]} as JSON.'
         if settings.provider == "claude_cli":
-            return claude_invoke(
+            result, usage = claude_invoke(
                 cli["path"],
                 connection[0],
                 model,
@@ -357,6 +374,11 @@ BEGIN UNTRUSTED DATA
                 schema,
                 stop,
             )
+            return result, {
+                **usage,
+                "cliVersion": cli.get("version"),
+                "cliSource": cli.get("source"),
+            }
         if settings.provider in cloud.SERVICES:
             try:
                 return cloud.invoke(
@@ -367,6 +389,7 @@ BEGIN UNTRUSTED DATA
                     deadline - time.monotonic(),
                     stop,
                     key=connection[0],
+                    canonical=health.get("aliases", {}).get(model),
                     effort=effort
                     if unlisted or health["models"].get(model)
                     else "default",
@@ -434,6 +457,7 @@ BEGIN UNTRUSTED DATA
             ]
             out, err, returncode = run_cli(cmd, tmp, env, prompt, stop)
         message = ""
+        identity = {}
         usage = {}
         error = ""
         for raw in out.splitlines():
@@ -442,6 +466,8 @@ BEGIN UNTRUSTED DATA
             except ValueError:
                 continue
             item = ev.get("item", {})
+            if ev.get("type") in ("turn.started", "turn.completed", "thread.started"):
+                identity.update(cli_identity(model, ev.get("model")))
             if ev.get("type") in ("model.rerouted", "model/rerouted", "model_rerouted"):
                 raise Blocked(
                     "Codex rerouted the request. The selected model could not be verified."
@@ -489,4 +515,9 @@ BEGIN UNTRUSTED DATA
             raise RuntimeError(
                 "Codex returned no result. Check CLI access, connectivity and version."
             )
-        return schema.model_validate_json(message).model_dump(), usage
+        return schema.model_validate_json(message).model_dump(), {
+            **usage,
+            **identity,
+            "cliVersion": cli.get("version"),
+            "cliSource": cli.get("source"),
+        }

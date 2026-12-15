@@ -62,6 +62,14 @@ Select **Repositories → View code** to explore the included `orbit-api` sample
 - **Local folder** accepts an absolute path, including a quoted Windows path. The app keeps a reference to the folder and reads the current files. Use this option for private repositories you have already checked out.
 - **GitHub URL** accepts public links such as `https://github.com/octocat/Spoon-Knife` with an optional `.git` suffix. Paste a repository root URL without a token, branch or query string. CyberShell downloads the default branch archive, records its commit and stores a filtered, masked snapshot in the local database. Reimport the URL to update it. Past audit links retain their original commit. Attached reports need to be imported again after an update.
 
+### Choose what leaves the repository
+
+Git checkouts require Git on PATH. CyberShell reads tracked paths from the index and reviews their current working files, including edits. To include untracked files, select **Include untracked Git files** during import. Reimport the same folder to change that choice. Plain folders have no Git index.
+
+All three sources honor repository `.gitignore` and `.cybershellignore` patterns, including nested rules. Either file can exclude a path even when tracked. The built-in limits, hidden file rules and secret filters still apply. For example, put `private/` or `**/experiments/*.py` in `.cybershellignore`. Review **eligible files** in New audit before sharing. That list bounds the paths available to the models. Reviewers receive selected excerpts as the plan unfolds. Open **File coverage** afterward to see which lines each call received.
+
+**Export → Preview ZIP contents** lists the exact paths in a filtered export. The ZIP can include assets outside the audit’s supported source types. A download after preview checks the content fingerprint again. GitHub preview and download each fetch the pinned archive. Older GitHub imports require a one-time reimport to apply the new rules. Save any pending patch before restoring the original and reimporting.
+
 The GitHub importer accepts archives up to 16 MiB compressed and 80 MiB expanded, with at most 20,000 entries. The source limits described in [architecture](docs/architecture.md) also apply. Large projects can be checked out locally and imported by subfolder.
 
 ![Read-only source browser showing the sample basket.py file](docs/source.png)
@@ -71,7 +79,7 @@ The GitHub importer accepts archives up to 16 MiB compressed and 80 MiB expanded
 ![CyberShell finding with a small fix and a link to the source](docs/finding.png)
 
 1. Open **Findings**, expand a current result and choose **Fix it now** below the explanation. Small fixes have a local check. High-impact, uncertain and dependency changes carry a large-fix warning. Acknowledge the warning and give the agent any constraints. Dependency changes require a reviewed version. Edit masked files locally.
-2. The agent proposes one change in the cited file. CyberShell stages it in an isolated copy, reruns local checks and asks the same model to review the diff in a fresh call. The optional secondary reviewer adds one call. Enable Docker to compare pytest before and after. The UI shows when no tests ran.
+2. The agent proposes one change in the cited file. CyberShell stages it in an isolated copy, reruns local checks and asks the same model to review the diff in a fresh call. The optional secondary reviewer adds one call. Enable Docker to compare pytest before and after. When the audit ran tests, the fix must rerun the original suite, including generated tests. Every previous failure must pass and passing tests must remain green. A renamed, missing or newly skipped case prevents approval. The UI shows when no tests ran.
 3. Regressions appear in **Findings** with the original title, audit and finding ID. Model suspicions need human verification. CyberShell withholds failed candidates. Retry from the original finding to include the last rejected attempt’s feedback.
 4. Review the before and after code in **Patches**. **Apply to working copy** makes the change visible in the repository browser, subsequent audits and exports. Run a new audit before fixing another finding. A separate Deep audit proposal still only unlocks its individual patch on approval.
 
@@ -157,14 +165,21 @@ Enable **Settings → Secondary reviewer** for a second opinion. Choose any supp
 | Deep | Standard plus broader performance eligibility and QA patch proposals, with optional regression runs | Up to 7 attempts |
 | Solo benchmark | One independent Luna review without local findings | 1 attempt |
 
-The default is **GPT-6 Luna** (`gpt-6-luna`) at **low** reasoning effort. Choose a different listed model in Settings. Changes apply to future audits. An unsupported model or effort pauses a run. No automatic model escalation, paid API integration or API-key fallback is included. The ChatGPT connection uses your ChatGPT account allowance. A user-selected model or higher effort may use more of it.
+The default is **GPT-6 Luna** (`gpt-6-luna`) at **low** reasoning effort. Choose a different listed model in Settings. Changes apply to future audits. An unsupported model or effort pauses a run. CyberShell never switches to a paid provider automatically. The Usage view and Markdown report distinguish the requested model from the model reported by the service. An unexpected ID stops the run. OpenRouter can return the [canonical slug listed for the selected model](https://openrouter.ai/docs/guides/overview/models). CyberShell records both IDs in that case. If the adapter receives no ID, the result is labeled unverified. The ChatGPT connection uses your ChatGPT account allowance. A user-selected model or higher effort may use more of it.
 
 The initial limits are two parallel specialists, 120 seconds per agent or test execution and zero retries. A retry uses another attempt. The cap counts dispatches including failed preflights. Usage is measured when the provider supplies it. CyberShell cannot enforce a hard token ceiling. Benchmarks use fixed settings. Interrupted runs resume with the original configuration and completed task results. Changed source requires a new audit.
 
+### Read the result
+
+- **Completed** means the selected checks finished. Look at Tests to see whether pytest ran and which cases passed.
+- **Partial** lists gaps such as skipped agents, stale evidence, truncated observations and missing verification decisions.
+- **Inconclusive** means requested test evidence is missing or cannot be compared. Both incomplete states withhold patch approval. Run a fresh full audit after addressing the reason.
+- **Analyze only changed files** compares a compatible baseline and carries unresolved findings forward for unchanged paths. Changing audit mode or model profiles triggers a full review. The report separates new, repeated, carried, cleared, out-of-scope and unconfirmed findings. A carried finding links back to its original audit. Recheck it with a full audit before requesting a fix.
+
 ### Optional integrations
 
-- **Docker and pytest** — Build the local runner with `docker build -t cybershell-py:1 runner`. Recheck Settings, then enable isolated pytest when creating a Python audit. The runner receives sanitized Python files and generated tests. It has no project dependencies beyond the image. The container path needs validation on your Docker installation. See [isolation details](SECURITY.md).
-- **Trivy** — Under Repositories, select an existing JSON report under 1.9 MB with relative target paths matching imported files. The adapter retains matching advisory metadata for future audits. A new successful import replaces the previous report. Confirm version applicability yourself.
+- **Docker and pytest** — Build the local runner with `docker build -t cybershell-py:2 runner`. Recheck Settings, then enable isolated pytest when creating a Python audit. The runner receives sanitized Python files and generated tests. It has no project dependencies beyond the image. The container path needs validation on your Docker installation. See [isolation details](SECURITY.md).
+- **Trivy** — Under Repositories, select an existing JSON report under 1.9 MB with relative target paths matching imported files. The adapter binds matching advisories to the target file hash and GitHub revision. Reimport the report after changes. Automated dependency edits require a uniquely located Python requirement and an exact reviewed version. Other formats and ambiguous locations require manual review. A new successful import replaces the previous report. Confirm version applicability yourself.
 - **Skills** — Add reviewed Markdown under `skills/<role>/` or change a role's additional instructions in the UI. The registry reads skills in filename order. A new executable role also needs a schema and scheduler policy. See [architecture](docs/architecture.md).
 
 ### Development

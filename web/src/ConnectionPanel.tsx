@@ -117,10 +117,11 @@ export function ConnectionPanel({
     setTesting(true);
     setResult(undefined);
     try {
-      const reply = await api<{ seconds: number; model: string }>(
-        "runtime/test",
-        { provider, model, effort },
-      );
+      const reply = await api<{
+        seconds: number;
+        model: string;
+        usage?: { reportedModel?: string };
+      }>("runtime/test", { provider, model, effort });
       setResult({
         ok: true,
         key,
@@ -128,7 +129,12 @@ export function ConnectionPanel({
           reply.model +
           " returned a valid structured reply in " +
           reply.seconds +
-          "s.",
+          "s. " +
+          (reply.usage?.reportedModel
+            ? reply.usage.reportedModel === reply.model
+              ? "Reported model matched."
+              : "Catalog alias · " + reply.usage.reportedModel
+            : "Model identity unverified. The runtime did not report an ID."),
       });
     } catch (error) {
       setResult({ ok: false, key, text: (error as Error).message });

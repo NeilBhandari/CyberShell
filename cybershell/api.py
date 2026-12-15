@@ -1,6 +1,8 @@
 """Local, single-user FastAPI boundary."""
 
 import asyncio
+import hashlib
+import io
 import json
 import os
 import threading
@@ -23,7 +25,7 @@ from pydantic import Field
 from . import cloud, delivery, github, installations, local_changes, vault
 from .engine import Engine, create, identifier
 from .explanations import explanation
-from .fixes import FixEngine, FixRequest, promote, size, start_fix
+from .fixes import FixEngine, FixRequest, is_dependency, promote, size, start_fix
 from .models import ROOT, SAMPLE, Audit, Cloud, Connection, Provider, Settings, Strict
 from .runtime import (
     Blocked,
@@ -34,7 +36,7 @@ from .runtime import (
     status,
     validate,
 )
-from .snapshot import TYPES, digest, project_source, repository, snapshot
+from .snapshot import TYPES, digest, project_source, repository, scope_id, snapshot
 from .store import Store
 from .tools import trivy
 
@@ -60,6 +62,7 @@ class ModelTest(Connection):
 
 
 class Import(Strict):
+    includeUntracked: bool = False
     path: str = Field(min_length=1, max_length=1000)
     authorized: Literal[True]
 
@@ -88,7 +91,13 @@ def public(run):
         if k not in ("results", "hashes", "diskHashes", "advisories")
     }
     result["findings"] = [
-        dict(f, explanation=explanation(f), fixSize=size(f)[0], caution=size(f)[1])
+        dict(
+            f,
+            dependency=is_dependency(f),
+            explanation=explanation(f),
+            fixSize=size(f)[0],
+            caution=size(f)[1],
+        )
         for f in run["findings"]
     ]
     return result
@@ -111,6 +120,11 @@ def report(r):
                 *r["architecture"].get("languages", {}).keys(),
             ]
         ),
+        f"{r['architecture'].get('files', 0)} indexed · {len({p for t in r['tasks'] if t['state'] == 'Completed' for p in t.get('ranges', {})})} files with model excerpts"
+        if r.get("coverage")
+        else "",
+        " · ".join(f"{value} {key}" for key, value in r.get("delta", {}).items()),
+        *r.get("limitations", []),
         r["strategy"],
         r["error"],
         "",
@@ -129,7 +143,11 @@ def report(r):
         lines.extend(
             [
                 f"### {f['severity']} · {f['title']} ({f['status']})",
-                f"{f['path']}:{f['line']} · {f['origin']} · {f['role']}",
+                f"{f['path']}:{f['line'] if not f.get('unlocated') else 'unconfirmed'} · {f['origin']} · {f['role']}",
+                "Carried forward from " + f["carriedFrom"]
+                if f.get("carriedFrom")
+                else "",
+                "Incomplete review" if f.get("unreviewed") else "",
                 "Evidence — " + f["evidence"],
                 "Impact — " + f["impact"],
                 "Recommendation — " + f["fix"],
@@ -154,12 +172,27 @@ def report(r):
         [f"{v['name']} · {v['state']}\n\n{v['summary']}" for v in r["tests"]]
         or ["No isolated tests executed."]
     )
+    for test in r["tests"]:
+        lines.extend(
+            f"- {test['name']} · {c['outcome']} · {c['name']} · {key[:8]}"
+            for key, c in test.get("cases", {}).items()
+        )
+    if r.get("coverage"):
+        lines.append("## File coverage")
+        for path, checks in r["coverage"].items():
+            lines.append(f"- {path} · {checks}")
+            for task in r["tasks"]:
+                if window := task.get("ranges", {}).get(path):
+                    lines.append(
+                        f"  - {task['name']} ({task['state']}) · lines {window['firstLine']}–{window['lastLine']} of {window['totalLines']}"
+                    )
     lines.append("## Proposed changes")
     for p in r["patches"]:
         lines.extend(
             [
                 p["state"] + " · " + p["path"],
                 p["rationale"],
+                "Test comparison · " + p.get("comparison", "Untested"),
                 ("~~~diff\n" + p["diff"] + "\n~~~")
                 if p["state"] == "Approved"
                 else "Diff withheld pending approval or rejected.",
@@ -172,7 +205,7 @@ def report(r):
             "## Model usage",
             "| Agent | Model | Input | Output | Cached |\n| --- | --- | ---: | ---: | ---: |\n"
             + "\n".join(
-                f"| {e['name']} | {e.get('provider', 'chatgpt')} · {e['model']} | {e.get('input_tokens', '—')} | {e.get('output_tokens', '—')} | {e.get('cached_input_tokens', '—')} |"
+                f"| {e['name']} | {e.get('provider', 'chatgpt')} · {e['model']} · {e.get('effort', '')} · reported {e.get('reportedModel', 'unverified')} {e.get('identity', '')} · {e.get('cliVersion', '')} {e.get('cliSource', '')} | {e.get('input_tokens', '—')} | {e.get('output_tokens', '—')} | {e.get('cached_input_tokens', '—')} |"
                 for e in r["usage"]
             )
             if r["usage"]
@@ -455,7 +488,7 @@ def application(path=None):
             if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in {"'", '"'}:
                 raw = raw[1:-1]
             path = repository(raw)
-            snapshot(path)
+            snapshot(path, include_untracked=req.includeUntracked)
         except (OSError, ValueError) as exc:
             raise HTTPException(
                 400,
@@ -464,12 +497,31 @@ def application(path=None):
         with lock:
             for p in db().all("project"):
                 if Path(p["path"]) == path:
+                    if req.includeUntracked != p.get("includeUntracked", False):
+                        if (
+                            p.get("head")
+                            or p.get("pendingLocal")
+                            or p.get("sample")
+                            or active
+                        ):
+                            raise HTTPException(
+                                409,
+                                "Finish active work and clear pending changes before changing file scope.",
+                            )
+                        p["includeUntracked"] = req.includeUntracked
+                        db().put("project", p["id"], p)
                     return {"id": p["id"]}
             key = identifier()
             db().put(
                 "project",
                 key,
-                dict(id=key, name=path.name, path=str(path), sample=False),
+                dict(
+                    id=key,
+                    name=path.name,
+                    path=str(path),
+                    sample=False,
+                    includeUntracked=req.includeUntracked,
+                ),
             )
         return {"id": key}
 
@@ -488,7 +540,7 @@ def application(path=None):
                 ),
                 None,
             )
-            if old and old["revision"] == sha:
+            if old and old["revision"] == sha and old.get("filtered"):
                 return {"id": old["id"], "revision": sha}
             if old and old.get("head"):
                 raise HTTPException(
@@ -513,12 +565,29 @@ def application(path=None):
                     name=name,
                     path="https://github.com/" + name,
                     github=True,
+                    filtered=True,
                     sample=False,
                     revision=sha,
                     archive=ref,
                 ),
             )
             return {"id": key, "revision": sha}
+
+    @app.get("/api/projects/{key}/scope")
+    def scope(key: str):
+        try:
+            files, hashes, summary = project_source(db(), lookup("project", key))
+            return dict(
+                paths=sorted(files),
+                scope=scope_id(hashes),
+                policy=summary.get("policy"),
+                excluded=summary["skipped"],
+            )
+        except (OSError, ValueError) as exc:
+            raise HTTPException(
+                409,
+                str(exc) if type(exc) is ValueError else "Unable to read the source.",
+            ) from exc
 
     @app.get("/api/projects/{key}/source")
     def source(key: str, file: str | None = None, audit: str | None = None):
@@ -565,7 +634,11 @@ def application(path=None):
     def import_report(key: str, data: dict):
         project = lookup("project", key)
         try:
-            items = trivy(data, project_source(db(), project)[0])
+            files, hashes, _ = project_source(db(), project)
+            items = trivy(data, files)
+            for item in items:
+                item["sourceHash"] = hashes[item["path"]]
+                item["revision"] = project.get("revision")
         except (TypeError, KeyError, ValueError, OSError, AttributeError) as exc:
             raise HTTPException(400, "Cannot read this Trivy report.") from exc
         if not items:
@@ -641,7 +714,13 @@ def application(path=None):
         return delivery.details(db(), lookup("project", key))
 
     @app.get("/api/projects/{key}/export")
-    def archive(key: str, head: str = "", revision: str = ""):
+    def archive(
+        key: str,
+        head: str = "",
+        revision: str = "",
+        preview: bool = False,
+        scope: str = "",
+    ):
         project = lookup("project", key)
         if (
             project.get("pendingLocal")
@@ -658,6 +737,14 @@ def application(path=None):
                 if type(exc) is ValueError
                 else "Unable to read the export source.",
             ) from exc
+        fingerprint = hashlib.sha256(content).hexdigest()
+        if preview:
+            with zipfile.ZipFile(io.BytesIO(content)) as z:
+                return dict(paths=z.namelist(), excluded=omitted, scope=fingerprint)
+        if scope and scope != fingerprint:
+            raise HTTPException(
+                409, "ZIP contents changed. Preview the file list again."
+            )
         return Response(
             content,
             media_type="application/zip",

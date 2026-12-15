@@ -16,7 +16,12 @@ class PatchRuntime:
         if role == "QA":
             return {"findings": [], "pytest_code": "def test_price(): assert True"}, {}
         if role == "Verification":
-            return {"decisions": []}, {}
+            return {
+                "decisions": [
+                    dict(id=f["id"], decision="supported", reason="test")
+                    for f in context["findings"]
+                ]
+            }, {}
         assert role == "Remediation"
         item = context["findings"][0]
         return {
@@ -77,7 +82,10 @@ def test_docker_contract(monkeypatch):
 
         def communicate(self, payload, timeout):
             assert b"test_cybershell_generated.py" in payload
-            return b"1 passed in 0.4s", None
+            return (
+                b'1 passed in 0.4s\nCYBERSHELL_CASES\n{"test_cybershell_generated.py::test_example":"passed"}',
+                None,
+            )
 
         def poll(self):
             return self.returncode

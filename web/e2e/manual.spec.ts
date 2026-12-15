@@ -46,6 +46,7 @@ test("manual test sends just the requested ID and effort, then stages it", async
   await page.getByLabel("Test effort").selectOption("high");
   await button.click();
   await expect(page.getByText(/passed in 0.5s/)).toBeVisible();
+  await expect(page.getByText(/identity unverified/)).toBeVisible();
   await expect(page.getByLabel("Codex model")).toHaveValue("other-model");
   await expect(page.getByLabel("Reasoning effort")).toHaveValue("high");
   expect(requests).toEqual([

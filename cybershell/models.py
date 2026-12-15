@@ -72,6 +72,7 @@ class Settings(Connection):
 class Audit(Strict):
     project: str
     settingsVersion: str | None = Field(default=None, exclude=True)
+    sourceScope: str | None = Field(default=None, pattern="^[0-9a-f]{64}$")
     sourceHead: str | None = Field(default=None, exclude=True)
     sourceRevision: str | None = Field(default=None, exclude=True)
     mode: Literal["Quick", "Standard", "Deep", "Solo"] = "Standard"

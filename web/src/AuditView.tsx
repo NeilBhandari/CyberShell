@@ -77,8 +77,12 @@ export function Findings({ runs, focus }: { runs: Run[]; focus?: string }) {
             <span className="grow">
               <strong>{f.title}</strong>
               <small>
-                {r.name} / {f.path}:{f.line} &nbsp;·&nbsp; {f.role}{" "}
+                {r.name} / {f.path}
+                {!f.unlocated && ":" + f.line} &nbsp;·&nbsp; {f.role}{" "}
                 &nbsp;·&nbsp; {f.origin}
+                {f.carriedFrom && " · Carried forward"}
+                {f.unreviewed && " · Incomplete review"}
+                {f.unlocated && " · Line unconfirmed"}
               </small>
             </span>
             <span className={"size-label " + f.fixSize.toLowerCase()}>
@@ -132,7 +136,7 @@ export function Findings({ runs, focus }: { runs: Run[]; focus?: string }) {
               }
             >
               <Code2 />
-              View code at line {f.line}
+              {f.unlocated ? "View file" : "View code at line " + f.line}
             </a>
           </div>
         </details>
@@ -164,6 +168,12 @@ export function AuditView({
   const project = data.projects.find((p) => p.id === r.project);
   const base = "audits/" + r.id + "/";
   const a = r.architecture;
+  const reviewed = new Set(
+    r.tasks
+      .filter((t) => t.state === "Completed")
+      .flatMap((t) => Object.keys(t.ranges || {})),
+  );
+  const d = r.delta;
   return (
     <div className="stack">
       <section className="card pad stack">
@@ -266,6 +276,13 @@ export function AuditView({
           </div>
         )}
         {r.error && <p className="warning">{r.error}</p>}
+        {!!r.limitations?.length && (
+          <div className="warning">
+            {r.limitations.map((reason) => (
+              <div key={reason}>{reason}</div>
+            ))}
+          </div>
+        )}
         <div className="facts">
           {[
             ["Files in scope", (a.inScope ?? "—") + " / " + (a.files ?? "—")],
@@ -282,6 +299,61 @@ export function AuditView({
             </div>
           ))}
         </div>
+        {d &&
+          (r.incremental ||
+            !!d.persistent ||
+            !!d.resolved ||
+            !!d.outOfScope ||
+            !!d.unconfirmed) && (
+            <div className="row wrap">
+              <strong>
+                {d.added} new · {d.persistent} repeated · {d.carried} carried
+                forward
+              </strong>
+              <small>
+                {d.resolved} local checks cleared · {d.unconfirmed} unconfirmed
+                · {d.outOfScope} out of scope
+              </small>
+            </div>
+          )}
+        {r.coverage && (
+          <details className="scope-panel">
+            <summary>
+              File coverage · {Object.keys(r.coverage).length} indexed ·{" "}
+              {reviewed.size} with model excerpts
+            </summary>
+            <p>
+              Ranges show the source lines sent in completed model calls. Masked
+              text stays hidden. A submitted excerpt does not guarantee every
+              line was checked.
+            </p>
+            <div className="scope-list">
+              {Object.entries(r.coverage).map(([path, check]) => (
+                <div key={path}>
+                  <code>{path}</code>
+                  <small>
+                    {check}
+                    {r.tasks.map((t) => {
+                      const span = t.ranges?.[path];
+                      return (
+                        span && (
+                          <span key={t.name}>
+                            {" "}
+                            · {t.name} {span.firstLine}–{span.lastLine} of{" "}
+                            {span.totalLines}
+                            {t.state !== "Completed"
+                              ? " (" + t.state + ")"
+                              : ""}
+                          </span>
+                        )
+                      );
+                    })}
+                  </small>
+                </div>
+              ))}
+            </div>
+          </details>
+        )}
         {r.strategy && <p>{r.strategy}</p>}
         <small>
           {Object.entries(a.languages || {})
@@ -356,6 +428,15 @@ export function AuditView({
                   {t.name} · {t.state}
                 </h4>
                 <pre>{t.summary}</pre>
+                {t.cases && (
+                  <div className="scope-list">
+                    {Object.entries(t.cases).map(([id, c]) => (
+                      <code key={id}>
+                        {c.outcome} · {c.name} · {id.slice(0, 8)}
+                      </code>
+                    ))}
+                  </div>
+                )}
               </div>
             ))}
             {!r.tests.length && (
@@ -407,6 +488,7 @@ export function AuditView({
               <p>
                 Baseline · {r.tests[0]?.state || "Untested"} &nbsp; / &nbsp;
                 After · {p.test?.state || "Untested"}
+                {p.comparison && " · Comparison " + p.comparison}
               </p>
               <small>
                 {r.fix
@@ -471,6 +553,12 @@ export function AuditView({
                 <small>
                   {u.provider && providerNames[u.provider] + " · "}
                   {u.model}
+                  {u.effort && " · " + u.effort} ·{" "}
+                  {u.reportedModel
+                    ? "Reported " + u.reportedModel
+                    : "Model identity unverified"}
+                  {u.cliVersion &&
+                    " · CLI " + u.cliVersion + " · " + u.cliSource}
                 </small>
               </span>
               {u.input_tokens ?? "—"} input · {u.output_tokens ?? "—"} output ·{" "}

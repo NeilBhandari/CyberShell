@@ -686,6 +686,46 @@ tbody tr:hover {
 .Verified {
   color: #58dab1;
 }
+.scope-panel {
+  display: block;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px;
+  background: #101118;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.scope-panel summary {
+  color: #cabaff;
+  cursor: pointer;
+  font-weight: 550;
+}
+.scope-panel p {
+  color: #c2c4d2;
+  margin: 10px 0;
+}
+.scope-list {
+  display: grid;
+  gap: 9px;
+  margin-top: 12px;
+  padding-right: 6px;
+  max-height: 220px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.scope-list code {
+  font-size: 12px;
+  color: #d6d8e4;
+  white-space: pre-wrap;
+}
+.scope-list small {
+  display: block;
+  margin-top: 2px;
+}
+.Partial,
+.Inconclusive,
 .High,
 .Paused,
 .Suspected,

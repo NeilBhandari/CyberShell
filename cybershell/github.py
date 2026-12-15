@@ -87,6 +87,10 @@ def entries(archive):
             or any(part in ("", ".", "..") for part in parts)
         ):
             raise ValueError("Unexpected archive layout.")
+        if parts[-1] in {".gitignore", ".cybershellignore"} and stat.S_ISLNK(
+            member.external_attr >> 16
+        ):
+            raise ValueError("Use plain files for repository ignore rules.")
         if member.is_dir() or stat.S_IFMT(member.external_attr >> 16) not in (
             0,
             stat.S_IFREG,

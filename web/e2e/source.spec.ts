@@ -32,6 +32,8 @@ test("connect a local Git repo and trace a Quick finding to current code", async
   const original =
     "def collect(order, items=[]):\n    items.append(order)\n    return items\n";
   writeFileSync(path, original);
+  execFileSync("git", ["-C", root, "add", "src/orders.py"]);
+  writeFileSync(join(root, "untracked.py"), "draft = 1");
   writeFileSync(join(root, ".env"), "excluded");
   await page.goto("/#Repositories");
   const button = (name: string) =>
@@ -44,6 +46,9 @@ test("connect a local Git repo and trace a Quick finding to current code", async
     page.getByRole("combobox").locator("option:checked"),
   ).toContainText("CyberShell demo");
   await button("Quick").click();
+  await page.getByText(/eligible files/).click();
+  await expect(page.locator(".scope-list")).toContainText("src/orders.py");
+  await expect(page.locator(".scope-list")).not.toContainText("untracked.py");
   await button("Start audit").click();
   await expect(page.getByText("Report ready")).toBeVisible();
   await button("Findings (1)").click();

@@ -14,6 +14,7 @@ from pathlib import Path
 from . import github
 from .fixes import unified
 from .runtime import clean_env
+from .scope import check_link, filtered
 from .snapshot import SKIP, linked, project_source, redact, repository
 
 
@@ -33,6 +34,7 @@ def local_entries(root):
             raise ValueError("Too many files to export.")
         for name in sorted(names):
             path = base / name
+            check_link(path)
             if not linked(path) and path.is_file():
                 yield (
                     path.relative_to(root).as_posix(),
@@ -41,7 +43,7 @@ def local_entries(root):
                 )
 
 
-def archive_entries(project):
+def archive_entries(project, stats):
     sha = project["revision"]
     with zipfile.ZipFile(github.download(project["name"], sha)) as archive:
         if archive.comment != sha.encode():
@@ -51,17 +53,20 @@ def archive_entries(project):
             for m in archive.infolist()
             if m.external_attr >> 16 & 0o111
         }
-        for path, stream in github.entries(archive):
+        for path, stream in filtered(github.entries(archive), stats=stats):
             yield path, stream, path in executable
 
 
 def export_zip(store, project):
     edits = store.get("copy", project.get("head"), {})
-    entries = (
-        archive_entries(project)
-        if project.get("github")
-        else local_entries(repository(project["path"]))
-    )
+    stats = {}
+    if project.get("github"):
+        entries = archive_entries(project, stats)
+    else:
+        root = repository(project["path"])
+        entries = filtered(
+            local_entries(root), root, project.get("includeUntracked", False), stats
+        )
     output = io.BytesIO()
     omitted = 0
     seen = set()
@@ -77,6 +82,7 @@ def export_zip(store, project):
                         and p
                         not in {
                             ".gitignore",
+                            ".cybershellignore",
                             ".github",
                             ".gitattributes",
                             ".editorconfig",
@@ -141,7 +147,7 @@ def export_zip(store, project):
             raise ValueError(
                 "Cannot export all approved files. Download your patch instead."
             )
-    return output.getvalue(), omitted
+    return output.getvalue(), omitted + stats["excluded"]
 
 
 def details(store, project):

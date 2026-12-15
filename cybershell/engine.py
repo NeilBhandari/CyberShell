@@ -11,8 +11,17 @@ from pathlib import Path
 
 from .models import ROOT, SAMPLE, SPECIALISTS, Audit, Settings
 from .runtime import Blocked, Codex
-from .snapshot import analyze, context_files, digest, project_source, redact
-from .tools import run_tests
+from .snapshot import (
+    MANIFESTS,
+    analyze,
+    context_windows,
+    digest,
+    project_source,
+    redact,
+    scope_id,
+    visible,
+)
+from .tools import compare_tests, run_tests
 
 
 def identifier():
@@ -95,7 +104,11 @@ def patches(findings, changes, files):
             ),
             None,
         )
-        if not f or any(c["id"] == f["id"] for c in results):
+        if (
+            not f
+            or Path(f["path"]).name in MANIFESTS
+            or any(c["id"] == f["id"] for c in results)
+        ):
             continue
         path = f["path"]
         source = files.get(path, "")
@@ -144,6 +157,51 @@ def patches(findings, changes, files):
     return results
 
 
+def reconcile(run, previous):
+    """Retain unresolved evidence without passing old observations to this run’s models."""
+    old = previous["findings"] if previous else []
+    current = {
+        i["id"] for i in run["findings"] if i["status"] not in ("Rejected", "Fixed")
+    }
+    prior = {i["id"] for i in old if i["status"] not in ("Rejected", "Fixed")}
+    counts = dict(
+        added=len(current - prior),
+        persistent=len(current & prior),
+        carried=0,
+        resolved=0,
+        outOfScope=0,
+        unconfirmed=0,
+    )
+    run["delta"] = counts
+    for item in old:
+        if item["id"] not in prior - current:
+            continue
+        path = item["path"]
+        if path not in run["hashes"]:
+            counts["outOfScope"] += 1
+        elif any(i["id"] == item["id"] for i in run["findings"]) or (
+            item["origin"] == "Trivy import"
+            and (
+                item.get("sourceHash") != run["hashes"][path]
+                or item.get("revision") != run.get("revision")
+            )
+        ):
+            counts["unconfirmed"] += 1
+        elif run["incremental"] and run["coverage"].get(path) == "Unchanged":
+            run["findings"].append(
+                dict(item, carriedFrom=item.get("carriedFrom", previous["id"]))
+            )
+            counts["carried"] += 1
+        elif (
+            item["origin"] == "Local checks"
+            and run["mode"] != "Solo"
+            and not run.get("truncated")
+        ):
+            counts["resolved"] += 1
+        else:
+            counts["unconfirmed"] += 1
+
+
 def score(run, files):
     labels = json.loads((ROOT / "benchmarks/labels.json").read_text())
     target = {(p, n) for p, lines in labels.items() for n in lines}
@@ -171,6 +229,14 @@ class Engine:
         self.cfg = Settings.model_validate(run["settings"])
         self.lock = threading.RLock()
         self.halt = threading.Event()
+
+    def limit(self, message, *, inconclusive=False):
+        with self.lock:
+            reasons = self.r.setdefault("limitations", [])
+            if message not in reasons:
+                reasons.append(message)
+            if inconclusive:
+                self.r["inconclusive"] = True
 
     def event(self, message):
         with self.lock:
@@ -205,22 +271,48 @@ class Engine:
             )
             config.profiles[role].model = config.profiles[role].effort = ""
         with self.lock:
-            if name in self.r["results"]:
-                return self.r["results"][name]
             task = self.node(name, parents, role)
+            fingerprint = digest(json.dumps(context, sort_keys=True))
+            if name in self.r["results"]:
+                if task.get("contextDigest") != fingerprint:
+                    raise Blocked(
+                        "Evidence changed since the previous model call. Start a fresh audit."
+                    )
+                return self.r["results"][name]
+            task["contextDigest"] = fingerprint
             task.update(model=config.selection(role)[0], provider=config.provider)
         for attempt in range(1 + self.cfg.retries):
             with self.lock:
                 self.check()
-                if self.r["calls"] >= self.cfg.calls:
-                    if task["state"] == "Paused":
+                reserve = 0
+                if (
+                    role in SPECIALISTS
+                    and self.r["mode"] != "Solo"
+                    and not name.endswith("follow-up")
+                ):
+                    reserve = (
+                        1 + int(bool(self.cfg.secondary)) if self.cfg.calls >= 3 else 0
+                    )
+                if role == "Verification" and not secondary and self.cfg.secondary:
+                    reserve = 1
+                if self.r["calls"] >= self.cfg.calls - reserve:
+                    if task["state"] == "Paused" and not reserve:
                         raise Blocked(
                             "Increase the invocation budget to retry the paused task."
                         )
                     task["state"] = "Skipped"
+                    self.limit(name + " skipped because the attempt limit was reached.")
                     self.event(name + " skipped · invocation budget reached")
                     return {}
                 task["state"] = "Running"
+                task["ranges"] = context.get("ranges", {})
+                if "before" in context and "finding" in context:
+                    window = context.get("after", context["before"])
+                    task["ranges"] = {
+                        context["finding"]["path"]: {
+                            k: v for k, v in window.items() if k != "text"
+                        }
+                    }
                 self.r["calls"] += 1
                 self.event(name + " started · " + task["model"])
             started = time.monotonic()
@@ -242,6 +334,7 @@ class Engine:
                             "name": name,
                             "model": task["model"],
                             "provider": config.provider,
+                            "effort": config.selection(role)[1],
                             **usage,
                         }
                     )
@@ -272,13 +365,23 @@ class Engine:
         r = self.r
         self.start = time.monotonic()
         self.elapsed = r["duration"]
-        r.update(state="Running", error="")
+        r.update(state="Running", error="", limitations=[], inconclusive=False)
         self.event("Audit started" if not r["tasks"] else "Audit resumed")
         try:
             self.pipeline()
             self.check()
-            r["state"] = "Completed"
-            self.event("Report ready")
+            r["state"] = (
+                "Inconclusive"
+                if r.get("inconclusive")
+                else "Partial"
+                if r.get("limitations")
+                else "Completed"
+            )
+            self.event(
+                "Report ready"
+                if r["state"] == "Completed"
+                else r["state"] + " · " + r["limitations"][0]
+            )
         except Exception as exc:
             aborted = self.cancel.is_set()
             r["state"] = "Cancelled" if aborted else "Paused"
@@ -310,6 +413,10 @@ class Engine:
         files, hashes, summary = project_source(
             self.db, project, disk_hashes=disk_hashes
         )
+        if r.get("sourceScope") and r["sourceScope"] != scope_id(hashes):
+            raise Blocked(
+                "Eligible files changed after preview. Reopen the audit and check the scope."
+            )
         if r.get("diskHashes", disk_hashes) != disk_hashes:
             raise Blocked("Local files changed since pause. Start a new audit.")
         if disk_hashes:
@@ -324,34 +431,93 @@ class Engine:
             r["baselineId"] = prev["id"] if prev else ""
         else:
             prev = self.db.get("run", r["baselineId"])
-        if r["incremental"] and prev:
+
+        def compatible(prior):
+            if prior["mode"] != r["mode"] or "coverage" not in prior:
+                return False
+            if r["mode"] == "Quick":
+                return True
+            return all(
+                prior["settings"].get(k) == r["settings"].get(k)
+                for k in ("profiles", "model", "provider", "effort", "secondary")
+            )
+
+        if (
+            r["incremental"]
+            and prev
+            and compatible(prev)
+            and r.get("advisories", project.get("advisories", []))
+            == prev.get("advisories", [])
+        ):
             files = {
                 k: v for k, v in files.items() if prev["hashes"].get(k) != hashes[k]
             }
+        elif r["incremental"] and prev:
+            self.event(
+                "Review settings or imported evidence changed · rechecking all eligible files"
+            )
+        masked = summary.pop("maskedChecks", {})
+        r["coverage"] = {
+            p: (
+                "Unchanged"
+                if p not in files
+                else "Indexed"
+                if r["mode"] == "Solo"
+                else "Local parser + masking"
+                if p.endswith((".py", ".json"))
+                else "Requirements + masking"
+                if Path(p).name == "requirements.txt"
+                else "Masking only"
+            )
+            for p in full
+        }
         r.update(hashes=hashes, architecture={**summary, "inScope": len(files)})
+        if (
+            r["incremental"]
+            and prev
+            and prev.get("limitations")
+            and len(files) < len(full)
+        ):
+            self.limit(
+                "The previous audit had incomplete checks. Run a full audit to recheck unchanged files."
+            )
         task["state"] = "Completed"
-        self.event(f"Indexed {len(files)} files in scope")
+        self.event(f"Indexed {len(full)} files · {len(files)} in scope")
         local = self.node("Local checks", ["Inventory"])
         r["findings"] = []
+        r["generated"] = ""
         cached = 0
         if r["mode"] != "Solo":
             for path, src in files.items():
                 self.check()
-                key = digest("v1:" + path + ":" + hashes[path])
+                key = digest("v2:" + path + ":" + hashes[path])
                 items = self.db.get("cache", key)
                 if items is None:
-                    items = analyze(path, src)
+                    items = analyze(path, src) + masked.get(path, [])
                     self.db.put("cache", key, items)
                 else:
                     cached += 1
-                for item in items:
+                if len(items) > 50 or len(items) + len(r["findings"]) > 200:
+                    self.limit(
+                        "Local observations truncated at 50 per file or 200 per audit."
+                    )
+                    r["truncated"] = True
+                for item in items[:50]:
                     if len(r["findings"]) < 200:
                         merge(r["findings"], item)
             if not r["benchmark"]:
                 if "advisories" not in r:
                     r["advisories"] = project.get("advisories", [])
                 for item in r["advisories"]:
-                    if item["path"] in files:
+                    if (
+                        item["path"] not in full
+                        or item.get("sourceHash") != hashes[item["path"]]
+                        or item.get("revision") != project.get("revision")
+                    ):
+                        self.limit(
+                            "An imported report is stale. Reimport it for the current source."
+                        )
+                    elif item["path"] in files:
                         merge(r["findings"], item)
         local["state"] = "Skipped" if r["mode"] == "Solo" else "Completed"
         self.event(
@@ -359,29 +525,47 @@ class Engine:
         )
         last = ["Local checks"]
         if files and r["mode"] != "Quick":
-            last = self.agents(files, prev)
-        if r["executeTests"] and files and any(p.endswith(".py") for p in files):
+            last = self.agents(files, prev, full)
+        if (
+            r["executeTests"]
+            and not r["tests"]
+            and any(p.endswith(".py") for p in full)
+        ):
             self.test("Baseline", full, last)
             last = ["Baseline"]
-        if r["mode"] == "Deep" and self.cfg.profiles["Remediation"].enabled:
+        if r["tests"] and r["tests"][0]["state"] in ("Unavailable", "Inconclusive"):
+            self.limit("Baseline lacks test evidence.", inconclusive=True)
+        if r["executeTests"] and not r["tests"]:
+            self.limit(
+                "No supported Python test target was available.", inconclusive=True
+            )
+        if (
+            r["mode"] == "Deep"
+            and self.cfg.profiles["Remediation"].enabled
+            and not r.get("limitations")
+        ):
             eligible = [
                 f
                 for f in r["findings"]
                 if f["status"] == "Verified" and f["role"] == "QA"
             ]
-            sources = context_files(files, "Remediation", eligible)
-            if sources:
+            sources, ranges = context_windows(files, "Remediation", eligible[:12])
+            eligible = [i for i in eligible[:12] if visible(i, ranges)]
+            if sources and eligible:
                 out = self.invoke(
                     "Remediation",
                     "Remediation",
                     last,
-                    {"findings": eligible[:12], "files": sources},
+                    {"findings": eligible, "files": sources, "ranges": ranges},
                 )
                 r["patches"] = patches(
                     eligible, out.get("changes", []), {p: full[p] for p in sources}
                 )
                 last = ["Remediation"]
-                if r["tests"] and r["tests"][0]["state"] != "Unavailable":
+                if r["executeTests"] and not r["tests"]:
+                    for p in r["patches"]:
+                        p["state"] = "Rejected"
+                if r["tests"]:
                     for i, p in enumerate(r["patches"]):
                         changed = {
                             **full,
@@ -391,16 +575,42 @@ class Engine:
                         }
                         name = f"Regression {i + 1}"
                         p["test"] = self.test(name, changed, ["Remediation"])
-                        if p["test"]["state"] != "Passed":
+                        p["comparison"] = compare_tests(r["tests"][0], p["test"])
+                        if p["comparison"] == "Inconclusive":
+                            self.limit(
+                                "The test cases for "
+                                + name
+                                + " could not be compared.",
+                                inconclusive=True,
+                            )
+                        if p["comparison"] != "Passed":
                             p["state"] = "Rejected"
                         last.append(name)
+        if r.get("limitations"):
+            for patch in r["patches"]:
+                if patch["state"] == "Pending":
+                    patch["state"] = "Withheld"
+        reconcile(r, prev)
         if r["benchmark"]:
             r["metrics"] = score(r, files)
         self.node("Report", last)["state"] = "Completed"
 
     def test(self, name, files, last):
+        evidence = digest(
+            json.dumps(
+                [
+                    self.r["generated"],
+                    {p: digest(s) for p, s in files.items() if p.endswith(".py")},
+                ],
+                sort_keys=True,
+            )
+        )
         for previous in self.r["tests"]:
             if previous["name"] == name:
+                if previous.get("suiteDigest") != evidence:
+                    raise Blocked("The test suite changed. Start a fresh audit.")
+                if previous["state"] in ("Unavailable", "Inconclusive"):
+                    self.limit(name + " lacks test evidence.", inconclusive=True)
                 return previous
         t = self.node(name, last)
         t["state"] = "Running"
@@ -411,12 +621,14 @@ class Engine:
             self.r["generated"],
             lambda: self.cancel.is_set() or time.monotonic() - start > self.cfg.timeout,
         )
+        if output["state"] in ("Unavailable", "Inconclusive"):
+            self.limit(name + " lacks test evidence.", inconclusive=True)
         t.update(state=output["state"], seconds=round(time.monotonic() - start, 2))
-        self.r["tests"].append({"name": name, **output})
+        self.r["tests"].append({"name": name, "suiteDigest": evidence, **output})
         self.event(name + " · " + output["state"])
         return output
 
-    def agents(self, files, previous):
+    def agents(self, files, previous, full):
         r = self.r
         solo = r["mode"] == "Solo"
         allowed = [
@@ -440,7 +652,7 @@ class Engine:
                 observations=[i["title"] for i in r["findings"][:15]],
                 mode=r["mode"],
             )
-            if previous:
+            if previous and previous["hashes"] == r["hashes"]:
                 context["previous"] = {
                     "strategy": previous["strategy"][:500],
                     "decisions": [p["state"] for p in previous["patches"]],
@@ -451,18 +663,41 @@ class Engine:
             r["strategy"] = plan.get("strategy", "")
             roles = [a for a in dict.fromkeys(plan.get("agents", [])) if a in allowed]
             reserve = 2 if self.cfg.secondary else int(self.cfg.calls >= 3)
-            roles = roles[: max(0, self.cfg.calls - 1 - reserve)]
+            capacity = r.setdefault(
+                "plannedCapacity", max(0, self.cfg.calls - r["calls"] - reserve)
+            )
+            if not roles:
+                self.limit("No specialist review was performed.")
+            if len(roles) > capacity:
+                self.limit(
+                    "Budget omitted planned specialists: "
+                    + ", ".join(roles[capacity:])
+                    + "."
+                )
+            roles = roles[:capacity]
         else:
-            return ["Local checks"]
-        parents = ["Inventory"] if solo else ["Orchestrator"]
+            roles = []
+            self.limit("No applicable specialists were enabled.")
+        parents = (
+            ["Inventory"] if solo else ["Orchestrator"] if allowed else ["Local checks"]
+        )
         observations = r["findings"][:]
+
+        windows = {}
 
         def specialist(role):
             issues = [i for i in observations if i["role"] == role][:20]
+            snippets, ranges = context_windows(files, role, issues)
+            windows[role] = ranges
+            if not snippets and role != "Security":
+                self.limit(role + " received no usable excerpts.")
+                self.node(role, parents, role)["state"] = "Skipped"
+                return {}
             ctx = dict(
                 strategy=r["strategy"],
                 observations=issues,
-                files=context_files(files, role, issues),
+                files=snippets,
+                ranges=ranges,
             )
             if solo:
                 ctx["scope"] = (
@@ -479,102 +714,103 @@ class Engine:
             self.collect(
                 role,
                 future.result(),
-                context_files(
-                    files, role, [i for i in observations if i["role"] == role][:20]
-                )
-                if role != "Security"
-                else files,
+                files,
+                windows[role],
             )
         last = roles or parents
+        if r["executeTests"] and any(p.endswith(".py") for p in full):
+            self.test("Baseline", full, last)
+            last = ["Baseline"]
         if r["findings"] and not solo:
-            findings = r["findings"][:24]
-            second_context = (
-                json.loads(
-                    json.dumps(
-                        dict(
-                            findings=findings,
-                            files=context_files(files, "Verification", findings),
-                        )
-                    )
-                )
-                if self.cfg.secondary
-                else None
+            snippets, ranges = context_windows(
+                files, "Verification", r["findings"][:24]
             )
-            result = self.invoke(
-                "Verification",
-                "Verification",
-                last,
+            findings = [f for f in r["findings"][:24] if visible(f, ranges)]
+            evidence = [
                 dict(
-                    findings=findings,
-                    files=context_files(files, "Verification", findings),
-                ),
-            )
-            last = ["Verification"]
-            revisit = {}
-            for verdict in result.get("decisions", [])[:24]:
-                item = next((f for f in findings if f["id"] == verdict["id"]), None)
-                if not item:
-                    continue
-                item["review"] = verdict["reason"][:700]
-                decision = verdict["decision"]
-                if decision == "reject":
-                    item["status"] = "Rejected"
-                elif decision == "revisit":
-                    item["status"] = "Needs review"
-                    if item["role"] in roles:
-                        revisit.setdefault(item["role"], []).append(item)
-                elif item["status"] == "Suspected":
-                    item["status"] = "Supported"
-            if second_context:
-                second = self.invoke(
-                    "Second opinion",
-                    "Verification",
-                    last,
-                    second_context,
-                    secondary=True,
+                    state=t["state"],
+                    summary=t["summary"][:1800],
+                    counts=t.get("counts", {}),
                 )
-                if not second:
-                    raise Blocked("Increase the budget to run the secondary reviewer.")
-                last = ["Second opinion"]
-                primary = {v["id"]: v["decision"] for v in result.get("decisions", [])}
-                for verdict in second.get("decisions", []):
-                    item = next((f for f in findings if f["id"] == verdict["id"]), None)
-                    if item:
-                        item["secondReview"] = (
-                            verdict["decision"] + " · " + verdict["reason"][:700]
-                        )
-                        if primary.get(item["id"]) != verdict["decision"]:
-                            item["status"] = "Needs review"
-                for item in r["findings"]:
-                    if (
-                        sum(v["id"] == item["id"] for v in second.get("decisions", []))
-                        != 1
-                    ):
-                        item.update(
-                            status="Needs review",
-                            secondReview="No unique second opinion. Review manually.",
-                        )
+                for t in r["tests"]
+            ]
+            ctx = dict(findings=findings, tests=evidence, files=snippets, ranges=ranges)
+            votes = []
+            for secondary in [False, True] if self.cfg.secondary else [False]:
+                name = "Second opinion" if secondary else "Verification"
+                result = (
+                    self.invoke(
+                        name,
+                        "Verification",
+                        last,
+                        json.loads(json.dumps(ctx)),
+                        secondary=secondary,
+                    )
+                    if findings
+                    else {}
+                )
+                if findings:
+                    last = [name]
+                groups = {}
+                for v in result.get("decisions", []):
+                    groups.setdefault(v["id"], []).append(v)
+                votes.append(
+                    {
+                        f["id"]: groups[f["id"]][0]
+                        for f in findings
+                        if len(groups.get(f["id"], [])) == 1
+                    }
+                )
+            revisit = {}
+            for f in r["findings"]:
+                primary = votes[0].get(f["id"])
+                second = votes[1].get(f["id"]) if len(votes) > 1 else None
+                if primary:
+                    f["review"] = primary["reason"][:700]
+                if self.cfg.secondary:
+                    f["secondReview"] = (
+                        second["decision"] + " · " + second["reason"][:700]
+                        if second
+                        else "No unique second opinion. Review manually."
+                    )
+                if not primary or (self.cfg.secondary and not second):
+                    f.update(status="Needs review", unreviewed=True)
+                    self.limit(
+                        "Some findings lack a unique verdict for the cited source range."
+                    )
+                elif second and primary["decision"] != second["decision"]:
+                    f["status"] = "Needs review"
+                elif primary["decision"] == "reject":
+                    f["status"] = "Rejected"
+                elif primary["decision"] == "revisit":
+                    f["status"] = "Needs review"
+                    if f["role"] in roles:
+                        revisit.setdefault(f["role"], []).append(f)
+                elif f["status"] == "Suspected":
+                    f["status"] = "Supported"
             for role, items in revisit.items():
                 name = role + " follow-up"
+                snippets, ranges = context_windows(files, role, items)
                 new = self.invoke(
                     name,
                     role,
                     ["Verification"],
-                    dict(revisit=items, files=context_files(files, role, items)),
+                    dict(revisit=items, files=snippets, ranges=ranges),
                 )
-                self.collect(
-                    role,
-                    new,
-                    context_files(files, role, items) if role != "Security" else files,
-                )
+                count = len(r["findings"])
+                self.collect(role, {**new, "pytest_code": ""}, files, ranges)
+                for f in r["findings"][count:]:
+                    f.update(status="Needs review", unreviewed=True)
+                    self.limit("New follow-up findings have no independent review.")
                 last.append(name)
         return last
 
-    def collect(self, role, result, files):
+    def collect(self, role, result, files, ranges):
         for finding in result.get("findings", [])[:4]:
             path = finding["path"]
             if (
                 path not in files
+                or (role != "Security" and not visible(finding, ranges))
                 or not 1 <= finding["line"] <= len(files[path].splitlines())
                 or not finding["evidence"].strip()
             ):
@@ -591,7 +827,7 @@ class Engine:
                     and prior["path"] == path
                     and prior["line"] == finding["line"]
                 ):
-                    prior["review"] += (
+                    prior["review"] = prior.get("review", "") + (
                         " Follow-up evidence (unverified): " + finding["evidence"][:500]
                     )
             merge(
@@ -606,12 +842,40 @@ class Engine:
                 ),
             )
         code = result.get("pytest_code", "")
-        if role in ("QA", "Performance") and code and len(code) < 6000:
+        if (
+            role in ("QA", "Performance")
+            and code
+            and (len(code) > 6000 or "[REDACTED]" in code)
+        ):
+            self.limit(
+                role + " produced oversized or masked test code. It was withheld.",
+                inconclusive=self.r["executeTests"],
+            )
+        elif role in ("QA", "Performance") and code:
             try:
-                ast.parse(code)
-                if code not in self.r["generated"]:
+                tree = ast.parse(code)
+                names = {
+                    node.name
+                    for node in tree.body
+                    if isinstance(
+                        node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+                    )
+                }
+                if names.intersection(
+                    getattr(node, "name", None)
+                    for node in ast.parse(self.r["generated"]).body
+                ):
+                    self.limit(
+                        role + " generated duplicate test definitions.",
+                        inconclusive=self.r["executeTests"],
+                    )
+                else:
                     self.r["generated"] += "\n" + code
             except SyntaxError:
+                self.limit(
+                    role + " produced invalid test code.",
+                    inconclusive=self.r["executeTests"],
+                )
                 self.event(role + " generated invalid Python · discarded")
 
 

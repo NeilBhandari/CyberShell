@@ -25,6 +25,9 @@ test("export sample ZIP", async ({ page }) => {
     .getByRole("button", { name: "Export", exact: true })
     .first()
     .click();
+  await page.getByText("Preview ZIP contents").click();
+  await expect(page.locator(".scope-list")).toContainText("basket.py");
+  await expect(page.locator(".scope-list")).not.toContainText("settings.py");
   const result = page.waitForEvent("download");
   await page.getByText("Download ZIP").click();
   expect((await result).suggestedFilename()).toBe("orbit-api.zip");

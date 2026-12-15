@@ -26,7 +26,7 @@ def test_session_and_routing(tmp_path, monkeypatch, provider):
         assert token in str(kwargs["headers"])
         assert not kwargs["trust_env"] and not kwargs["follow_redirects"]
         if method == "GET":
-            data = {"data": [{"id": "model"}]}
+            data = {"data": [{"id": "model", "canonical_slug": "explicit-catalog-id"}]}
         else:
             msg = json.dumps({"strategy": "Ready", "agents": []})
             if provider == "anthropic":
@@ -35,6 +35,8 @@ def test_session_and_routing(tmp_path, monkeypatch, provider):
             else:
                 assert url.endswith("/chat/completions")
                 data = dict(choices=[dict(message=dict(content=msg))])
+                if provider == "openrouter":
+                    data["model"] = "explicit-catalog-id"
         yield httpx.Response(200, json=data)
 
     monkeypatch.setattr(cloud.httpx, "stream", stream)
@@ -50,6 +52,10 @@ def test_session_and_routing(tmp_path, monkeypatch, provider):
         assert token not in str(list(c.app.state.db.db.iterdump()))
         test = c.post("/api/runtime/test", json=dict(provider=provider, model="model"))
         assert test.is_success and [m for m, _ in calls] == ["GET", "POST"]
+        if provider == "openrouter":
+            assert test.json()["usage"] == dict(
+                reportedModel="explicit-catalog-id", identity="catalog alias"
+            )
         with pytest.raises(Blocked):
             Codex().invoke(
                 "Orchestrator",
@@ -88,7 +94,7 @@ def test_independent_second_review(tmp_path):
             create(db, Audit(project="sample", consent=True, calls=3)),
             runtime=Runtime(),
         ).execute()
-        assert r["state"] == "Completed"
+        assert r["state"] == "Partial" and r["findings"][-1]["unreviewed"]
         assert r["usage"][-1]["provider"] == "anthropic"
         assert r["findings"][0]["secondReview"].startswith("reject")
         assert all(f["status"] == "Needs review" for f in r["findings"])

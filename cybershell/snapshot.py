@@ -1,4 +1,4 @@
-"""Bounded read-only ingestion. Never import modules, evaluate manifests or run Git in the target."""
+"""Bounded read-only ingestion. Never import modules, evaluate manifests or run project scripts."""
 
 import ast
 import hashlib
@@ -7,6 +7,9 @@ import os
 import re
 from collections import Counter
 from pathlib import Path
+
+from .dependencies import unpinned
+from .scope import check_link, filtered
 
 SKIP = {
     "node_modules",
@@ -103,9 +106,15 @@ def project_source(store, project, *, disk_hashes=None, historical=False):
         if not data:
             raise ValueError("Snapshot unavailable. Re-import this GitHub URL.")
         files, hashes, summary = data
+        if "policy" not in summary and not historical:
+            raise ValueError(
+                "Re-import this GitHub URL to refresh the repository exclusions."
+            )
     else:
         files, hashes, summary = snapshot(
-            repository(project["path"]), disk_hashes=disk_hashes
+            repository(project["path"]),
+            disk_hashes=disk_hashes,
+            include_untracked=project.get("includeUntracked", False),
         )
     if project.get("head"):
         for path, edit in store.get("copy", project["head"]).items():
@@ -120,7 +129,11 @@ def project_source(store, project, *, disk_hashes=None, historical=False):
     return files, hashes, summary
 
 
-def snapshot(root, *, disk_hashes=None):
+def scope_id(hashes):
+    return digest(json.dumps(hashes, sort_keys=True))
+
+
+def snapshot(root, *, disk_hashes=None, include_untracked=False):
     def entries():
         seen = 0
         for folder, dirs, names in os.walk(root, followlinks=False):
@@ -137,16 +150,24 @@ def snapshot(root, *, disk_hashes=None):
                 raise ValueError("Too many files. Select a smaller subdirectory.")
             for name in sorted(names):
                 p = base / name
+                check_link(p)
                 if not linked(p) and p.is_file():
                     yield p.relative_to(root).as_posix(), lambda path=p: path.open("rb")
 
-    return scan_entries(entries(), disk_hashes=disk_hashes)
+    return scan_entries(
+        entries(),
+        disk_hashes=disk_hashes,
+        root=root,
+        include_untracked=include_untracked,
+    )
 
 
-def scan_entries(entries, *, disk_hashes=None):
+def scan_entries(entries, *, disk_hashes=None, root=None, include_untracked=False):
+    stats = {}
     files, hashes = {}, {}
+    masked_checks = {}
     total = skipped = 0
-    for rel, open_stream in entries:
+    for rel, open_stream in filtered(entries, root, include_untracked, stats):
         p = Path(rel)
         name = p.name
         if (
@@ -175,11 +196,17 @@ def scan_entries(entries, *, disk_hashes=None):
             disk_hashes[rel] = hashlib.sha256(raw).hexdigest()
         hashes[rel] = digest(text)
         files[rel] = redact(text)
+        if rel.endswith((".py", ".json")) and "[REDACTED]" in files[rel]:
+            masked_checks[rel] = analyze(rel, text, raw_local=True)
     if not files:
-        raise ValueError("No supported source files in this directory.")
+        raise ValueError(
+            "No eligible source files. Check ignore rules or opt in to untracked files."
+        )
     summary = {
         "files": len(files),
-        "skipped": skipped,
+        "maskedChecks": masked_checks,
+        "skipped": skipped + stats["excluded"],
+        **stats,
         "languages": dict(
             Counter(TYPES.get(Path(p).suffix, "Manifest") for p in files).most_common()
         ),
@@ -195,7 +222,7 @@ def scan_entries(entries, *, disk_hashes=None):
     return files, hashes, summary
 
 
-def analyze(path, source):
+def analyze(path, source, *, raw_local=False):
     issues = []
 
     def add(line, title, role, level, evidence, impact, fix):
@@ -216,7 +243,7 @@ def analyze(path, source):
 
     lines = source.splitlines()
     for n, line in enumerate(lines, 1):
-        if line == "[REDACTED]":
+        if not raw_local and line == "[REDACTED]":
             add(
                 n,
                 "Sensitive-looking assignment redacted",
@@ -226,7 +253,7 @@ def analyze(path, source):
                 "A value matched a protection rule. Its validity is unknown.",
                 "Check the original locally. Keep live credentials outside source control.",
             )
-    if path.endswith(".py") and "[REDACTED]" not in source:
+    if path.endswith(".py") and (raw_local or "[REDACTED]" not in source):
         try:
             tree = ast.parse(source)
             for node in ast.walk(tree):
@@ -238,7 +265,8 @@ def analyze(path, source):
                                 "Mutable default argument",
                                 "QA",
                                 "Medium",
-                                f"{node.name} uses a mutable literal as a parameter default.",
+                                ("A function" if raw_local else node.name)
+                                + " uses a mutable literal as a parameter default.",
                                 "Calls share a default object and may retain previous data.",
                                 "Accept None and create a fresh object inside the function.",
                             )
@@ -263,7 +291,7 @@ def analyze(path, source):
                 "Python syntax error",
                 "QA",
                 "High",
-                exc.msg,
+                "Invalid Python syntax in a masked file." if raw_local else exc.msg,
                 "The file cannot be parsed by this Python version.",
                 "Correct the syntax and rerun tests.",
             )
@@ -271,10 +299,7 @@ def analyze(path, source):
             raise ValueError("Source too complex to parse safely.")
     if Path(path).name == "requirements.txt":
         for n, line in enumerate(lines, 1):
-            if (
-                re.match(r"^[\w.-]+(?:\[[\w,.-]+\])?(?:\s*(?:[~<>!]|$))", line)
-                and "==" not in line
-            ):
+            if unpinned(line):
                 add(
                     n,
                     "Unpinned requirement",
@@ -284,7 +309,7 @@ def analyze(path, source):
                     "Installations may differ without a separate lock.",
                     "Use a reviewed lock file for deployments.",
                 )
-    if path.endswith(".json") and "[REDACTED]" not in source:
+    if path.endswith(".json") and (raw_local or "[REDACTED]" not in source):
         try:
             json.loads(source)
         except json.JSONDecodeError as e:
@@ -293,39 +318,135 @@ def analyze(path, source):
                 "Invalid JSON",
                 "QA",
                 "Medium",
-                e.msg,
+                "Invalid JSON syntax in a masked file." if raw_local else e.msg,
                 "Strict JSON parsers reject this file.",
                 "Check the syntax or use a JSONC-aware parser.",
             )
-    return issues[:50]
+    return issues[:51]
+
+
+def context_windows(files, role, issues):
+    """Give first priority to cited lines, then substantial application code."""
+    targets = {}
+    for i in issues:
+        targets.setdefault(i["path"], i.get("line", 1))
+
+    # Prefer direct collaborators of entry points and of cited code.
+    entries = {"app", "main", "api", "server", "index", "engine"}
+    imports = Counter()
+    for path, source in files.items():
+        if Path(path).stem in entries or path in targets:
+            for match in re.findall(
+                r"(?m)^\s*(?:from|import|require)\b[^\n]{1,240}", source[:12000]
+            ):
+                imports.update(set(re.findall(r"[\w-]+", match)))
+
+    def score(p):
+        file = Path(p)
+        metadata = file.suffix.lower() in (
+            ".md",
+            ".json",
+            ".toml",
+            ".yaml",
+            ".yml",
+            ".css",
+            ".txt",
+            ".html",
+        )
+        test = (
+            any(
+                part.lower()
+                in ("tests", "test", "benchmarks", "e2e", "fixtures", "examples")
+                for part in file.parts
+            )
+            or file.name.startswith("test_")
+            or ".spec." in file.name
+        )
+        weight = min(len(files[p]), 50000)
+        return (
+            p not in targets,
+            metadata,
+            test,
+            file.stem not in entries,
+            -min(3, imports[file.stem]),
+            -weight,
+            p,
+        )
+
+    if role == "Security":
+        return {}, {}
+    candidates = [
+        p
+        for p in sorted(files, key=score)
+        if files[p].strip()
+        and (role != "Dependency" or Path(p).name in MANIFESTS)
+        and (
+            role != "Remediation"
+            or (
+                p in targets
+                and "test" not in p.lower()
+                and "[REDACTED]" not in files[p]
+            )
+        )
+        and (role != "Verification" or p in targets)
+    ][:15]
+    selected, ranges = {}, {}
+    remaining = 18000
+    for pos, p in enumerate(candidates):
+        lines = files[p].splitlines(keepends=True)
+        cited = p in targets
+        anchor = targets.get(p, 1) - 1
+        if not 0 <= anchor < len(lines):
+            continue
+        slots = min(8, len(candidates) - pos)
+        budget = min(remaining, 6000 if cited else min(6000, remaining // slots))
+        if len(lines[anchor]) > budget:
+            continue
+        left = right = anchor
+        size = len(lines[anchor])
+        while True:
+            old = size
+            if left > 0 and size + len(lines[left - 1]) <= budget:
+                left -= 1
+                size += len(lines[left])
+            if right + 1 < len(lines) and size + len(lines[right + 1]) <= budget:
+                right += 1
+                size += len(lines[right])
+            if size == old:
+                break
+        selected[p] = "".join(lines[left : right + 1])
+        ranges[p] = dict(firstLine=left + 1, lastLine=right + 1, totalLines=len(lines))
+        if cited and p.endswith(".py") and "[REDACTED]" not in files[p]:
+            try:
+                tree = ast.parse(files[p])
+                symbols = [
+                    node
+                    for node in ast.walk(tree)
+                    if isinstance(
+                        node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+                    )
+                    and node.lineno <= anchor + 1 <= (node.end_lineno or node.lineno)
+                ]
+                if symbols:
+                    ranges[p]["symbol"] = max(
+                        symbols, key=lambda node: node.lineno
+                    ).name[:100]
+            except (SyntaxError, ValueError, RecursionError, OverflowError):
+                pass
+        remaining -= size
+        if remaining < 80:
+            break
+    return selected, ranges
 
 
 def context_files(files, role, issues):
-    paths = [i["path"] for i in issues]
+    return context_windows(files, role, issues)[0]
 
-    def score(p):
-        return (
-            p not in paths,
-            Path(p).name not in MANIFESTS
-            if role == "Dependency"
-            else p.endswith((".json", ".toml")),
-            len(files[p]),
-        )
 
-    selected = {}
-    remaining = 18000
-    for p in sorted(files, key=score):
-        if role == "Security" or (
-            role == "Dependency" and Path(p).name not in MANIFESTS
-        ):
-            continue
-        if role == "Remediation" and (
-            p not in paths or "test" in p.lower() or "[REDACTED]" in files[p]
-        ):
-            continue
-        snippet = files[p][: min(remaining, 6000)]
-        selected[p] = snippet
-        remaining -= len(snippet)
-        if remaining <= 0 or len(selected) >= 15:
-            break
-    return selected
+def visible(item, ranges):
+    window = ranges.get(item["path"])
+    return bool(
+        window
+        and not item.get("unlocated")
+        and window["firstLine"] <= item["line"] <= window["lastLine"]
+    )

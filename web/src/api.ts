@@ -81,6 +81,7 @@ export type Project = {
   github?: boolean;
   revision?: string;
   imported?: number;
+  includeUntracked?: boolean;
 };
 export type Finding = {
   id: string;
@@ -100,9 +101,24 @@ export type Finding = {
   fixedBy?: string;
   fixSize: string;
   caution: string;
+  carriedFrom?: string;
+  dependency?: boolean;
+  unlocated?: boolean;
+  unreviewed?: boolean;
   afterFix?: { audit: string; issue: string; title: string; run: string };
 };
-export type Test = { name: string; state: string; summary: string };
+export type Scope = {
+  paths: string[];
+  scope: string;
+  policy?: string;
+  excluded: number;
+};
+export type Test = {
+  name: string;
+  state: string;
+  summary: string;
+  cases?: Record<string, { name: string; outcome: string }>;
+};
 export type Run = {
   id: string;
   name: string;
@@ -129,7 +145,21 @@ export type Run = {
   benchmark: boolean;
   revision?: string;
   incremental: boolean;
+  limitations?: string[];
+  coverage?: Record<string, string>;
+  delta?: {
+    added: number;
+    persistent: number;
+    carried: number;
+    resolved: number;
+    outOfScope: number;
+    unconfirmed: number;
+  };
   tasks: {
+    ranges?: Record<
+      string,
+      { firstLine: number; lastLine: number; totalLines: number }
+    >;
     name: string;
     parents: string[];
     role?: string;
@@ -142,6 +172,10 @@ export type Run = {
     name: string;
     model: string;
     provider?: Provider;
+    effort?: string;
+    reportedModel?: string;
+    cliVersion?: string;
+    cliSource?: string;
     input_tokens?: number;
     output_tokens?: number;
     cached_input_tokens?: number;
@@ -165,6 +199,7 @@ export type Run = {
     rationale: string;
     state: string;
     test?: Test;
+    comparison?: string;
     diff: string;
   }[];
   metrics: {

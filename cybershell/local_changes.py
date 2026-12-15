@@ -76,7 +76,11 @@ def preflight(store, project):
     audit = store.get("run", run["fix"]["audit"])
     edits = store.get("copy", head, {})
     raw_hashes = {}
-    files, hashes, _ = snapshot(root, disk_hashes=raw_hashes)
+    files, hashes, _ = snapshot(
+        root,
+        disk_hashes=raw_hashes,
+        include_untracked=project.get("includeUntracked", False),
+    )
     expected = {
         **run["hashes"],
         **{name: digest(edit["base"]) for name, edit in edits.items()},

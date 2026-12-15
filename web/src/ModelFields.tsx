@@ -16,7 +16,9 @@ function levels(health: Health | undefined, model: string) {
 }
 export function listed(health: Health | undefined, c: Connection) {
   if (
-    !health?.reachable ||
+    !health ||
+    (!health.reachable &&
+      !(health.authenticated && health.manual?.includes(c.model))) ||
     health.provider !== c.provider ||
     !Object.hasOwn(health.models, c.model)
   )
@@ -289,6 +291,7 @@ function ManualModel({
     try {
       const reply = await api<{
         seconds: number;
+        usage?: { reportedModel?: string };
         model: string;
         effort: string;
       }>("runtime/test", { provider, model: id, effort, manual: true });
@@ -301,7 +304,12 @@ function ManualModel({
           effort +
           " passed in " +
           reply.seconds +
-          "s. Save to apply this selection.",
+          "s. Save to apply this selection. " +
+          (reply.usage?.reportedModel
+            ? reply.usage.reportedModel === reply.model
+              ? "Reported model matched."
+              : "Catalog alias · " + reply.usage.reportedModel
+            : "Model identity unverified."),
       );
       setOpen(false);
     } catch (e) {

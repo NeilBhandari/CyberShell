@@ -1,17 +1,18 @@
 """One finding, one isolated edit, checked before the user promotes it."""
 
 import difflib
-import re
 from collections import Counter
 from typing import Literal
 
 from pydantic import Field
 
+from .dependencies import pin_error, version_allowed
 from .engine import Engine, create
 from .explanations import explanation
 from .models import Audit, Strict
 from .runtime import Blocked
-from .snapshot import analyze, digest, project_source, redact
+from .snapshot import MANIFESTS, analyze, digest, project_source, redact
+from .tools import compare_tests
 
 
 class FixRequest(Strict):
@@ -22,10 +23,21 @@ class FixRequest(Strict):
     tests: bool = False
 
 
+def is_dependency(item):
+    return (
+        item.get("role") == "Dependency"
+        or item.get("path", "").split("/")[-1] in MANIFESTS
+    )
+
+
 def size(item):
     if item.get("role") == "Security" or "redacted" in item["title"].lower():
         return "Manual", "Check the original locally. Masked content cannot be edited."
-    if item.get("role") == "Dependency":
+    if is_dependency(item):
+        if item.get("path", "").split("/")[-1] != "requirements.txt" or item.get(
+            "unlocated"
+        ):
+            return "Manual", "Review this dependency and its lockfile manually."
         return (
             "Large",
             "Changing versions can affect the entire build. Specify the reviewed version.",
@@ -61,12 +73,12 @@ def start_fix(store, parent, issue, req):
         or f["status"] in {"Rejected", "Fixed"}
     ):
         raise ValueError("Select an open finding from a completed audit.")
+    if f.get("carriedFrom"):
+        raise ValueError("Run a full audit before fixing a carried finding.")
     label, reason = size(f)
     if label == "Manual" or label == "Large" and not req.acknowledged:
         raise ValueError(reason)
-    if f["role"] == "Dependency" and not re.fullmatch(
-        r"[vV]?\d[\w.+-]{0,63}", req.notes.strip()
-    ):
+    if is_dependency(f) and not version_allowed(req.notes.strip()):
         raise ValueError("Specify an exact reviewed version for this dependency.")
     cfg = store.settings()
     if not cfg.profiles["Remediation"].enabled:
@@ -101,6 +113,9 @@ def start_fix(store, parent, issue, req):
         None,
     )
     run["settings"]["retries"] = 0
+    run["generated"] = parent.get("generated", "")
+    if parent.get("tests") and not req.tests:
+        raise ValueError("Repeat the original isolated tests to review this fix.")
     run.update(
         mode="Fix it now",
         hashes=parent["hashes"],
@@ -141,6 +156,17 @@ def candidate(source, f, changes):
         return None
     first = source[: source.index(old)].count("\n") + 1
     after = source.replace(old, new, 1)
+    # Count the actual changed lines, not unchanged text around the edit.
+    before_lines = source.splitlines()
+    after_lines = after.splitlines()
+    index = f["line"] - 1
+    if not 0 <= index < len(before_lines):
+        return None
+    if (
+        before_lines[: index + 1] == after_lines[: index + 1]
+        or before_lines[index:] == after_lines[-(len(before_lines) - index) :]
+    ):
+        return None
     if (
         not first <= f["line"] <= first + old.rstrip("\n").count("\n")
         or not after.strip()
@@ -169,7 +195,13 @@ def excerpt(text, line):
     start = max(line - 31, 0)
     while start < line - 1 and sum(len(s) + 1 for s in rows[start:line]) > 7000:
         start += 1
-    return {"firstLine": start + 1, "text": "\n".join(rows[start : start + 90])[:14000]}
+    snippet = "\n".join(rows[start : start + 90])[:14000]
+    return dict(
+        firstLine=start + 1,
+        lastLine=start + len(snippet.splitlines()),
+        totalLines=len(text.splitlines()),
+        text=snippet,
+    )
 
 
 def promote(store, r):
@@ -202,7 +234,13 @@ class FixEngine(Engine):
         f = next(item for item in parent["findings"] if item["id"] == info["issue"])
         path = f["path"]
         source = files[path]
-        r.update(architecture={**summary, "inScope": 1}, findings=[], patches=[])
+        summary.pop("maskedChecks", None)
+        r.update(
+            architecture={**summary, "inScope": 1},
+            findings=[],
+            patches=[],
+            coverage={p: "Local checks" if p == path else "Indexed" for p in files},
+        )
         info.update(reviews=[], outcome="")
         self.node("Check source", [])["state"] = "Completed"
         baseline = analyze(path, source)
@@ -220,6 +258,11 @@ class FixEngine(Engine):
             engineer_constraints=info["notes"],
             preexisting=prior[:25],
             before=excerpt(source, f["line"]),
+            originalTests=[
+                {"state": t["state"], "summary": t["summary"][:1200]}
+                for t in parent.get("tests", [])[:1]
+            ],
+            reproducer=r["generated"][:6000],
         )
         if info.get("previousAttempt"):
             prev = self.db.get("run", info["previousAttempt"])
@@ -247,11 +290,11 @@ class FixEngine(Engine):
             )
             return
         patch, after = proposed
-        if f["role"] == "Dependency" and not re.search(
-            r"(?<![\w.])" + re.escape(info["notes"]) + r"(?![\w.])", patch["after"]
-        ):
-            info["outcome"] = "No edit matched the reviewed dependency version."
-            return
+        if is_dependency(f):
+            issue = pin_error(path, source, after, f["line"], info["notes"])
+            if issue:
+                info["outcome"] = issue
+                return
         r["patches"] = [patch]
         edits = self.db.get("copy", project.get("head"), {})
         edits[path] = dict(base=edits.get(path, {}).get("base", source), text=after)
@@ -286,9 +329,20 @@ class FixEngine(Engine):
                 existing[key] -= 1
             else:
                 record(item)
-        remaining = f["origin"] == "Local checks" and sum(
-            i["title"] == f["title"] for i in checks
-        ) >= sum(i["title"] == f["title"] for i in baseline)
+        target = next(
+            (
+                i
+                for i in baseline
+                if i["line"] == f["line"] and i["title"] == f["title"]
+            ),
+            None,
+        )
+        remaining = f["origin"] == "Local checks" and (
+            target is None
+            or sum(signature(i) == signature(target) for i in checks)
+            >= sum(signature(i) == signature(target) for i in baseline)
+            or any(i["title"] == f["title"] and i["line"] == f["line"] for i in checks)
+        )
         self.node("Check changes", ["Targeted fix"])["state"] = "Completed"
         last = ["Check changes"]
         tests_ok = True
@@ -297,8 +351,21 @@ class FixEngine(Engine):
             test = self.test("Regression", {**files, path: after}, ["Baseline"])
             patch["test"] = test
             last = ["Regression"]
-            tests_ok = test["state"] == "Passed" and base["state"] == "Passed"
-            if test["state"] == "Failed" and base["state"] == "Passed":
+            prior_test = next(iter(parent.get("tests", [])), None)
+            patch["comparison"] = compare_tests(base, test, prior_test)
+            tests_ok = patch["comparison"] == "Passed"
+            if patch["comparison"] == "Inconclusive":
+                self.limit(
+                    "Missing, changed or non-reproducible test cases. Approval withheld.",
+                    inconclusive=True,
+                )
+            regressions = [
+                v["name"]
+                for k, v in test.get("cases", {}).items()
+                if v["outcome"] == "failed"
+                and base.get("cases", {}).get(k, {}).get("outcome") == "passed"
+            ]
+            if regressions or (test["state"] == "Failed" and base["state"] == "Passed"):
                 record(
                     dict(
                         path=path,
@@ -308,8 +375,8 @@ class FixEngine(Engine):
                         role="QA",
                         status="Needs review",
                         origin="Isolated pytest",
-                        evidence=test["summary"][:900],
-                        impact="Tests passed on the original and failed on the edited copy.",
+                        evidence=(", ".join(regressions) or test["summary"])[:900],
+                        impact="A previously passing case failed on the edited copy.",
                         fix="Compare the failing test with the proposed change.",
                         explanation="A previously passing test failed after the edit.",
                     )
@@ -326,7 +393,10 @@ class FixEngine(Engine):
                     phase="review",
                     after=excerpt(after, f["line"]),
                     diff=patch["diff"],
-                    tests=r["tests"],
+                    tests=[
+                        {k: v for k, v in t.items() if k != "cases"} for t in r["tests"]
+                    ],
+                    comparison=patch.get("comparison", "Not run"),
                     checksAfter=checks[:20],
                     reviewer=name,
                 ),
