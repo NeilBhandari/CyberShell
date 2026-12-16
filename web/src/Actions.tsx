@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import {
   api,
+  sameSource,
   download,
   destination,
   deferred,
@@ -87,6 +88,18 @@ export function FixAction({ r, f }: { r: Run; f: Finding }) {
     [version, setVersion] = useState("");
   const large = f.fixSize === "Large";
   const project = data.projects.find((p) => p.id === r.project);
+  const existing = data.runs.find(
+    (a) =>
+      a.fix &&
+      a.project === r.project &&
+      ((a.fix.audit === r.id && a.fix.issue === f.id) ||
+        (!!f.issueKey && a.fix.issueKey === f.issueKey)) &&
+      sameSource(a, r) &&
+      a.scopeDigest === r.scopeDigest &&
+      (a.state === "Paused" ||
+        (a.state === "Completed" &&
+          a.patches.some((p) => p.state === "Pending"))),
+  );
   const prior = data.runs.find(
     (a) => a.fix?.issue === f.id && a.fix.audit === r.id,
   );
@@ -133,9 +146,25 @@ export function FixAction({ r, f }: { r: Run; f: Finding }) {
     r.fix
   )
     return null;
-  const stale =
-    (project?.head ?? null) !== (r.head ?? null) ||
-    (project?.revision ?? null) !== (r.revision ?? null);
+  const stale = !project || !sameSource(project, r);
+  if (existing && !stale)
+    return (
+      <div className="fix-row row wrap">
+        <span>
+          {existing.state === "Paused"
+            ? "A fix is paused."
+            : "A proposed fix is ready for review."}
+        </span>
+        <a
+          className="btn"
+          href={
+            "#" + existing.id + (existing.state === "Paused" ? "" : "/patches")
+          }
+        >
+          Open existing fix
+        </a>
+      </div>
+    );
   const manual = f.fixSize === "Manual";
   const disabled = stale || manual || !s.profiles.Remediation.enabled;
   return (
@@ -248,11 +277,18 @@ export function FixAction({ r, f }: { r: Run; f: Finding }) {
             excerpts, diff and check results to the models above. You approve
             the reviewed change before it enters the working copy.
           </small>
+          {version !== data.settingsVersion && (
+            <p className="warning">
+              Connection or settings changed. Reopen this fix to confirm the
+              current models.
+            </p>
+          )}
           {error && <p className="warning">{error}</p>}
           <button
             className="primary"
             disabled={
               busy ||
+              version !== data.settingsVersion ||
               (large && !ack) ||
               (tests && !available) ||
               ((f.dependency || f.role === "Dependency") && !notes.trim())
@@ -268,8 +304,7 @@ export function FixAction({ r, f }: { r: Run; f: Finding }) {
                     tests,
                     settingsVersion: version,
                   },
-                );
-                await refresh();
+                ).finally(refresh);
                 show(false);
                 go(result.id);
               })
@@ -286,6 +321,7 @@ export function FixAction({ r, f }: { r: Run; f: Finding }) {
 
 type Delivery = {
   head?: string;
+  prefix?: string;
   patch: string;
   paths: string[];
   branch: string;
@@ -490,6 +526,7 @@ export function ExportButton({ project: p }: { project: Project }) {
     [url, setUrl] = useState(""),
     [notice, tell] = useState(""),
     [preview, setPreview] = useState<import("./api").Scope>(),
+    [opened, setOpened] = useState<Project>(),
     [reset, setReset] = useState(false);
   const base = "projects/" + p.id + "/";
   const filename = "cybershell-" + p.head + ".patch";
@@ -533,6 +570,7 @@ export function ExportButton({ project: p }: { project: Project }) {
           setInfo(undefined);
           setPreview(undefined);
           setConfirm("");
+          setOpened(p);
           setReset(false);
           setUrl("");
           act(async () => setInfo(await api<Delivery>(base + "delivery")));
@@ -543,177 +581,199 @@ export function ExportButton({ project: p }: { project: Project }) {
       </button>
       {open && (
         <Modal title="Export repository" close={close}>
-          <div>
-            <h3>{p.name}</h3>
-            <small>
-              {p.revision
-                ? "GitHub · " + p.revision.slice(0, 10)
-                : p.sample
-                  ? "Sample repository"
-                  : "Local repository"}
-              {p.head
-                ? " · Approved working copy"
-                : p.backup
-                  ? " · Changes applied locally"
-                  : " · Original source"}
-            </small>
-          </div>
-          <button
-            disabled={busy}
-            onClick={() =>
-              act(async () =>
-                setPreview(
-                  await api<import("./api").Scope>(
-                    exportPath + "&preview=true",
-                  ),
-                ),
-              )
-            }
-          >
-            {preview ? "Refresh ZIP preview" : "Preview ZIP contents"}
-          </button>
-          {preview && (
-            <div className="scope-panel">
-              <strong>
-                {preview.paths.length} files · {preview.excluded} filtered
-              </strong>
-              <div className="scope-list">
-                {preview.paths.map((path) => (
-                  <code key={path}>{path}</code>
-                ))}
-              </div>
-            </div>
-          )}
-          <button className="primary" disabled={busy} onClick={() => act(zip)}>
-            <Archive />
-            Download ZIP
-          </button>
-          <small>
-            Includes approved edits. Skips Git history, generated folders, most
-            hidden files and likely secrets. Review contents before sharing.
-            {p.github && " Downloads the pinned snapshot from GitHub."}
-          </small>
-          {notice && (
-            <small className="connection-ok" role="status">
-              {notice}
-            </small>
-          )}
-          {info?.patch && (
+          {!opened || opened.id !== p.id || !sameSource(opened, p) ? (
+            <p className="warning">
+              The source changed. Close and reopen Export to review the current
+              copy.
+            </p>
+          ) : (
             <>
-              <details className="delivery">
-                <summary>Review changes · {info.paths.length} files</summary>
-                <pre>{info.patch}</pre>
-              </details>
-              <div className="row wrap">
-                <button onClick={() => download(info.patch, filename)}>
-                  <Download />
-                  Save patch
-                </button>
-                <button
-                  onClick={() =>
-                    act(async () => {
-                      await navigator.clipboard.writeText(commands);
-                      tell("Git commands copied.");
-                    })
-                  }
-                >
-                  <Copy />
-                  Copy Git commands
-                </button>
-              </div>
-              <details className="delivery">
-                <summary>Apply in your checkout</summary>
+              <div>
+                <h3>{p.name}</h3>
                 <small>
-                  Place the patch at the root of a clean checkout with origin
-                  configured. Run one line at a time. Stop on errors and inspect
-                  the diff before committing.
+                  {p.revision
+                    ? "GitHub · " + p.revision.slice(0, 10)
+                    : p.sample
+                      ? "Sample repository"
+                      : "Local repository"}
+                  {p.head
+                    ? " · Approved working copy"
+                    : p.backup
+                      ? " · Changes applied locally"
+                      : " · Original source"}
                 </small>
-                <pre>{commands}</pre>
-              </details>
-              {p.github && (
-                <div className="stack review-summary">
-                  <h3>Publish a new GitHub branch</h3>
-                  <code>{info.branch}</code>
-                  <small>
-                    Only the approved changes above will be committed on{" "}
-                    {p.revision?.slice(0, 10)}. This may trigger GitHub Actions.
-                    The default branch stays unchanged.
-                  </small>
-                  {!info.cli ? (
-                    <small>
-                      Install GitHub CLI, run gh auth login and restart
-                      CyberShell, or use the commands above.
-                    </small>
-                  ) : url ? (
-                    <a
-                      className="link"
-                      href={url}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      Compare on GitHub and open a pull request
-                    </a>
-                  ) : (
-                    <>
-                      <label>
-                        Type {p.name} to confirm
-                        <input
-                          value={confirm}
-                          onChange={(e) => setConfirm(e.target.value)}
-                        />
-                      </label>
-                      <button
-                        disabled={
-                          busy || confirm !== p.name || info.head !== p.head
-                        }
-                        onClick={() =>
-                          act(async () => {
-                            const result = await api<{ url: string }>(
-                              base + "publish",
-                              {
-                                repo: confirm,
-                                head: info.head,
-                                revision: p.revision,
-                              },
-                            );
-                            setUrl(result.url);
-                          })
-                        }
-                      >
-                        <GitBranch />
-                        Publish branch
-                      </button>
-                    </>
-                  )}
-                </div>
-              )}
-            </>
-          )}
-          {info?.head && (
-            <details className="delivery">
-              <summary>Restore original source</summary>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={reset}
-                  onChange={(e) => setReset(e.target.checked)}
-                />
-                I saved my edits. Remove the working copy from future exports
-                and audits. Audit history stays available.
-              </label>
+              </div>
               <button
-                disabled={!reset || busy}
+                disabled={busy}
                 onClick={() =>
-                  act(async () => {
-                    await api(base + "restore", { head: info.head });
-                    await refresh();
-                    show(false);
-                  })
+                  act(async () =>
+                    setPreview(
+                      await api<import("./api").Scope>(
+                        exportPath + "&preview=true",
+                      ),
+                    ),
+                  )
                 }
               >
-                Restore original
+                {preview ? "Refresh ZIP preview" : "Preview ZIP contents"}
               </button>
-            </details>
+              {preview && (
+                <div className="scope-panel">
+                  <strong>
+                    {preview.paths.length} files · {preview.excluded} filtered
+                  </strong>
+                  <div className="scope-list">
+                    {preview.paths.map((path) => (
+                      <code key={path}>{path}</code>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() => act(zip)}
+              >
+                <Archive />
+                Download ZIP
+              </button>
+              <small>
+                Includes approved edits. Skips Git history, generated folders,
+                most hidden files and likely secrets. Review contents before
+                sharing.
+                {p.github && " Downloads the pinned snapshot from GitHub."}
+              </small>
+              {notice && (
+                <small className="connection-ok" role="status">
+                  {notice}
+                </small>
+              )}
+              {info?.patch && (
+                <>
+                  <details className="delivery">
+                    <summary>
+                      Review changes · {info.paths.length} files
+                    </summary>
+                    <pre>{info.patch}</pre>
+                  </details>
+                  <div className="row wrap">
+                    <button onClick={() => download(info.patch, filename)}>
+                      <Download />
+                      Save patch
+                    </button>
+                    <button
+                      onClick={() =>
+                        act(async () => {
+                          await navigator.clipboard.writeText(commands);
+                          tell("Git commands copied.");
+                        })
+                      }
+                    >
+                      <Copy />
+                      Copy Git commands
+                    </button>
+                  </div>
+                  <details className="delivery">
+                    <summary>Apply in your checkout</summary>
+                    <small>
+                      {info.prefix && (
+                        <>
+                          Patch paths include <code>{info.prefix}</code>.{" "}
+                        </>
+                      )}
+                      Place the patch at the root of a clean checkout with
+                      origin configured. Run one line at a time. Stop on errors
+                      and inspect the diff before committing.
+                    </small>
+                    <pre>{commands}</pre>
+                  </details>
+                  {p.github && (
+                    <div className="stack review-summary">
+                      <h3>Publish a new GitHub branch</h3>
+                      <code>{info.branch}</code>
+                      <small>
+                        Only the approved changes above will be committed on{" "}
+                        {p.revision?.slice(0, 10)}. This may trigger GitHub
+                        Actions. The default branch stays unchanged.
+                      </small>
+                      {!info.cli ? (
+                        <small>
+                          Install GitHub CLI, run gh auth login and restart
+                          CyberShell, or use the commands above.
+                        </small>
+                      ) : url ? (
+                        <a
+                          className="link"
+                          href={url}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Compare on GitHub and open a pull request
+                        </a>
+                      ) : (
+                        <>
+                          <label>
+                            Type {p.name} to confirm
+                            <input
+                              value={confirm}
+                              onChange={(e) => setConfirm(e.target.value)}
+                            />
+                          </label>
+                          <button
+                            disabled={
+                              busy || confirm !== p.name || info.head !== p.head
+                            }
+                            onClick={() =>
+                              act(async () => {
+                                const result = await api<{ url: string }>(
+                                  base + "publish",
+                                  {
+                                    repo: confirm,
+                                    head: info.head,
+                                    revision: p.revision,
+                                  },
+                                );
+                                setUrl(result.url);
+                              })
+                            }
+                          >
+                            <GitBranch />
+                            Publish branch
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+              {p.head && (
+                <details className="delivery">
+                  <summary>Restore original source</summary>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={reset}
+                      onChange={(e) => setReset(e.target.checked)}
+                    />
+                    I saved my edits. Remove the working copy from future
+                    exports and audits. Audit history stays available.
+                  </label>
+                  <button
+                    disabled={!reset || busy}
+                    onClick={() =>
+                      act(async () => {
+                        await api(base + "restore", {
+                          head: opened.head,
+                        }).finally(refresh);
+                        show(false);
+                      })
+                    }
+                  >
+                    Restore original
+                  </button>
+                </details>
+              )}
+            </>
           )}
           {error && <p className="warning">{error}</p>}
         </Modal>

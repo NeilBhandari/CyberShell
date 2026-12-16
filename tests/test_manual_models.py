@@ -69,7 +69,19 @@ def test_unlisted_model_exact_test_and_use(client, monkeypatch):
     req = {"provider": "chatgpt", "model": "example/unlisted-v2", "effort": "low"}
     test = "/api/runtime/test"
     assert client.post(test, json=req).status_code == 400
-    assert client.post("/api/settings", json=req).status_code == 400 and not payloads
+    assert (
+        client.post(
+            "/api/settings",
+            json=dict(
+                req,
+                configVersion=client.get("/api/state?compact=true").json()[
+                    "configVersion"
+                ],
+            ),
+        ).status_code
+        == 400
+        and not payloads
+    )
     result = client.post(test, json=dict(req, manual=True))
     assert result.is_success and len(payloads) == 1
     assert b"Connection check" in payloads[0] and b"orbit-api" not in payloads[0]
@@ -79,9 +91,24 @@ def test_unlisted_model_exact_test_and_use(client, monkeypatch):
         req["model"]
     ]
     assert (
-        client.post("/api/settings", json=dict(req, effort="high")).status_code == 400
+        client.post(
+            "/api/settings",
+            json=dict(
+                dict(req, effort="high"),
+                configVersion=client.get("/api/state?compact=true").json()[
+                    "configVersion"
+                ],
+            ),
+        ).status_code
+        == 400
     )
-    assert client.post("/api/settings", json=req).is_success
+    assert client.post(
+        "/api/settings",
+        json=dict(
+            req,
+            configVersion=client.get("/api/state?compact=true").json()["configVersion"],
+        ),
+    ).is_success
     db = client.app.state.db
     runtime.Codex(db).invoke(
         "Orchestrator", {"paths": ["cart.py"]}, db.settings(), lambda: False
@@ -153,7 +180,13 @@ def test_cloud_manual_model_when_listing_unavailable(client, monkeypatch):
     assert client.post("/api/runtime/test", json=dict(req, manual=True)).is_success
     health = client.get("/api/runtime?provider=openrouter").json()
     assert health["manual"] == [req["model"]] and not health["reachable"]
-    assert client.post("/api/settings", json=req).is_success
+    assert client.post(
+        "/api/settings",
+        json=dict(
+            req,
+            configVersion=client.get("/api/state?compact=true").json()["configVersion"],
+        ),
+    ).is_success
     monkeypatch.setattr(runtime.cloud, "_session", {})
     assert client.post("/api/keys/openrouter", json={"key": "dummy-rotated"}).is_success
     assert not client.get("/api/runtime?provider=openrouter").json().get("manual")

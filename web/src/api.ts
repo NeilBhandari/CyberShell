@@ -81,6 +81,7 @@ export type Project = {
   path: string;
   sample: boolean;
   head?: string;
+  localVersion?: string;
   backup?: string;
   pendingLocal?: string;
   github?: boolean;
@@ -148,6 +149,7 @@ export type Test = {
   cases?: Record<string, { name: string; outcome: string }>;
 };
 export type Run = {
+  scopeDigest?: string;
   brief?: boolean;
   retained?: Omit<SavedTest, "source">[];
   webCheck?: string;
@@ -160,9 +162,11 @@ export type Run = {
   project: string;
   mode: string;
   head?: string;
+  localVersion?: string;
   fix?: {
     audit: string;
     issue: string;
+    issueKey?: string;
     title: string;
     size: string;
     outcome: string;
@@ -174,6 +178,7 @@ export type Run = {
   error: string;
   calls: number;
   resumeExtra?: number | null;
+  resumeConsent?: string | null;
   duration: number;
   settings: Settings;
   findings: Finding[];
@@ -252,12 +257,22 @@ export type Run = {
   };
 };
 export type State = {
+  configVersion: string;
+  benchmarkVersion: string;
   settingsVersion: string;
   projects: Project[];
   runs: Run[];
   settings: Settings;
   skills: Record<string, string>;
 };
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
 export async function api<T>(
   path: string,
   body?: unknown,
@@ -278,7 +293,8 @@ export async function api<T>(
   );
   if (!response.ok) {
     const detail = (await response.json().catch(() => ({}))).detail;
-    throw new Error(
+    throw new ApiError(
+      response.status,
       typeof detail === "string"
         ? detail
         : (detail?.[0]?.msg ?? "Request failed. Check the local server."),
@@ -286,6 +302,14 @@ export async function api<T>(
   }
   return response.json();
 }
+export function sameSource(a: Project | Run, b: Project | Run) {
+  return (
+    (a.head ?? null) === (b.head ?? null) &&
+    (a.revision ?? null) === (b.revision ?? null) &&
+    (a.localVersion ?? null) === (b.localVersion ?? null)
+  );
+}
+
 export function download(text: string, name: string) {
   const el = document.createElement("a");
   el.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));

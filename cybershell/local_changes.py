@@ -1,8 +1,10 @@
 """Explicit local handoff. Only write already approved, existing source files."""
 
+import ctypes
 import hashlib
 import os
 import stat
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -129,13 +131,22 @@ def preflight(store, project):
         changes[name] = dict(before=before, after=after, mode=mode)
     if not changes:
         raise ValueError("No approved changes to write.")
-    preview = details(store, project)
+    preview = details(store, project, checkout=False)
     preview["paths"] = list(changes)
     preview["review"] = digest(str(root) + "\0" + head + "\0" + preview["patch"])
     return preview, changes
 
 
-def install(temp, path):
+class WriteConflict(ValueError):
+    """The destination changed, and our replacement is not in place."""
+
+
+def displaced(temp):
+    return Path(str(temp) + ".bak") if os.name == "nt" else temp
+
+
+def exchange(temp, path):
+    """Install the staged file without discarding the actual displaced file."""
     if os.name != "nt":
         original, staged = path.stat(), temp.stat()
         if (original.st_uid, original.st_gid) != (staged.st_uid, staged.st_gid) or (
@@ -144,11 +155,20 @@ def install(temp, path):
             raise ValueError(
                 "File ownership or extended attributes require manual patching."
             )
-        os.replace(temp, path)
+        libc = ctypes.CDLL(None, use_errno=True)
+        if sys.platform.startswith("linux") and hasattr(libc, "renameat2"):
+            # RENAME_EXCHANGE keeps the previous inode at temp.
+            result = libc.renameat2(-100, os.fsencode(temp), -100, os.fsencode(path), 2)
+        elif sys.platform == "darwin" and hasattr(libc, "renamex_np"):
+            result = libc.renamex_np(os.fsencode(temp), os.fsencode(path), 2)
+        else:
+            raise ValueError("Safe file exchange unavailable. Use Save patch instead.")
+        if result:
+            number = ctypes.get_errno()
+            raise OSError(number, os.strerror(number))
         return
     # ReplaceFileW preserves the destination ACL and streams. Keep a same-volume
     # fallback for Windows' partial-rename failure modes until replacement succeeds.
-    import ctypes
     from ctypes import wintypes
 
     swap = ctypes.WinDLL("kernel32", use_last_error=True).ReplaceFileW
@@ -158,42 +178,112 @@ def install(temp, path):
         ctypes.c_void_p,
     ]
     swap.restype = wintypes.BOOL
-    fallback = Path(str(temp) + ".bak")
+    fallback = displaced(temp)
     if not swap(str(path), str(temp), str(fallback), 0, None, None):
         error = ctypes.get_last_error()
         if fallback.exists() and not path.exists():
             fallback.rename(path)
         raise ctypes.WinError(error)
-    fallback.unlink(missing_ok=True)
 
 
-def replace(root, name, original, replacement, mode):
+def install(temp, path):
+    exchange(temp, path)
+
+
+def matches(path, data, mode):
+    if linked(path):
+        return False
+    st = path.stat()
+    return (
+        stat.S_ISREG(st.st_mode)
+        and st.st_nlink == 1
+        and stat.S_IMODE(st.st_mode) == mode
+        and st.st_size == len(data)
+        and path.read_bytes() == data
+    )
+
+
+def verify_journal(root, project, changes):
+    # A crash can occur between the OS exchange and verification. Never
+    # report a successful recovery while an unidentified version survives.
+    known = []
+    for name, staged in project.get("pendingFiles", {}).items():
+        path, _ = checked_path(root, name)
+        change = changes[name]
+        for basename in staged:
+            if (
+                not basename.startswith(".cybershell-")
+                or Path(basename).name != basename
+            ):
+                raise ValueError("Invalid recovery filename.")
+            temp = path.with_name(basename)
+            for candidate in {temp, displaced(temp), displaced(displaced(temp))}:
+                if not candidate.exists():
+                    continue
+                if not any(
+                    matches(candidate, change[side].encode(), change["mode"])
+                    for side in ("before", "after")
+                ):
+                    raise ValueError(
+                        f"An additional save for {name} is in {candidate.name} beside it. "
+                        "Move that file to a safe location and compare it before retrying recovery."
+                    )
+                known.append(candidate)
+    for candidate in known:
+        candidate.unlink(missing_ok=True)
+
+
+def replace(root, name, original, replacement, mode, journal):
     path, _ = checked_path(root, name)
-    # Same directory keeps the rename on a single volume.
+    content = replacement.encode()
     temp = None
     try:
         with tempfile.NamedTemporaryFile(
             dir=path.parent, prefix=".cybershell-", delete=False
         ) as stream:
             temp = Path(stream.name)
-            stream.write(replacement.encode())
+            stream.write(content)
             stream.flush()
             os.fsync(stream.fileno())
         temp.chmod(mode)
         if read(root, name) != (original, mode):
-            raise ValueError(
-                f"{name} changed before writing. No further files were replaced."
+            raise WriteConflict(
+                f"{name} changed before writing. Your edit was preserved."
             )
+        journal(name, temp)
         install(temp, path)
-        temp = None
+        old = displaced(temp)
+        temp = None  # The exchanged file is now user data, never blindly unlink it.
+        if matches(old, original.encode(), mode):
+            old.unlink()
+            return
+        # Another writer saved after the last check. Exchange back only if our
+        # version is still installed. Also verify what the second swap displaced.
+        if matches(path, content, mode):
+            exchange(old, path)
+            old = displaced(old)
+            if matches(old, content, mode):
+                old.unlink()
+                raise WriteConflict(
+                    f"{name} was saved during the write. The editor's version was restored."
+                )
+        raise ValueError(
+            f"Concurrent saves on {name}. Preserve the additional version in {old.name}."
+        )
     finally:
-        if temp is not None:
-            temp.unlink(missing_ok=True)
+        if temp is not None and temp.exists() and matches(temp, content, mode):
+            temp.unlink()
 
 
 def write_batch(store, project, backup, *, undo, recover=False):
     root = root_for(project)
     changes = backup["files"]
+    if recover:
+        verify_journal(root, project, changes)
+    # Interrupted Apply needs only paths whose replacement might have begun.
+    # A rollback always restores the whole original batch.
+    if recover and project.get("head") and "pendingPaths" in project:
+        changes = {name: changes[name] for name in project["pendingPaths"]}
     src, dst = ("after", "before") if undo else ("before", "after")
     todo = []
     for name, change in changes.items():
@@ -207,19 +297,41 @@ def write_batch(store, project, backup, *, undo, recover=False):
         todo.append(name)
     # Commit a recovery marker and the exact pre-write bytes before touching disk.
     key = backup["head"]
-    pending = dict(project, pendingLocal=key)
+    pending = dict(project, pendingLocal=key, pendingFiles={})
+    if not undo:
+        pending["pendingPaths"] = []
     store.batch(("local_backup", key, backup), ("project", project["id"], pending))
     done = []
+    uncertain = None
+
+    def journal(name, temp):
+        nonlocal uncertain
+        if name not in done:
+            uncertain = name
+            if not undo:
+                pending["pendingPaths"] = [*done, name]
+        pending["pendingFiles"].setdefault(name, []).append(temp.name)
+        store.put("project", project["id"], pending)
+
     try:
         for name in todo:
             change = changes[name]
-            replace(root, name, change[src], change[dst], change["mode"])
+            try:
+                replace(root, name, change[src], change[dst], change["mode"], journal)
+            except WriteConflict:
+                uncertain = None
+                raise
             done.append(name)
+            uncertain = None
         for name, change in changes.items():
             if read(root, name) != (change[dst], change["mode"]):
                 raise ValueError(f"{name} was edited during the write.")
         updated = dict(project)
+        if not (recover and updated.get("head")):
+            updated["localVersion"] = os.urandom(12).hex()
         updated.pop("pendingLocal", None)
+        updated.pop("pendingPaths", None)
+        updated.pop("pendingFiles", None)
         if undo:
             updated.pop("backup", None)
             if backup.get("previous"):
@@ -242,21 +354,31 @@ def write_batch(store, project, backup, *, undo, recover=False):
         docs = [("project", project["id"], updated), ("run", key, run)]
         if undo and not updated.get("head"):
             docs.extend(reopened(store, key))
+        docs.extend(issues.superseded(store, updated))
         store.batch(*docs)
-    except Exception:
-        # Undo a partial write only where the destination still contains our bytes.
+    except Exception as failure:
+        # Never roll back an untouched editor save. Keep uncertain operations
+        # in the recovery journal when the OS cannot confirm their outcome.
         try:
+            if not undo:
+                pending["pendingPaths"] = done + ([uncertain] if uncertain else [])
+                store.put("project", project["id"], pending)
             for name in reversed(done):
                 change = changes[name]
-                replace(root, name, change[dst], change[src], change["mode"])
-            for name in todo:
+                replace(root, name, change[dst], change[src], change["mode"], journal)
+            verify_journal(root, pending, changes)
+            for name in done + ([uncertain] if uncertain else []):
                 change = changes[name]
                 if read(root, name) != (change[src], change["mode"]):
                     raise ValueError("Destination changed unexpectedly.")
-            store.put("project", project["id"], project)
+            if not undo:
+                store.discard_failed_apply(project, key)
+            else:
+                store.put("project", project["id"], project)
         except Exception as exc:
             raise ValueError(
                 "Write interrupted. The backup is saved. Open Repositories to recover."
+                + (" " + str(failure) if type(failure) is ValueError else "")
             ) from exc
         raise
     return dict(count=len(changes), backup=updated.get("backup"), outcome=outcome)

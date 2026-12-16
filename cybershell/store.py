@@ -59,6 +59,17 @@ class Store:
                 )
             ]
 
+    def discard_failed_apply(self, project, key):
+        """Restore the prior project and remove only this aborted attempt's backup."""
+        with self.lock, self.db:
+            self.db.execute(
+                "DELETE FROM docs WHERE kind='local_backup' AND id=?", (key,)
+            )
+            self.db.execute(
+                "INSERT OR REPLACE INTO docs VALUES ('project',?,?)",
+                (project["id"], json.dumps(project)),
+            )
+
     def settings(self):
         return Settings.model_validate(self.get("config", "active", {}))
 

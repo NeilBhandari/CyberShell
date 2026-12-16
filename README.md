@@ -121,6 +121,8 @@ The GitHub importer accepts archives up to 16 MiB compressed and 80 MiB expanded
 3. Regressions appear in **Findings** with the original title, audit and finding ID. Model suspicions need human verification. CyberShell withholds failed candidates. Retry from the original finding to include the last rejected attempt’s feedback.
 4. Review the before and after code in **Patches**. **Apply to working copy** makes the change visible in the repository browser, subsequent audits and exports. Run a new audit before fixing another finding. A separate Deep audit proposal still only unlocks its individual patch on approval.
 
+If you see **Open existing fix**, there’s already a paused fix or a proposal waiting for review for this issue. Open it to pick up where you left off. Approving a change or finishing a new audit on different source retires outdated proposals.
+
 In **Patches**, switch between the original and edited snippets or open **Unified diff** to see nearby lines. Check the baseline and regression results before approving. After approval you can download the patch and a pull request description with the file, finding, audit and test outcomes.
 
 ## Apply fixes to a local folder
@@ -130,13 +132,17 @@ In **Patches**, switch between the original and edited snippets or open **Unifie
 3. CyberShell compares the audited files against their original byte hashes, saves a backup in the local SQLite database, then replaces the affected files. Check the working tree and run your own tests. CyberShell leaves Git staging, commits and pushes to you.
 4. Select **Roll back** on the success screen or **Roll back last apply** in Repositories. The backup survives restarts. Rollback stops if an affected file changed after the write. If you have already approved another working copy, export or apply that copy first. To discard a pending copy after saving it, use **Export → Restore original source**.
 
-After an interrupted write, use **Recover local files** to restore the saved originals. If another program changed a target, preserve those edits separately before reconciling it. Audits from versions without byte hashes require a fresh audit and fix for direct writes. You can still save the existing patch. Samples and GitHub imports have no local apply action.
+If you save a file while CyberShell is replacing it, CyberShell checks the version it actually displaced. If there’s a conflict, it tries to restore your save. After an interruption, open **Repositories → Recover local files**. If it names an extra file, move it somewhere safe and compare it with your copy before retrying. Each file is replaced separately. Use **Save patch** if your filesystem can’t safely exchange files.
+
+After you apply, roll back or restore a copy, check the banner in **Findings**. It tells you when the last audit covered an older copy. **Review Quick audit** opens the setup so you can run a fresh local check. Changes made outside CyberShell still need a fresh audit.
+
+Audits from versions without byte hashes require a fresh audit and fix for direct writes. You can still save the existing patch. Samples and GitHub imports have no local apply action.
 
 ## Export and publish
 
-Use **Repositories → Export** to download a source ZIP. Exports omit Git history, most hidden files, common build trees, links, likely secrets and unsupported binaries. Filtering can omit required files or miss sensitive content. Review the ZIP before sharing. Limits are 16 MiB per file and 80 MiB total. GitHub ZIP export fetches the pinned archive again.
+Use **Repositories → Export** to download a source ZIP. Exports omit Git history, most hidden files, common build trees, links, likely secrets and unsupported binaries. Filtering can omit required files or miss sensitive content. Review the ZIP before sharing. Limits are 16 MiB per file and 80 MiB total. GitHub ZIP export fetches the pinned archive again. If CyberShell can’t read a folder, or an approved edit would be omitted or renamed, export stops.
 
-For approved edits, **Save patch** downloads a cumulative diff. Use **Copy Git commands** to apply it to a matching clean checkout. Check the staged diff and run project tests before committing. For local imports this preserves the original history and files that ZIP export skips.
+For approved edits, **Save patch** downloads a cumulative diff. Run the commands from **Copy Git commands** at the root of a matching clean checkout. If you imported a subfolder, both individual and cumulative patches include the path from the Git root. Check the staged diff and run project tests before committing. For local imports this preserves the original history and files that ZIP export skips.
 
 For a public GitHub import with write access, install [GitHub CLI](https://cli.github.com/), run `gh auth login` and restart CyberShell. Inspect the changes and type the displayed owner/repository to publish. CyberShell verifies original file contents, creates a [tree](https://docs.github.com/en/rest/git/trees) and [commit](https://docs.github.com/en/rest/git/commits) based on the imported commit and requests a [new branch](https://docs.github.com/en/rest/git/refs) named `cybershell/<copy-id>`. Publishing may trigger repository workflows. Open the returned comparison to review or create a pull request yourself. There is no automatic merge, force push or deployment.
 
@@ -204,6 +210,10 @@ Enable **Settings → Secondary reviewer** for a second opinion. Choose any supp
 | Standard | Quick plus planning, selected specialists, test generation and evidence review | Up to 7 attempts |
 | Deep | Standard plus broader performance eligibility and QA patch proposals, with optional regression runs | Up to 7 attempts |
 | Solo benchmark | One independent Luna review without local findings | 1 attempt |
+
+Check the models and reasoning effort before you start. Role overrides and a second reviewer can send parts of the audit to different models. If you change a key or CLI selection, update a detected CLI or restart the server, a pending approval may expire. Paused runs keep their original model settings and ask you to review the connection again when needed.
+
+If you’re editing **Settings** in two tabs, the first save wins. The other tab keeps your draft visible. Copy any edits you want to keep before selecting **Reload saved settings**.
 
 The default is **GPT-6 Luna** (`gpt-6-luna`) at **low** reasoning effort. Choose a different listed model in Settings. Changes apply to future audits. An unsupported model or effort pauses a run. CyberShell never switches to a paid provider automatically. The Usage view and Markdown report distinguish the requested model from the model reported by the service. An unexpected ID stops the run. OpenRouter can return the [canonical slug listed for the selected model](https://openrouter.ai/docs/guides/overview/models). CyberShell records both IDs in that case. If the adapter receives no ID, the result is labeled unverified. The ChatGPT connection uses your ChatGPT account allowance. A user-selected model or higher effort may use more of it.
 

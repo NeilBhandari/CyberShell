@@ -11,7 +11,7 @@ from pathlib import Path
 from . import languages
 from .dependencies import unpinned
 from .languages import TYPES as TYPES
-from .scope import check_link, filtered
+from .scope import check_link, filtered, traversal_error
 
 SKIP = {
     "node_modules",
@@ -175,7 +175,9 @@ def scope_id(hashes):
 def snapshot(root, *, disk_hashes=None, include_untracked=False):
     def entries():
         seen = 0
-        for folder, dirs, names in os.walk(root, followlinks=False):
+        for folder, dirs, names in os.walk(
+            root, followlinks=False, onerror=traversal_error
+        ):
             base = Path(folder)
             dirs[:] = sorted(
                 d

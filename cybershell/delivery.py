@@ -14,13 +14,15 @@ from pathlib import Path
 from . import github
 from .engine import unified
 from .runtime import clean_env
-from .scope import check_link, filtered
+from .scope import check_link, checkout_prefix, filtered, traversal_error
 from .snapshot import SKIP, linked, project_source, redact, repository
 
 
 def local_entries(root):
     count = 0
-    for folder, dirs, names in os.walk(root, followlinks=False):
+    for folder, dirs, names in os.walk(
+        root, followlinks=False, onerror=traversal_error
+    ):
         base = Path(folder)
         dirs[:] = [
             d
@@ -70,9 +72,20 @@ def export_zip(store, project):
     output = io.BytesIO()
     omitted = 0
     seen = set()
+    expected = {p.casefold(): p for p in edits}
+    if len(expected) != len(edits):
+        raise ValueError(
+            "Approved filenames differ only by case. Resolve the conflict before exporting."
+        )
+    emitted = set()
     remaining = 80 * 1024 * 1024
     with zipfile.ZipFile(output, "w") as archive:
         for path, opener, executable in entries:
+            target = expected.get(path.casefold())
+            if target and (target != path or target in emitted):
+                raise ValueError(
+                    f"Conflicting filename for {target}. Check spelling and case before exporting."
+                )
             parts = path.split("/")
             if (
                 any(
@@ -143,20 +156,54 @@ def export_zip(store, project):
             entry.create_system = 3
             entry.external_attr = (0o100755 if executable else 0o100644) << 16
             archive.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED)
-        if not seen or any(p.casefold() not in seen for p in edits):
+            if path in edits:
+                emitted.add(path)
+        if not seen or emitted != set(edits):
             raise ValueError(
                 "Cannot export all approved files. Download your patch instead."
             )
     return output.getvalue(), omitted + stats["excluded"]
 
 
-def details(store, project):
+def patch_prefix(project):
+    if project.get("github") or project.get("sample"):
+        return ""
+    prefix = checkout_prefix(Path(project["path"]))
+    if prefix != project.get("gitPrefix", prefix):
+        raise ValueError(
+            "Git root changed. Verify the original checkout before exporting a patch."
+        )
+    if prefix and (
+        not re.fullmatch(r"[\w ./@+()\[\],&=-]+", prefix) or redact(prefix) != prefix
+    ):
+        raise ValueError(
+            "This subfolder cannot be represented safely in a patch. Import the Git root instead."
+        )
+    return prefix
+
+
+def individual_patch(project, patch):
+    prefix = patch_prefix(project)
+    path = patch["path"]
+    header = f"--- a/{path}\n+++ b/{path}\n"
+    if not patch["diff"].startswith(header):
+        raise ValueError("Patch header does not match the reviewed file.")
+    return (
+        f"--- a/{prefix}{path}\n+++ b/{prefix}{path}\n" + patch["diff"][len(header) :]
+    )
+
+
+def details(store, project, *, checkout=True):
     head = project.get("head")
     edits = store.get("copy", head, {})
-    patch = "".join(unified(p, e["base"], e["text"]) for p, e in sorted(edits.items()))
+    prefix = patch_prefix(project) if checkout and edits else ""
+    patch = "".join(
+        unified(prefix + p, e["base"], e["text"]) for p, e in sorted(edits.items())
+    )
     return dict(
         head=head,
         patch=patch,
+        prefix=prefix,
         paths=sorted(edits),
         branch="cybershell/" + head if head else "",
         cli=bool(project.get("github") and shutil.which("gh")),

@@ -181,37 +181,53 @@ def probe(path):
         return match[1]
 
 
-def discover(tool, refresh=False, excluded=()):
+def _eligible(tool, excluded):
     if tool not in TOOLS:
         raise ValueError("Unknown CLI")
     override = os.getenv("CYBERSHELL_" + tool.upper() + "_CLI")
     paths = [(Path(override), "Override")] if override else candidates(tool)
-    choices = []
     seen = set()
+    for path, source in paths:
+        try:
+            if not local_path(path) or (
+                os.name == "nt" and path.suffix.lower() != ".exe"
+            ):
+                continue
+            if not path.is_file() or not os.access(path, os.X_OK):
+                continue
+            resolved = path.resolve(strict=True)
+            if not local_path(resolved) or resolved in seen:
+                continue
+            if any(
+                resolved.is_relative_to(root) or path.is_relative_to(root)
+                for root in excluded
+            ):
+                continue
+            if not override and (
+                resolved.is_relative_to(ROOT) or resolved.parent == Path.cwd()
+            ):
+                continue
+            seen.add(resolved)
+            st = resolved.stat()
+            signature = (st.st_mtime_ns, st.st_size, st.st_ino)
+            yield resolved, source, signature
+        except (OSError, ValueError, RuntimeError):
+            continue
+
+
+def signatures(tool, store):
+    """Notice installation changes without running any CLI during workspace reads."""
+    return sorted(
+        (os.path.normcase(str(path)), signature)
+        for path, _, signature in _eligible(tool, _excluded(store))
+    )
+
+
+def discover(tool, refresh=False, excluded=()):
+    choices = []
     with _LOCK:
-        for path, source in paths:
+        for resolved, source, signature in _eligible(tool, excluded):
             try:
-                if not local_path(path) or (
-                    os.name == "nt" and path.suffix.lower() != ".exe"
-                ):
-                    continue
-                if not path.is_file() or not os.access(path, os.X_OK):
-                    continue
-                resolved = path.resolve(strict=True)
-                if not local_path(resolved) or resolved in seen:
-                    continue
-                if any(
-                    resolved.is_relative_to(root) or path.is_relative_to(root)
-                    for root in excluded
-                ):
-                    continue
-                if not override and (
-                    resolved.is_relative_to(ROOT) or resolved.parent == Path.cwd()
-                ):
-                    continue
-                seen.add(resolved)
-                st = resolved.stat()
-                signature = (st.st_mtime_ns, st.st_size, st.st_ino)
                 old, stamp, version = _cache.get(resolved, (None, 0, None))
                 if refresh or old != signature or time.monotonic() - stamp > 60:
                     version = probe(resolved)
@@ -230,13 +246,16 @@ def discover(tool, refresh=False, excluded=()):
     return sorted(choices, key=lambda c: version_key(c["version"]), reverse=True)
 
 
-def inventory(tool, store=None, *, refresh=False):
-    excluded = (
+def _excluded(store):
+    return (
         [Path(p["path"]) for p in store.all("project") if p.get("path")]
         if store
         else []
     )
-    choices = discover(tool, refresh, excluded)
+
+
+def inventory(tool, store=None, *, refresh=False):
+    choices = discover(tool, refresh, _excluded(store))
     locked = bool(os.getenv("CYBERSHELL_" + tool.upper() + "_CLI"))
     pin = store.get("cli", tool, "") if store and not locked else ""
     selected = next((c for c in choices if not pin or c["id"] == pin), None)

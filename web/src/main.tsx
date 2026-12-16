@@ -6,7 +6,8 @@ import {
 } from "./ReviewTools";
 import { ModelFields, UsageModels, listed } from "./ModelFields";
 import { Workspace, ExportButton } from "./Actions";
-import { destination, paid } from "./api";
+import { ApiError, paid, sameSource } from "./api";
+import { ModelDestinations } from "./ModelDestinations";
 import { Activity } from "./Activity";
 import { CliVersions } from "./CliVersions";
 import { ConnectionPanel, SecondReviewer } from "./ConnectionPanel";
@@ -101,7 +102,7 @@ function App() {
     [busy, wait] = useState(false);
   const [collapsed, collapse] = useState(false),
     [mobile, mobileNav] = useState(false),
-    [draft, edit] = useState<Settings>(),
+    [draft, setDraft] = useState<Settings>(),
     [q, search] = useState("");
   const [project, choose] = useState(""),
     [mode, select] = useState("Standard"),
@@ -149,6 +150,21 @@ function App() {
     };
   }, [project, modal]);
   const requestId = useRef(0);
+  const [staleDraft, setStaleDraft] = useState(false);
+  const baseVersion = useRef("");
+  const dirty = useRef(false);
+  const editingRoute = useRef(route);
+  const edit = (value: Settings) => {
+    dirty.current = true;
+    setDraft(value);
+  };
+  const resetDraft = (source: State) => {
+    baseVersion.current = source.configVersion;
+    editingRoute.current = route;
+    dirty.current = false;
+    setStaleDraft(false);
+    setDraft(structuredClone(source.settings));
+  };
   const [loadError, setLoadError] = useState("");
   const refresh = async () => {
     const id = ++requestId.current;
@@ -319,8 +335,20 @@ function App() {
     };
   }, [running]);
   useEffect(() => {
-    if (data) edit(structuredClone(data.settings));
-  }, [route, data?.settingsVersion]);
+    if (!data) return;
+    if (
+      dirty.current &&
+      editingRoute.current === route &&
+      data.configVersion !== baseVersion.current
+    ) {
+      setStaleDraft(true);
+      return;
+    }
+    resetDraft(data);
+  }, [route, !!data, data?.configVersion]);
+  useEffect(() => {
+    if (recheck) refresh();
+  }, [recheck]);
   if (!data || !draft)
     return (
       <div className="splash">
@@ -381,6 +409,10 @@ function App() {
       ) === i,
   );
   const findings = latest.flatMap(active);
+  const outdated = latest.filter((r) => {
+    const project = projects.find((p) => p.id === r.project);
+    return project && !sameSource(project, r);
+  });
   const enabled = Object.values(profiles).filter((p) => p.enabled).length;
   const current = projects.find((p) => p.id === project);
   const newAudit = (id?: string) => {
@@ -392,7 +424,7 @@ function App() {
     open("New audit");
   };
   const agent = (role: string) => {
-    edit(structuredClone(settings));
+    resetDraft(data);
     open(role);
   };
   const run = async (fn: () => Promise<void>) => {
@@ -402,6 +434,7 @@ function App() {
       await fn();
       await refresh();
     } catch (e) {
+      if (e instanceof ApiError && e.status === 409) await refresh();
       fail((e as Error).message);
     } finally {
       wait(false);
@@ -420,6 +453,7 @@ function App() {
               project: benchmarkProject,
               mode: bench,
               benchmark: true,
+              settingsVersion: data.benchmarkVersion,
               consent: bench !== "Quick",
             }
           : {
@@ -443,10 +477,27 @@ function App() {
     });
   const save = () =>
     run(async () => {
-      await api("settings", draft);
+      await api("settings", { ...draft, configVersion: baseVersion.current });
+      dirty.current = false;
       open("");
       notify("Settings saved for future audits");
     });
+  const conflict = staleDraft && (
+    <div className="warning reconnect" role="alert">
+      <span>
+        Settings changed in another tab. Your unsaved changes are still shown.
+        Reloading will discard them.
+      </span>
+      <button
+        onClick={() => {
+          resetDraft(data);
+          fail("");
+        }}
+      >
+        Reload saved settings
+      </button>
+    </div>
+  );
   const local = draft.provider !== "chatgpt";
   const fields = (role?: string) => {
     const value = role ? draft.profiles[role] : draft;
@@ -773,6 +824,7 @@ function App() {
                   className="primary"
                   disabled={
                     busy ||
+                    staleDraft ||
                     !draft.model ||
                     (!!draft.secondary && !draft.secondary.model)
                   }
@@ -838,7 +890,34 @@ function App() {
                 </button>
               </div>
             )}
-            {error && !modal && <p className="warning">{error}</p>}
+            {error && !modal && !staleDraft && (
+              <p className="warning">{error}</p>
+            )}
+            {!modal && page === "Settings" && conflict}
+            {!detail &&
+              (page === "Overview" ||
+                (page === "Findings" && !route.startsWith("History/"))) &&
+              outdated.map((r) => (
+                <div
+                  className="warning reconnect"
+                  key={r.project}
+                  role="status"
+                >
+                  <span>
+                    <strong>{r.name}</strong> · Findings reflect an older source
+                    version. The current copy hasn’t been checked yet.
+                  </span>
+                  <button
+                    disabled={!!running}
+                    onClick={() => {
+                      newAudit(r.project);
+                      select("Quick");
+                    }}
+                  >
+                    Review Quick audit
+                  </button>
+                </div>
+              ))}
             {source ? (
               <Source key={source.id} project={source} route={route} />
             ) : detail?.brief ? (
@@ -1352,17 +1431,12 @@ function App() {
                     </p>
                     {mode !== "Quick" && (
                       <p>
-                        {destination(settings)} may receive paths, masked
-                        excerpts and findings
+                        Models listed below may receive paths, masked excerpts
+                        and findings
                         {tests || javaCheck || webCheck !== "off"
                           ? " with test results"
                           : ""}
-                        .{" "}
-                        {settings.secondary &&
-                          "The second reviewer at " +
-                            destination(settings.secondary) +
-                            " may receive the same verification evidence."}{" "}
-                        Each call uses a subset selected during the audit.
+                        . Each call uses a subset selected during the audit.
                       </p>
                     )}
                     {tests && (
@@ -1383,6 +1457,9 @@ function App() {
                   <small>Checking eligible files…</small>
                 )}
                 {mode !== "Quick" && (
+                  <ModelDestinations settings={settings} mode={mode} />
+                )}
+                {mode !== "Quick" && (
                   <label className="check">
                     <input
                       type="checkbox"
@@ -1393,11 +1470,7 @@ function App() {
                     {current?.revision
                       ? " (" + current.revision.slice(0, 8) + ")"
                       : ""}{" "}
-                    to {destination(settings)}
-                    {settings.secondary &&
-                      " and the secondary reviewer " +
-                        destination(settings.secondary)}
-                    .
+                    to the models listed above.
                   </label>
                 )}
                 <button
@@ -1618,13 +1691,18 @@ function App() {
               roles[modal] && (
                 <>
                   {fields(modal)}
-                  <button className="primary" disabled={busy} onClick={save}>
+                  {conflict}
+                  <button
+                    className="primary"
+                    disabled={busy || staleDraft}
+                    onClick={save}
+                  >
                     Save agent
                   </button>
                 </>
               )
             )}
-            {error && <p className="warning">{error}</p>}
+            {error && !staleDraft && <p className="warning">{error}</p>}
           </Modal>
         )}
         {notice && (

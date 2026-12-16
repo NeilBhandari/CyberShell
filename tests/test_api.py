@@ -49,9 +49,31 @@ def test_lifecycle(tmp_path):
         )
         settings = client.get("/api/state").json()["settings"]
         settings["profiles"]["QA"]["guidance"] = "Check rounding."
-        assert client.post("/api/settings", json=settings).status_code == 200
+        assert (
+            client.post(
+                "/api/settings",
+                json=dict(
+                    settings,
+                    configVersion=client.get("/api/state?compact=true").json()[
+                        "configVersion"
+                    ],
+                ),
+            ).status_code
+            == 200
+        )
         settings["parallel"] = 99
-        assert client.post("/api/settings", json=settings).status_code == 422
+        assert (
+            client.post(
+                "/api/settings",
+                json=dict(
+                    settings,
+                    configVersion=client.get("/api/state?compact=true").json()[
+                        "configVersion"
+                    ],
+                ),
+            ).status_code
+            == 422
+        )
         assert (
             client.get("/api/state").json()["settings"]["profiles"]["QA"]["guidance"]
             == "Check rounding."

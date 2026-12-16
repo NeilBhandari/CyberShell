@@ -56,7 +56,7 @@ def current(store, run):
     project = store.get("project", run["project"])
     files, hashes, summary = project_source(store, project)
     if hashes != run["hashes"] or any(
-        project.get(k) != run.get(k) for k in ("head", "revision")
+        project.get(k) != run.get(k) for k in ("head", "revision", "localVersion")
     ):
         raise ValueError("Source changed since this audit. Run a fresh audit first.")
     return project, files, summary
@@ -103,10 +103,36 @@ def start_fix(store, parent, issue, req):
         ),
         persist=False,
     )
+    jobs = store.all("run")
+    key = issues.key_for(parent, f)
+    for job in jobs:
+        info = job.get("fix")
+        if (
+            info
+            and job["project"] == parent["project"]
+            and (
+                info.get("issueKey") == key
+                or (info["audit"] == parent["id"] and info["issue"] == issue)
+            )
+            and (
+                job["state"] == "Paused"
+                or (
+                    job["state"] == "Completed"
+                    and any(p["state"] == "Pending" for p in job["patches"])
+                )
+            )
+            and job.get("head") == parent.get("head")
+            and job.get("revision") == parent.get("revision")
+            and job.get("localVersion") == parent.get("localVersion")
+            and job["hashes"] == parent["hashes"]
+        ):
+            raise ValueError(
+                f"An existing fix needs review. Open audit {job['id']} before starting another."
+            )
     prior = next(
         (
             job
-            for job in store.all("run")
+            for job in jobs
             if job.get("fix")
             and job["fix"]["audit"] == parent["id"]
             and job["fix"]["issue"] == issue
@@ -235,6 +261,7 @@ def promote(store, r):
         ("run", parent["id"], parent),
         issues.record(store, parent, f, "Fix approved", via=r["id"]),
         ("run", r["id"], r),
+        *issues.superseded(store, project, approving=r["id"]),
     )
 
 

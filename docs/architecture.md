@@ -56,6 +56,21 @@ Each model invocation has an ephemeral thread. SQLite holds plan decisions, file
 
 At startup a queued or running audit becomes paused. Resume rebuilds the snapshot, checks hashes and replays completed node outputs without spending another invocation on them. An interrupted invocation may already have consumed usage. The app reserves an attempt before dispatch. Failed tasks need remaining allowance or a user-approved extension. A full 24-attempt budget and fixed benchmark budgets cannot be extended. Cancellation stops subsequent work and signals active subprocesses. Local filesystem calls and CLI preflight checks may finish first.
 
+## Approvals and source versions
+
+Clients read the following opaque values from `GET /api/state`. A 409 means the client should refresh and let the operator review the change before trying again.
+
+| Operation | Value to send |
+| --- | --- |
+| Save settings | Include `configVersion` with the settings in `POST /api/settings`. The server checks it before and after model validation. |
+| Start a model audit or fix | Pass `settingsVersion` from the reviewed state. Quick audits run locally without this approval. |
+| Run a model benchmark | Pass the state’s `benchmarkVersion` as `settingsVersion`. Benchmarks have a fixed profile. |
+| Resume a paused model run | If the run has `resumeConsent`, review its original models and current connections and send that value as `connectionConsent`. |
+
+The connection check uses a server session identifier, counters for credential and CLI changes, and the paths, sizes, modification times and file identifiers of eligible CLI installations. Reading workspace state never runs a CLI version probe. A change to any eligible installation can require a new approval even if another version is pinned. Changes to a sign-in outside CyberShell that leave the installation unchanged may go undetected.
+
+`localVersion` changes when CyberShell applies or rolls back local files. The UI also compares the working copy and imported revision. A matching issue needs the same audited file hashes to reuse a pending fix. A fresh completed audit retires proposals based on different source in the same database transaction as the new report.
+
 ## Context and adapters
 
 - `scope.py` combines tracked paths, optional non-ignored untracked files and nested Git-style repository exclusions. It runs read-only Git index enumeration with hooks and filesystem monitors disabled. Local changes, audit intake and ZIP export share these exclusions.
@@ -69,11 +84,11 @@ At startup a queued or running audit becomes paused. Resume rebuilds the snapsho
 - `runtime.py` contains the Codex adapter and Markdown registry. An adapter implements `invoke(role, context, settings, stop)` and returns a schema-validated result and reported usage. The default uses Codex. Optional cloud connections in `cloud.py` share the same output schemas and enforce fixed provider destinations. Tests inject controlled adapters. User guidance cannot change the scheduler's execution permissions.
 - `languages.py` chooses the parser and file coverage label. `code_checks.py` walks syntax trees and `sql_checks.py` reads SQL statements. `rules.py` provides source-free descriptions shared by the scope preview, findings and evidence exports.
 - `tools.py` normalizes supplied Trivy results into reported findings, matching relative targets. It runs pytest only in a locally built Docker image, passes no project mount, and compares hashed node IDs and case outcomes. Each optional Java, web or Python runner uses a separate container. `javac.py` accepts diagnostics for known input paths and source lines only. The pytest plugin refuses incomplete or oversized evidence. CI builds the versioned image and exercises a deterministic failing-to-passing fixture.
-- `local_changes.py` prepares the cumulative diff for an approved local copy and checks it against the audit's on-disk byte hashes. A separate confirmation saves a SQLite backup and recovery marker before replacing files. Successful writes detach the working copy. Rollback checks the current bytes before restoring the preceding version and reopening affected findings.
+- `local_changes.py` prepares the cumulative diff for an approved local copy and checks it against the audit's on-disk byte hashes. A separate confirmation saves a SQLite backup and recovery marker before replacing files. The journal tracks staged filenames and the files touched so far. Apply and rollback verify the displaced bytes after each file exchange. Recovery stops if the journal contains an unrecognized version. Successful writes detach the working copy. Rollback checks the current bytes before restoring the preceding version and reopening affected findings.
 - `fixes.py` stages one anchored edit in an isolated SQLite copy and compares local findings before and after the edit. The original agent and optional second reviewer receive the same evidence in separate calls. New observations carry the parent audit and issue ID. Approval checks the source hashes again and atomically advances the project copy and both run records.
 - `issues.py` derives a stable issue key from the repository, path, role, title and source anchor. Python observations also use enclosing symbols when available. Each action records the originating audit and finding. Decisions use version checks and source validation, with expiry evaluated on read.
 - `storage.py` calculates record counts and sizes for a cleanup preview. Confirmation rechecks the selected content digest before one SQLite transaction. Age-based pruning follows active copies, original findings, paused baselines and local backup chains. The web app requests compact run summaries, pages through history in groups of 15 and loads full evidence for a selected audit.
-- `delivery.py` packages filtered ZIPs and cumulative diffs. Confirmed GitHub publication verifies each original blob and requests a new branch only. Publication uses GitHub API requests through the GitHub CLI.
+- `delivery.py` checks that ZIPs include every approved path with its exact spelling. It prefixes individual and cumulative patches with the imported folder’s path from the Git root. Confirmed GitHub publication verifies each original blob and requests a new branch only. Publication uses GitHub API requests through the GitHub CLI.
 - `api.py` exposes the single-user service. The browser reads state snapshots and subscribes to the active run over server-sent events. It posts typed requests to start, cancel, resume or review work. Reports are generated from the persisted run. The UI never stores a provider key.
 
 Review the [trust boundaries and role matrix](../SECURITY.md) before using proprietary source.

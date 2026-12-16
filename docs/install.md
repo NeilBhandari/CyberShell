@@ -22,6 +22,8 @@ For your own projects, [connect a model](../README.md#connect-a-model) or stay w
 | Port already in use | Check the original terminal. If another program owns the port, try `python start.py --port 8720 --open`. |
 | Cannot lock workspace | Use the existing server or stop it before restarting. Check folder permissions. A leftover lock file is normal. Deleting it during a run can break the lock. |
 | Server offline | Restart the server using the same database and port. Click **Retry connection**. Check the audit status before repeating any action whose response was lost. |
+| Local write interrupted | Open **Repositories → Recover local files**. If CyberShell names a file beside the original, move that file to a safe folder and compare the two versions before retrying. Keep the workspace database until recovery finishes. |
+| Settings changed in another tab | Copy the changes you still want to make. Choose **Reload saved settings**, check the saved call limit and reapply your changes. |
 | Audit interrupted | After an unexpected exit, open the paused audit and review the budget before resuming. A request in flight may have consumed usage. An intentional shutdown requests cancellation of active work. |
 
 ## Upgrade

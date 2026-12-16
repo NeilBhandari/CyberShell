@@ -42,7 +42,14 @@ from . import (
 )
 from .engine import Engine, create, identifier, resume_extra
 from .explanations import explanation
-from .fixes import FixEngine, FixRequest, is_dependency, promote, size, start_fix
+from .fixes import (
+    FixEngine,
+    FixRequest,
+    is_dependency,
+    promote,
+    size,
+    start_fix,
+)
 from .languages import language
 from .models import (
     ROOT,
@@ -63,6 +70,7 @@ from .runtime import (
     status,
     validate,
 )
+from .scope import checkout_prefix
 from .snapshot import digest, project_source, redact, repository, scope_id, snapshot
 from .store import Store
 from .tools import trivy
@@ -116,6 +124,11 @@ class Decision(Strict):
 
 class Resume(Strict):
     extra: int = Field(default=0, ge=0, le=10)
+    connectionConsent: str | None = None
+
+
+class SettingsWrite(Settings):
+    configVersion: str = Field(exclude=True)
 
 
 def version(settings):
@@ -128,6 +141,7 @@ def public(run, records=None):
         for k, v in run.items()
         if k not in ("results", "hashes", "diskHashes", "advisories")
     }
+    result["scopeDigest"] = scope_id(run.get("hashes", {}))
     if run.get("state") == "Paused":
         result["resumeExtra"] = resume_extra(run)
     if run.get("retained"):
@@ -171,6 +185,7 @@ def workspace_runs(runs, records, focus="", history=-1):
                 "project",
                 "mode",
                 "head",
+                "localVersion",
                 "started",
                 "state",
                 "calls",
@@ -189,6 +204,9 @@ def workspace_runs(runs, records, focus="", history=-1):
         }
         row.update(
             brief=True,
+            scopeDigest=scope_id(run.get("hashes", {}))
+            if include or run.get("fix")
+            else None,
             events=run["events"][-12:] if index < 12 else [],
             settings={k: run["settings"].get(k) for k in ("calls", "provider")},
             patches=[dict(state=p["state"]) for p in run["patches"]],
@@ -200,7 +218,9 @@ def workspace_runs(runs, records, focus="", history=-1):
             strategy="",
         )
         if run.get("fix"):
-            row["fix"] = {k: run["fix"].get(k) for k in ("audit", "issue", "title")}
+            row["fix"] = {
+                k: run["fix"].get(k) for k in ("audit", "issue", "title", "issueKey")
+            }
         if include:
             row["findings"] = public(run, records)["findings"]
         else:
@@ -348,6 +368,38 @@ def application(path=None):
     lock = threading.RLock()
     active = {}
     credential_versions = {}
+    session = ""
+
+    cli_providers = {
+        "claude": ("claude_cli",),
+        "codex": ("chatgpt", "ollama", "lmstudio"),
+    }
+
+    def connection_version(settings, scans=None):
+        providers = {settings.provider}
+        if settings.secondary:
+            providers.add(settings.secondary.provider)
+        generations = [(p, credential_versions.get(p, 0)) for p in sorted(providers)]
+        if scans is None:
+            scans = {}
+        for tool, users in cli_providers.items():
+            if providers.intersection(users):
+                if tool not in scans:
+                    scans[tool] = installations.signatures(tool, db())
+                generations.append((tool, scans[tool]))
+        return digest(session + json.dumps(generations))
+
+    def approval_version(settings, scans=None):
+        return digest(version(settings) + connection_version(settings, scans))
+
+    def resume_consent(run, scans=None):
+        if run["mode"] == "Quick":
+            return None
+        current = connection_version(Settings.model_validate(run["settings"]), scans)
+        if run.get("connectionVersion") != current:
+            return digest(run["id"] + current)
+        return None
+
     closing = threading.Event()
 
     @contextmanager
@@ -365,6 +417,8 @@ def application(path=None):
 
     @asynccontextmanager
     async def lifespan(app):
+        nonlocal session
+        session = os.urandom(16).hex()
         location = path or os.environ.get(
             "CYBERSHELL_DB", str(ROOT / ".cybershell" / "state.sqlite")
         )
@@ -473,6 +527,10 @@ def application(path=None):
         if active:
             raise HTTPException(409, "An audit is already in progress.")
         stop = threading.Event()
+        if r["mode"] != "Quick":
+            r["connectionVersion"] = connection_version(
+                Settings.model_validate(r["settings"])
+            )
         r["state"] = "Queued"
         db().put("run", r["id"], r)
 
@@ -534,7 +592,8 @@ def application(path=None):
                 project = lookup("project", r["project"])
                 files, hashes, _ = project_source(db(), project)
                 if hashes != r["hashes"] or any(
-                    project.get(name) != r.get(name) for name in ("head", "revision")
+                    project.get(name) != r.get(name)
+                    for name in ("head", "revision", "localVersion")
                 ):
                     raise ValueError(
                         "Source changed. Run a new audit before reviewing this finding."
@@ -612,7 +671,14 @@ def application(path=None):
     def state(compact: bool = False, focus: str = "", history: int = -1):
         runs = sorted(db().all("run"), key=lambda r: -r["started"])
         records = reviews()
-        config = db().settings()
+        with lock:
+            config = db().settings()
+            scans = {}
+            approval = approval_version(config, scans)
+            benchmark_approval = approval_version(Settings(), scans)
+            for run in runs:
+                if run["state"] == "Paused":
+                    run["resumeConsent"] = resume_consent(run, scans)
         projects = [
             {k: v for k, v in p.items() if k != "advisories"}
             for p in db().all("project")
@@ -625,7 +691,9 @@ def application(path=None):
             if compact
             else [public(r, records) for r in runs],
             settings=config,
-            settingsVersion=version(config),
+            settingsVersion=approval,
+            configVersion=version(config),
+            benchmarkVersion=benchmark_approval,
             skills=registry(),
         )
 
@@ -701,12 +769,7 @@ def application(path=None):
                     409, "Installation unavailable. Rescan and choose another version."
                 )
             db().put("cli", req.tool, req.pin)
-            providers = (
-                ["claude_cli"]
-                if req.tool == "claude"
-                else ["chatgpt", "ollama", "lmstudio"]
-            )
-            for provider in providers:
+            for provider in cli_providers[req.tool]:
                 credential_versions[provider] = credential_versions.get(provider, 0) + 1
             return installed()
 
@@ -767,7 +830,18 @@ def application(path=None):
         )
 
     @app.post("/api/settings")
-    def save(value: Settings):
+    def save(payload: SettingsWrite):
+        value = Settings.model_validate(payload.model_dump())
+
+        def require_current():
+            current = db().settings()
+            if version(current) != payload.configVersion:
+                raise HTTPException(
+                    409,
+                    "Settings changed in another tab. Reload the saved settings before editing again.",
+                )
+            return current
+
         fields = [value.model, value.effort]
         if value.secondary:
             fields.extend([value.secondary.model, value.secondary.effort])
@@ -778,7 +852,9 @@ def application(path=None):
                 400,
                 "Remove possible credentials from model settings. Use the API key field.",
             )
-        previous = db().settings()
+        with lock:
+            previous = require_current()
+            generation = connection_version(value)
         if value.secondary and value.secondary != previous.secondary:
             try:
                 validate(
@@ -806,6 +882,12 @@ def application(path=None):
             except Blocked as exc:
                 raise HTTPException(400, str(exc)) from exc
         with lock:
+            require_current()
+            if generation != connection_version(value):
+                raise HTTPException(
+                    409,
+                    "Connection changed during validation. Review your selection and save again.",
+                )
             db().put("config", "active", value.model_dump())
         return value
 
@@ -847,6 +929,7 @@ def application(path=None):
                     id=key,
                     name=path.name,
                     path=str(path),
+                    gitPrefix=checkout_prefix(path),
                     sample=False,
                     includeUntracked=req.includeUntracked,
                 ),
@@ -889,21 +972,21 @@ def application(path=None):
                 )
             key = old["id"] if old else identifier()
             ref = key + "." + sha
-            db().put("archive", ref, source)
-            db().put(
-                "project",
-                key,
-                dict(
-                    id=key,
-                    name=name,
-                    path="https://github.com/" + name,
-                    github=True,
-                    filtered=True,
-                    parserVersion=languages.VERSION,
-                    sample=False,
-                    revision=sha,
-                    archive=ref,
-                ),
+            imported = dict(
+                id=key,
+                name=name,
+                path="https://github.com/" + name,
+                github=True,
+                filtered=True,
+                parserVersion=languages.VERSION,
+                sample=False,
+                revision=sha,
+                archive=ref,
+            )
+            db().batch(
+                ("archive", ref, source),
+                ("project", key, imported),
+                *issues.superseded(db(), imported),
             )
             return {"id": key, "revision": sha}
 
@@ -1014,7 +1097,9 @@ def application(path=None):
             original = local_changes.reopened(db(), project.pop("head"))
             project.pop("advisories", None)
             project.pop("imported", None)
-            db().batch(("project", key, project), *original)
+            db().batch(
+                ("project", key, project), *original, *issues.superseded(db(), project)
+            )
             return {"id": key}
 
     def local_operation(key, action):
@@ -1027,7 +1112,7 @@ def application(path=None):
                 raise HTTPException(
                     409,
                     str(exc)
-                    if type(exc) is ValueError
+                    if type(exc) in (ValueError, local_changes.WriteConflict)
                     else "Cannot read or replace a local file. Check access and close other editors before retrying.",
                 ) from exc
 
@@ -1055,7 +1140,10 @@ def application(path=None):
 
     @app.get("/api/projects/{key}/delivery")
     def handoff(key: str):
-        return delivery.details(db(), lookup("project", key))
+        try:
+            return delivery.details(db(), lookup("project", key))
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
 
     @app.get("/api/projects/{key}/export")
     def archive(
@@ -1115,7 +1203,7 @@ def application(path=None):
     @app.post("/api/audits/{key}/fix/{issue}")
     def fix(key: str, issue: str, req: FixRequest, request: Request):
         with accepting_jobs():
-            if active or req.settingsVersion != version(db().settings()):
+            if active or req.settingsVersion != approval_version(db().settings()):
                 raise HTTPException(
                     409, "Wait for active work or refresh your settings."
                 )
@@ -1152,7 +1240,7 @@ def application(path=None):
                     raise HTTPException(
                         400, "Confirm the selected model connection before starting."
                     )
-                if req.settingsVersion != version(
+                if req.settingsVersion != approval_version(
                     db().settings()
                 ) or req.sourceRevision != lookup("project", req.project).get(
                     "revision"
@@ -1162,7 +1250,16 @@ def application(path=None):
                         "The provider, settings or repository changed. Reload and review the audit again.",
                     )
             try:
-                run = create(db(), req)
+                run = create(db(), req, persist=False)
+                if (
+                    req.mode != "Quick"
+                    and req.benchmark
+                    and req.settingsVersion != approval_version(Settings())
+                ):
+                    raise HTTPException(
+                        409,
+                        "Benchmark connection changed. Refresh and review the selected connection.",
+                    )
                 request.state.audit = run["id"]
                 return launch(run)
             except ValueError as exc:
@@ -1174,6 +1271,12 @@ def application(path=None):
             r = lookup("run", key)
             if r["state"] != "Paused" or active:
                 raise HTTPException(409, "Only paused audits can resume when idle.")
+            required = resume_consent(r)
+            if required and req.connectionConsent != required:
+                raise HTTPException(
+                    409,
+                    "Model connection changed. Review and confirm it again before resuming.",
+                )
             minimum = resume_extra(r)
             if minimum is None or req.extra < minimum:
                 raise HTTPException(
@@ -1184,6 +1287,13 @@ def application(path=None):
                 r["benchmark"] or r["settings"]["calls"] + req.extra > 24
             ):
                 raise HTTPException(400, "Budget extension unavailable.")
+            if required:
+                r["events"].append(
+                    dict(
+                        at=time.time(),
+                        message="User confirmed the current model connections before resuming",
+                    )
+                )
             r["settings"]["calls"] += req.extra
             if req.extra:
                 r["events"].append(
@@ -1210,6 +1320,21 @@ def application(path=None):
                 r["events"].append(dict(at=time.time(), message="Cancelled"))
                 db().put("run", key, r)
         return {"id": key}
+
+    @app.get("/api/audits/{key}/patch/{issue}")
+    def download_patch(key: str, issue: str):
+        run = lookup("run", key)
+        patch = next((p for p in run["patches"] if p["id"] == issue), None)
+        if not patch or patch["state"] != "Approved" or run["state"] != "Completed":
+            raise HTTPException(409, "Approve the patch before downloading it.")
+        try:
+            return {
+                "diff": delivery.individual_patch(
+                    lookup("project", run["project"]), patch
+                )
+            }
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
 
     @app.post("/api/audits/{key}/patch/{issue}")
     def decide(key: str, issue: str, decision: Decision, request: Request):

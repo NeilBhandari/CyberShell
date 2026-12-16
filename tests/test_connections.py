@@ -93,7 +93,18 @@ def test_stale_consent_does_not_start_run(client):
     before = client.get("/api/state").json()
     settings = before["settings"]
     settings["parallel"] = 1
-    assert client.post("/api/settings", json=settings).status_code == 200
+    assert (
+        client.post(
+            "/api/settings",
+            json=dict(
+                settings,
+                configVersion=client.get("/api/state?compact=true").json()[
+                    "configVersion"
+                ],
+            ),
+        ).status_code
+        == 200
+    )
     req = {
         "project": "sample",
         "consent": True,
@@ -181,7 +192,18 @@ def test_local_model_invocation(provider, model, client, monkeypatch):
 
     monkeypatch.setattr(runtime.subprocess, "Popen", Fake)
     config = Settings(provider=provider, model=model).model_dump()
-    assert client.post("/api/settings", json=config).status_code == 200
+    assert (
+        client.post(
+            "/api/settings",
+            json=dict(
+                config,
+                configVersion=client.get("/api/state?compact=true").json()[
+                    "configVersion"
+                ],
+            ),
+        ).status_code
+        == 200
+    )
     assert client.get("/api/state").json()["settings"]["provider"] == provider
     response = client.post(
         "/api/runtime/test", json={"model": model, "provider": provider}

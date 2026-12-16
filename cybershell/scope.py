@@ -8,8 +8,30 @@ import tempfile
 from pathspec import GitIgnoreSpec
 
 
+def traversal_error(error):
+    # os.walk otherwise silently treats unreadable directories as empty.
+    raise ValueError(
+        "Cannot read a source directory. Check access to "
+        + (
+            os.path.basename(error.filename)
+            if error.filename
+            else "the selected folder"
+        )
+        + " and retry. The file list is incomplete."
+    ) from error
+
+
+def checkout_root(root):
+    return next((p for p in (root, *root.parents) if (p / ".git").exists()), None)
+
+
+def checkout_prefix(root):
+    base = checkout_root(root)
+    return root.relative_to(base).as_posix() + "/" if base and root != base else ""
+
+
 def git_paths(root, include_untracked):
-    git_root = next((p for p in (root, *root.parents) if (p / ".git").exists()), None)
+    git_root = checkout_root(root)
     if not git_root:
         return None, None
     binary = shutil.which("git")

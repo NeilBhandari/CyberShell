@@ -107,6 +107,7 @@ def create(store, req: Audit, *, persist=True):
         name=project["name"],
         head=None if req.benchmark else project.get("head"),
         revision=project.get("revision"),
+        localVersion=project.get("localVersion"),
         started=time.time(),
         retained=retained.selection(store, req.project, req.savedTests),
         tools=evidence.versions(),
@@ -316,11 +317,14 @@ class Engine:
             if inconclusive:
                 self.r["inconclusive"] = True
 
-    def event(self, message):
+    def event(self, message, *, updates=()):
         with self.lock:
             self.r["events"].append({"at": time.time(), "message": message})
             self.r["duration"] = round(self.elapsed + time.monotonic() - self.start, 3)
-            self.db.put("run", self.r["id"], self.r)
+            if updates:
+                self.db.batch(("run", self.r["id"], self.r), *updates)
+            else:
+                self.db.put("run", self.r["id"], self.r)
 
     def check(self):
         if self.cancel.is_set() or self.halt.is_set():
@@ -526,10 +530,16 @@ class Engine:
                 if r.get("limitations")
                 else "Completed"
             )
+            updates = ()
+            if r["state"] == "Completed" and not r.get("fix") and not r["benchmark"]:
+                # Publish the new report and retire obsolete proposals together.
+                project = dict(self.db.get("project", r["project"]), id=r["project"])
+                updates = tuple(issues.superseded(self.db, project, hashes=r["hashes"]))
             self.event(
                 "Report ready"
                 if r["state"] == "Completed"
-                else r["state"] + " · " + r["limitations"][0]
+                else r["state"] + " · " + r["limitations"][0],
+                updates=updates,
             )
         except Exception as exc:
             aborted = self.cancel.is_set()
@@ -563,7 +573,7 @@ class Engine:
         task = self.node("Inventory", [])
         self.begin_task(task)
         self.event("Indexing project files")
-        if r.get("head") != project.get("head"):
+        if any(r.get(k) != project.get(k) for k in ("head", "localVersion")):
             raise Blocked("Working copy changed. Start a new audit.")
         if (
             project.get("github")

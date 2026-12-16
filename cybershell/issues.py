@@ -178,6 +178,32 @@ def record(
     return "issue", key, doc
 
 
+def superseded(store, project, *, approving=None, hashes=None):
+    """Retire completed fix proposals that no longer target the active copy."""
+    for job in store.all("run"):
+        if (
+            job["project"] != project["id"]
+            or job["id"] == approving
+            or not job.get("fix")
+            or job["state"] != "Completed"
+            or (
+                job.get("head") == project.get("head")
+                and job.get("revision") == project.get("revision")
+                and job.get("localVersion") == project.get("localVersion")
+                and (hashes is None or job.get("hashes") == hashes)
+            )
+        ):
+            continue
+        pending = [p for p in job["patches"] if p["state"] == "Pending"]
+        if pending:
+            for p in pending:
+                p["state"] = "Superseded"
+            job["fix"]["outcome"] = (
+                "The working copy changed. Run a fresh audit to review this issue."
+            )
+            yield "run", job["id"], job
+
+
 def describe(item):
     t = item.get("triage")
     if not t:

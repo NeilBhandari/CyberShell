@@ -179,11 +179,36 @@ def test_cross_provider_review(client, monkeypatch):
 
 
 def test_two_conflicting_approvals(client, monkeypatch):
+    calls = stub(monkeypatch)
+    a = launch(client)
+    assert launch(client).status_code == 409
+    assert len(calls) == 2
+    # Older databases may already have two pending proposals for the same base.
+    db = client.app.state.db
+    b = dict(db.get("run", a["id"]), id="eeeeeeeeeeee")
+    db.put("run", b["id"], b)
+    assert approve(client, a).is_success
+    assert db.get("run", b["id"])["patches"][0]["state"] == "Superseded"
+    assert approve(client, b).status_code == 409
+
+
+def test_audit_retires_only_outdated_proposals(client, monkeypatch):
     stub(monkeypatch)
     a = launch(client)
-    b = launch(client)
-    assert approve(client, b).is_success
-    assert approve(client, a).status_code == 409
+    db = client.app.state.db
+    stale = dict(
+        db.get("run", a["id"]), id="abc123456789", hashes={"old.py": digest("old")}
+    )
+    db.put("run", stale["id"], stale)
+    job = client.post("/api/audits", json=dict(project="sample", mode="Quick")).json()[
+        "id"
+    ]
+    client.get(f"/api/audits/{job}/events")
+    assert db.get("run", stale["id"])["patches"][0]["state"] == "Superseded"
+    assert db.get("run", a["id"])["patches"][0]["state"] == "Pending"
+    runs = client.get("/api/state?compact=true").json()["runs"]
+    scopes = {r["id"]: r["scopeDigest"] for r in runs}
+    assert scopes[a["id"]] == scopes[job] != scopes[stale["id"]]
 
 
 def test_github_new_ref_only(client, monkeypatch):
@@ -397,6 +422,14 @@ def test_local_apply_and_rollback(client, local_copy, tmp_path, server_lifetime)
         assert b"items=None):\r\n" in (root / name).read_bytes()
     assert original["info.md"] == (root / "info.md").read_bytes()
     assert not any(p.name.startswith(".cybershell-") for p in root.iterdir())
+    project_id = base.split("/")[3]
+    job = client.post(
+        "/api/audits", json=dict(project=project_id, mode="Quick")
+    ).json()["id"]
+    client.get(f"/api/audits/{job}/events")
+    applied_version = db.get("run", job)["localVersion"]
+    assert applied_version == db.get("project", project_id)["localVersion"]
+    assert db.get("run", job)["state"] == "Completed"
     # Shut down the original server before loading the backup from SQLite.
     server_lifetime.close()
     with TestClient(
@@ -408,6 +441,12 @@ def test_local_apply_and_rollback(client, local_copy, tmp_path, server_lifetime)
         undo = dict(backup=backup, confirm=True)
         assert reopened.post(base + "local/rollback", json=undo).is_success
         assert reopened.post(base + "local/rollback", json=undo).status_code == 409
+        assert db.get("project", project_id)["localVersion"] != applied_version
+        compact = reopened.get("/api/state?compact=true").json()
+        assert (
+            next(r for r in compact["runs"] if r["id"] == job)["localVersion"]
+            == applied_version
+        )
         assert original == {p.name: p.read_bytes() for p in root.iterdir()}
         assert "items=[]" in reopened.get(base + "source").json()["text"]
         for key in audits:

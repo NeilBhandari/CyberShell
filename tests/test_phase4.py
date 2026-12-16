@@ -267,7 +267,18 @@ def test_log_persists_across_restarts_and_contains_no_request_data(tmp_path):
         assert denied.status_code == 422 and marker not in denied.text
         cfg = Settings()
         cfg.profiles["QA"].guidance = marker
-        assert c.post("/api/settings", json=cfg.model_dump()).status_code == 400
+        assert (
+            c.post(
+                "/api/settings",
+                json=dict(
+                    cfg.model_dump(),
+                    configVersion=c.get("/api/state?compact=true").json()[
+                        "configVersion"
+                    ],
+                ),
+            ).status_code
+            == 400
+        )
         assert c.post("/api/runtime/test", json={"model": marker}).status_code == 400
         assert c.post("/api/keys/unknown", json={"key": marker}).status_code == 422
         assert (

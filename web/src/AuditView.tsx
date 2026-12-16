@@ -1,10 +1,19 @@
+import { ModelDestinations } from "./ModelDestinations";
 import { PatchPreview, description } from "./PatchPreview";
 import { Evidence, KeepTest } from "./ReviewTools";
 import { Decisions } from "./Decisions";
 import { FixAction, ExportButton, Workspace } from "./Actions";
 import { useState, useContext } from "react";
 import { ChevronDown, Code2, FileDown, Play, Search } from "lucide-react";
-import { active, alive, date, download, type Run, providerNames } from "./api";
+import {
+  api,
+  active,
+  alive,
+  date,
+  download,
+  type Run,
+  providerNames,
+} from "./api";
 
 import {
   WorkflowPanel,
@@ -226,7 +235,17 @@ export function AuditView({
   );
   const { data } = useContext(Workspace);
   const project = data.projects.find((p) => p.id === r.project);
+  const [patchError, setPatchError] = useState("");
   const base = "audits/" + r.id + "/";
+  const savePatch = async (id: string) => {
+    setPatchError("");
+    try {
+      const result = await api<{ diff: string }>(base + "patch/" + id);
+      download(result.diff, id + ".patch");
+    } catch (e) {
+      setPatchError((e as Error).message);
+    }
+  };
   const a = r.architecture;
   const reviewed = new Set(
     r.tasks
@@ -235,6 +254,9 @@ export function AuditView({
   );
   const d = r.delta;
   const extra = r.resumeExtra ?? 0;
+  const [approvedConnection, authorizeConnection] = useState("");
+  const reconfirm =
+    r.state === "Paused" && r.resumeExtra !== null && r.resumeConsent;
   return (
     <div className="stack">
       <section className="card pad stack">
@@ -255,7 +277,15 @@ export function AuditView({
               ) : (
                 <button
                   className="primary"
-                  onClick={() => action(base + "resume", { extra })}
+                  disabled={!!reconfirm && approvedConnection !== reconfirm}
+                  onClick={() =>
+                    action(base + "resume", {
+                      extra,
+                      ...(reconfirm
+                        ? { connectionConsent: approvedConnection }
+                        : {}),
+                    })
+                  }
                 >
                   <Play />
                   {extra
@@ -286,6 +316,25 @@ export function AuditView({
             <Evidence run={r} />
           </div>
         </div>
+        {reconfirm && (
+          <div className="stack">
+            <p className="warning">
+              The server restarted or a connection changed. This audit uses its
+              original models with the current credentials and CLI selection.
+            </p>
+            <ModelDestinations settings={r.settings} mode={r.mode} />
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={approvedConnection === reconfirm}
+                onChange={(e) =>
+                  authorizeConnection(e.target.checked ? reconfirm : "")
+                }
+              />
+              I authorize resuming with these connections.
+            </label>
+          </div>
+        )}
         {r.fix && (
           <div className="review-summary">
             <div className="row wrap">
@@ -531,6 +580,11 @@ export function AuditView({
               findings.
             </p>
           )}
+          {patchError && (
+            <p role="alert" className="warning">
+              {patchError}
+            </p>
+          )}
           {r.patches.map((p) => (
             <section className="card pad" key={p.id}>
               <div className="row">
@@ -578,10 +632,7 @@ export function AuditView({
                     >
                       Save PR description
                     </button>
-                    <button
-                      className="primary"
-                      onClick={() => download(p.diff, p.id + ".patch")}
-                    >
+                    <button className="primary" onClick={() => savePatch(p.id)}>
                       Save patch
                     </button>
                   </>
