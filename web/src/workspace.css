@@ -171,6 +171,7 @@ h3,
   overflow-wrap: anywhere;
 }
 .title p {
+  color: color-mix(in srgb, var(--muted) 84%, var(--ink));
   margin-top: 9px;
 }
 .title .inline button,
@@ -556,7 +557,9 @@ input[type="checkbox"] {
   color: var(--accent);
 }
 .tabs button.selected {
-  border-bottom-color: var(--accent);
+  background: linear-gradient(0deg, var(--section-wash), transparent);
+  color: var(--section-ink);
+  border-bottom-color: var(--tint);
 }
 .dialog {
   border-radius: var(--radius);
@@ -612,10 +615,10 @@ aside {
   z-index: 4;
 }
 nav button.selected {
-  background: var(--active);
-  color: var(--accent);
+  background: var(--section-wash);
+  color: var(--section-ink);
   box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent),
+    inset 0 0 0 1px var(--section-line),
     inset 0 2px var(--rim);
   font-weight: 620;
 }
@@ -843,8 +846,8 @@ body:has(.app.mobile) {
   }
   .app:not(.docked) .sections button.selected {
     background: radial-gradient(
-      ellipse 54% 75% at 50% 110%,
-      var(--bloom),
+      ellipse 58% 74% at 50% 105%,
+      color-mix(in srgb, var(--tint) 24%, transparent),
       transparent
     );
     border-radius: 0;
@@ -856,11 +859,11 @@ body:has(.app.mobile) {
     inset: auto 10px 0;
     background: linear-gradient(
       90deg,
-      var(--action),
-      var(--blue),
-      var(--action)
+      var(--tint),
+      var(--section-ink),
+      var(--tint)
     );
-    box-shadow: 0 -2px 12px 1px var(--bloom);
+    box-shadow: 0 -2px 12px 1px var(--section-wash);
     border-radius: 2px 2px 0 0;
   }
   .app:not(.docked) .sections b {

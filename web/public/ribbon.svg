@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 320" preserveAspectRatio="none">
+  <!-- Alpha only. The workspace supplies the section color and theme. -->
+  <defs>
+    <linearGradient id="veil" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="white" stop-opacity="0"/>
+      <stop offset=".62" stop-color="white" stop-opacity=".09"/>
+      <stop offset="1" stop-color="white" stop-opacity=".5"/>
+    </linearGradient>
+    <linearGradient id="fold" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="white" stop-opacity=".52"/>
+      <stop offset=".35" stop-color="white" stop-opacity=".18"/>
+      <stop offset="1" stop-color="white" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#veil)" d="M0 -220H1440V-110C1160 -110 1060 148 776 96S375 -4 0 218Z"/>
+  <path fill="url(#fold)" d="M0 218C375 -4 492 44 776 96S1160 -110 1440 -110V325H0Z"/>
+  <path fill="url(#veil)" d="M0 -180H1440V245C1193 259 1091 11 774 89S285 212 0 100Z"/>
+  <path fill="url(#fold)" d="M0 100C285 212 457 167 774 89S1193 259 1440 245V320H0Z"/>
+  <g fill="none" stroke="white" stroke-width="1">
+    <path opacity=".96" d="M0 218C375 -4 492 44 776 96S1160 -110 1440 -110"/>
+    <path opacity=".42" d="M0 229C375 8 497 36 778 94S1155 -96 1440 -81"/>
+    <path opacity=".32" d="M0 242C375 22 502 27 780 92S1150 -79 1440 -49"/>
+    <path opacity=".23" d="M0 258C375 38 507 18 782 90S1145 -61 1440 -15"/>
+    <path opacity=".15" d="M0 276C375 58 512 8 784 88S1140 -40 1440 21"/>
+    <path opacity=".1" d="M0 296C375 82 517 -4 786 86S1135 -15 1440 61"/>
+    <path opacity=".8" d="M0 100C285 212 457 167 774 89S1193 259 1440 245"/>
+    <path opacity=".4" d="M0 73C285 220 467 177 779 90S1187 247 1440 227"/>
+    <path opacity=".27" d="M0 41C285 230 477 189 784 91S1181 235 1440 207"/>
+    <path opacity=".18" d="M0 4C285 243 487 205 789 92S1175 219 1440 185"/>
+    <path opacity=".1" d="M0 -38C285 258 497 223 794 93S1169 201 1440 161"/>
+  </g>
+</svg>

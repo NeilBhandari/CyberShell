@@ -290,8 +290,11 @@
   outline-offset: -4px;
 }
 .metric-strip button.stat:is(:hover, :focus-visible) {
-  background:
-    radial-gradient(ellipse at 50% 0, var(--sky), transparent 90%), var(--glass);
+  background: radial-gradient(
+    ellipse at 50% 0,
+    color-mix(in srgb, var(--local, var(--blue)) 17%, transparent),
+    transparent 85%
+  );
 }
 .metric-strip .stat div {
   display: contents;
@@ -330,7 +333,7 @@
     color 0.2s;
 }
 .stat:is(:hover, :focus-visible) .stat-arrow {
-  color: var(--accent);
+  color: var(--local, var(--accent));
   transform: translate(2px, -2px);
 }
 .overview-grid {

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { ArrowRight, RefreshCw, Plus, Plug } from "lucide-react";
+import { ArrowRight, RefreshCw, Plus, Plug, ChevronRight } from "lucide-react";
 import {
   api,
   paid,
@@ -493,7 +493,7 @@ export function UsageModels({
         : undefined;
   const ids = Object.keys(h?.models || {});
   return (
-    <section className="card pad stack">
+    <section className="card pad stack model-browser">
       <div className="row wrap">
         <div>
           <h2 className="section-title">Available models</h2>
@@ -521,14 +521,17 @@ export function UsageModels({
             <RefreshCw />
             Refresh models
           </button>
-          <button onClick={settings}>
+          <button className="auxiliary" onClick={settings}>
             Model settings <ArrowRight />
           </button>
         </div>
       </div>
       {!!ids.length && (
         <details>
-          <summary>Browse models and reasoning effort</summary>
+          <summary>
+            <ChevronRight aria-hidden="true" />
+            Browse models and reasoning effort
+          </summary>
           <div className="model-list">
             {ids.map((id) => (
               <div key={id} className="row wrap">

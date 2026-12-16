@@ -31,6 +31,7 @@ import {
   Code2,
   FolderGit2,
   Gauge,
+  History,
   LayoutDashboard,
   PanelLeft,
   Play,
@@ -76,6 +77,7 @@ import { Attention, pending, type StreamStatus } from "./Monitor";
 import { Findings, AuditView } from "./AuditView";
 import { FindingCard } from "./FindingCard";
 import "./workspace.css";
+import "./sections.css";
 import { WorkspaceChat } from "./WorkspaceChat";
 const nav: Record<string, LucideIcon> = {
   Overview: LayoutDashboard,
@@ -463,9 +465,10 @@ function App() {
           ? "Audits"
           : route.startsWith("Findings/") || route.startsWith("History/")
             ? "Findings"
-            : nav[route]
+            : Object.hasOwn(nav, route)
               ? route
               : "Overview";
+  const PageIcon = nav[page];
   const latest = runs.filter(
     (r, i) =>
       !r.benchmark &&
@@ -812,6 +815,7 @@ function App() {
       }}
     >
       <div
+        data-section={page === "Overview" ? undefined : page}
         className={
           "app " +
           (docked ? "docked " : "") +
@@ -949,7 +953,10 @@ function App() {
           <main>
             {page !== "Overview" && (
               <div className="row title">
-                <div>
+                <div className="page-heading">
+                  <span className="page-mark" aria-hidden="true">
+                    <PageIcon />
+                  </span>
                   <h1>{source?.name ?? detail?.name ?? page}</h1>
                   <p>
                     {source
@@ -977,7 +984,7 @@ function App() {
                 </div>
                 {page === "Settings" ? (
                   <button
-                    className="primary"
+                    className="primary save"
                     disabled={
                       busy ||
                       staleDraft ||
@@ -1004,7 +1011,7 @@ function App() {
                   <div className="inline wrap">
                     <PullReview defaultThreshold={settings.blockAt} />
                     <button
-                      className="primary"
+                      className="primary import"
                       onClick={() => open("Import repository")}
                     >
                       <Plus />
@@ -1012,13 +1019,13 @@ function App() {
                     </button>
                   </div>
                 ) : page === "Agents" ? (
-                  <button onClick={() => go("Settings")}>
+                  <button className="auxiliary" onClick={() => go("Settings")}>
                     <SlidersHorizontal />
                     Defaults
                   </button>
                 ) : page === "Benchmarks" ? (
                   <button
-                    className="primary"
+                    className="primary benchmark"
                     onClick={() => open("Run benchmark")}
                   >
                     <Play />
@@ -1237,7 +1244,10 @@ function App() {
                     <small>
                       Full history · Includes past audits and fix reviews
                     </small>
-                    <button onClick={() => go("Findings")}>
+                    <button
+                      className="auxiliary"
+                      onClick={() => go("Findings")}
+                    >
                       Show latest findings
                     </button>
                   </div>
@@ -1252,7 +1262,11 @@ function App() {
                 <>
                   <div className="row wrap">
                     <small>Latest finished audit per repository</small>
-                    <button onClick={() => go("History/0")}>
+                    <button
+                      className="auxiliary"
+                      onClick={() => go("History/0")}
+                    >
+                      <History aria-hidden="true" />
                       Full history
                     </button>
                   </div>
@@ -1267,7 +1281,7 @@ function App() {
               )
             ) : page === "Agents" ? (
               <>
-                <section className="card row pad wrap">
+                <section className="card row pad wrap agent-default">
                   <div className="inline">
                     <Icon icon={Cpu} />
                     <div>
@@ -1287,7 +1301,7 @@ function App() {
                       </small>
                     </div>
                   </div>
-                  <button onClick={() => go("Settings")}>
+                  <button className="auxiliary" onClick={() => go("Settings")}>
                     Change default
                     <ArrowRight />
                   </button>

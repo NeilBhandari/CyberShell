@@ -1,15 +1,51 @@
+.model-browser summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--section-ink);
+  font-size: 13px;
+  width: fit-content;
+}
+.model-browser summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.model-browser summary svg {
+  width: 16px;
+  height: 16px;
+  transition: transform 0.18s;
+}
+.model-browser details[open] summary svg {
+  transform: rotate(90deg);
+}
 .consumption select {
   max-width: min(240px, 100%);
   width: auto;
   font-size: 13px;
 }
 .usage-totals {
-  background: var(--subtle);
+  background:
+    linear-gradient(110deg, var(--section-wash), transparent 70%), var(--subtle);
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   border-block: 1px solid var(--border);
   gap: 18px;
   padding: 20px 25px;
+}
+.usage-totals > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.usage-totals small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.usage-totals small svg {
+  height: 15px;
+  width: 15px;
+  stroke-width: 2;
 }
 .usage-totals strong {
   display: block;
@@ -47,7 +83,7 @@
   display: block;
   height: 100%;
   border-radius: 8px;
-  background: var(--accent);
+  color: var(--section-ink);
 }
 .consumption .usage-model {
   min-width: 170px;
@@ -73,6 +109,19 @@
   }
 }
 @media (max-width: 580px) {
+  .model-browser .inline {
+    width: 100%;
+  }
+  .model-browser .inline button {
+    flex: 1;
+    padding-inline: 8px;
+    gap: 5px;
+    font-size: 12px;
+  }
+  .model-browser .inline select {
+    flex-basis: 100%;
+    min-width: 0;
+  }
   .usage-breakdown,
   .usage-totals {
     padding: 15px;

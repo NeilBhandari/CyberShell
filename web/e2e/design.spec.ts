@@ -61,6 +61,47 @@ test("the first visit shows a starting point, with a working theme switch even w
   await expect(page).toHaveURL(/#Repositories$/);
 });
 
+test("section art follows the theme and leaves the same audit controls usable", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/#Usage");
+  const heading = page.getByRole("heading", { level: 1 });
+  await expect(heading).toHaveText("Usage");
+  const action = page
+    .locator("main")
+    .getByRole("button", { name: "New audit", exact: true });
+  const ribbon = () =>
+    page.locator(".app").evaluate((el) => {
+      const layer = getComputedStyle(el, "::before");
+      return {
+        mask: layer.maskImage,
+        paint: layer.backgroundImage,
+        pointer: layer.pointerEvents,
+        display: layer.display,
+      };
+    });
+  const dark = await ribbon();
+  expect(dark.mask).not.toBe("none");
+  expect(dark.pointer).toBe("none");
+  await page.evaluate(() => document.fonts.ready);
+  const bounds = await action.boundingBox();
+  await page.getByRole("button", { name: "Use light theme" }).click();
+  const light = await ribbon();
+  expect(light.mask).toBe(dark.mask);
+  expect(light.paint).not.toBe(dark.paint);
+  expect(await action.boundingBox()).toEqual(bounds);
+  await page.locator('button[title="Audits"]').click();
+  await expect(heading).toHaveText("Audits");
+  expect((await ribbon()).paint).not.toBe(light.paint);
+  await action.click();
+  await expect(page.getByRole("dialog")).toHaveAccessibleName("New audit");
+  await page.keyboard.press("Escape");
+  await expect(action).toBeFocused();
+  await page.emulateMedia({ forcedColors: "active" });
+  await expect.poll(async () => (await ribbon()).display).toBe("none");
+});
+
 test("both Findings filters have readable labels on a phone", async ({
   page,
 }) => {

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ScanLine, Gauge, ArrowDownLeft, ArrowUpRight } from "lucide-react";
 import { date, duration, providerNames, tokens, type Run } from "./api";
 import { Badge } from "./components";
 import "./usage.css";
@@ -82,21 +83,33 @@ export function UsageSummary({ runs }: { runs: Run[] }) {
         <>
           <div className="usage-totals">
             <div>
-              <small>Audits</small>
+              <small>
+                <ScanLine className="blue" aria-hidden="true" />
+                Audits
+              </small>
               <strong>{count(shown.length)}</strong>
             </div>
             <div>
-              <small>Calls / combined budget</small>
+              <small>
+                <Gauge className="violet" aria-hidden="true" />
+                Calls / combined budget
+              </small>
               <strong>
                 {count(calls)} <span>/ {count(cap)}</span>
               </strong>
             </div>
             <div>
-              <small>Reported input</small>
+              <small>
+                <ArrowDownLeft className="mint" aria-hidden="true" />
+                Reported input
+              </small>
               <strong>{complete ? count(input) : "—"}</strong>
             </div>
             <div>
-              <small>Reported output</small>
+              <small>
+                <ArrowUpRight className="orange" aria-hidden="true" />
+                Reported output
+              </small>
               <strong>{complete ? count(output) : "—"}</strong>
             </div>
           </div>

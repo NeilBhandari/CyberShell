@@ -1,0 +1,228 @@
+/* Section accents are separate from the red, amber and green status colors. */
+.app {
+  --tint: #448afc;
+  --section-ink: color-mix(in oklab, var(--tint) 54%, var(--ink));
+  --section-wash: color-mix(in srgb, var(--tint) 11%, transparent);
+  --section-line: color-mix(in srgb, var(--tint) 32%, var(--border));
+}
+.app[data-section="Repositories"] {
+  --tint: #169bec;
+}
+.app[data-section="Audits"] {
+  --tint: #817fff;
+}
+.app[data-section="Findings"] {
+  --tint: #f28e65;
+}
+.app[data-section="Agents"] {
+  --tint: #ae77ee;
+}
+.app[data-section="Benchmarks"] {
+  --tint: #7463ed;
+}
+.app[data-section="Usage"] {
+  --tint: #14bcae;
+}
+
+/* Both themes use the same silhouette, painted with the active section's color. */
+.app[data-section] {
+  --ribbon: linear-gradient(
+    105deg,
+    transparent 18%,
+    #6792f73d 39%,
+    color-mix(in srgb, var(--tint) 36%, transparent) 59%,
+    #9286fc26 84%,
+    transparent
+  );
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(
+      ellipse 43% 225px at 59% 142px,
+      var(--section-wash),
+      transparent
+    ),
+    radial-gradient(
+      ellipse 45% 290px at 70% 100%,
+      var(--section-wash),
+      transparent
+    );
+}
+[data-theme="dark"] .app[data-section] {
+  --ribbon: linear-gradient(
+    105deg,
+    transparent 18%,
+    #517bff2e 39%,
+    color-mix(in srgb, var(--tint) 48%, transparent) 59%,
+    #4495f938 84%,
+    transparent
+  );
+}
+.app[data-section]::before,
+.app[data-section]::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  inset: 65px 0 auto var(--side);
+  height: min(320px, 100% - 65px);
+  background: var(--ribbon);
+  mask: url(/ribbon.svg) center / 100% 100% no-repeat;
+}
+.app[data-section]::after {
+  inset: auto 0 0 var(--side);
+  height: min(60vh, 560px);
+  mask-size: 155% 100%;
+  mask-position: 25% 50%;
+  opacity: 0.32;
+  transform: scaleY(-1);
+}
+@media (max-width: 1119px) {
+  .app[data-section]::before {
+    opacity: 0.56;
+    mask-size: max(920px, 100%) 100%;
+    mask-position: 32% center;
+  }
+}
+@media (max-width: 800px) {
+  .app[data-section]::before,
+  .app[data-section]::after {
+    left: 0;
+  }
+  .app[data-section]::before {
+    top: 60px;
+    height: min(240px, 100% - 60px);
+  }
+  .app[data-section]::after {
+    opacity: 0.14;
+  }
+}
+@media (forced-colors: active), (prefers-reduced-transparency: reduce), print {
+  .app[data-section]::before,
+  .app[data-section]::after {
+    display: none;
+  }
+}
+
+/* The mark uses the same symbol as the sidebar. */
+.page-heading {
+  position: relative;
+  padding-left: 72px;
+}
+.page-mark {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: 50%;
+  left: 0;
+  transform: translateY(-50%);
+  width: 55px;
+  height: 55px;
+  border-radius: 16px;
+  color: var(--section-ink);
+  border: 1px solid var(--section-line);
+  background:
+    linear-gradient(
+      140deg,
+      color-mix(in srgb, var(--tint) 20%, transparent),
+      transparent
+    ),
+    var(--glass);
+  box-shadow:
+    var(--elevation),
+    inset 0 1px 6px var(--sheen);
+}
+.page-mark svg {
+  width: 28px;
+  height: 28px;
+  stroke-width: 1.7;
+}
+@media (max-width: 1119px) {
+  .page-mark {
+    display: none;
+  }
+  .page-heading {
+    padding-left: 0;
+  }
+}
+button.auxiliary,
+.repositories .project-actions .btn[href] {
+  color: var(--section-ink);
+  background: var(--control), color-mix(in srgb, var(--tint) 11%, var(--card));
+  box-shadow: var(--control-shadow);
+  border-color: var(--section-line);
+}
+button.auxiliary:hover,
+.repositories .project-actions .btn[href]:hover {
+  background: var(--control), color-mix(in srgb, var(--tint) 16%, var(--hover));
+  border-color: var(--section-ink);
+}
+button.primary.import {
+  --action: #0658bb;
+  --action-hover: #074da9;
+  --shine: linear-gradient(158deg, #04bdf948, transparent 63%, #00429d33);
+}
+button.primary.benchmark {
+  --action: #5841d1;
+  --action-hover: #4834b6;
+  --bloom: #7854f44a;
+  --shine: linear-gradient(155deg, #b088ff57, transparent 71%, #3535de52);
+}
+button.primary.save {
+  --action: #00675f;
+  --action-hover: #005c54;
+  --bloom: #09bf9b42;
+  --shine: linear-gradient(155deg, #46ffd63b, transparent 72%, #00449226);
+}
+
+/* Quiet color at the icon end of the cards. */
+:is(.role, .bench-meter, .repositories > .card, .stat):has(.blue) {
+  --local: var(--blue);
+}
+:is(.role, .bench-meter, .stat):has(.mint) {
+  --local: var(--green);
+}
+:is(.role, .bench-meter, .stat):has(.violet) {
+  --local: var(--violet);
+}
+:is(.role, .stat):has(.orange) {
+  --local: var(--orange);
+}
+.role:has(.pink) {
+  --local: var(--danger);
+}
+.repositories > .card,
+.role,
+.bench-meter,
+.model-browser,
+.agent-default {
+  background:
+    radial-gradient(
+        ellipse 55% 110% at 0 0,
+        color-mix(in srgb, var(--local, var(--tint)) 12%, transparent),
+        transparent
+      )
+      padding-box,
+    var(--panel) padding-box,
+    var(--edge) border-box;
+}
+button.card.role:hover {
+  border-color: color-mix(in srgb, var(--local) 55%, var(--outline));
+  background:
+    linear-gradient(
+      115deg,
+      color-mix(in srgb, var(--local) 13%, transparent),
+      transparent 75%
+    ),
+    var(--panel);
+}
+.bench-track i,
+.model-meter i {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, currentColor, var(--blue) 40%),
+    currentColor
+  );
+  box-shadow: inset 0 1px #ffffff38;
+  border-radius: inherit;
+}
