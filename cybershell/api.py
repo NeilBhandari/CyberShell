@@ -39,7 +39,7 @@ from . import (
     storage,
     vault,
 )
-from .engine import Engine, create, identifier
+from .engine import Engine, create, identifier, resume_extra
 from .explanations import explanation
 from .fixes import FixEngine, FixRequest, is_dependency, promote, size, start_fix
 from .languages import language
@@ -127,6 +127,8 @@ def public(run, records=None):
         for k, v in run.items()
         if k not in ("results", "hashes", "diskHashes", "advisories")
     }
+    if run.get("state") == "Paused":
+        result["resumeExtra"] = resume_extra(run)
     if run.get("retained"):
         result["retained"] = [
             {k: v for k, v in s.items() if k != "source"} for s in run["retained"]
@@ -1119,6 +1121,12 @@ def application(path=None):
             r = lookup("run", key)
             if r["state"] != "Paused" or active:
                 raise HTTPException(409, "Only paused audits can resume when idle.")
+            minimum = resume_extra(r)
+            if minimum is None or req.extra < minimum:
+                raise HTTPException(
+                    409,
+                    "Retry needs additional model calls. Review the budget before resuming.",
+                )
             if req.extra and (
                 r["benchmark"] or r["settings"]["calls"] + req.extra > 24
             ):
@@ -1143,6 +1151,9 @@ def application(path=None):
                 if r["state"] != "Paused":
                     raise HTTPException(409, "This run has finished.")
                 r["state"] = "Cancelled"
+                for task in r["tasks"]:
+                    if task["state"] in ("Paused", "Waiting", "Running"):
+                        task["state"] = "Cancelled"
                 r["events"].append(dict(at=time.time(), message="Cancelled"))
                 db().put("run", key, r)
         return {"id": key}

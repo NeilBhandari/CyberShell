@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from cybershell import delivery
 from cybershell.api import application
-from cybershell.runtime import Codex
+from cybershell.runtime import Blocked, Codex
 from cybershell.snapshot import digest
 
 
@@ -238,6 +238,61 @@ def test_github_new_ref_only(client, monkeypatch):
         base_tree="base",
         tree=[dict(path="app.py", mode="100755", type="blob", content="x=2\r\n")],
     )
+
+
+@pytest.mark.parametrize(
+    ("secondary", "interrupt_at"), [(False, 1), (True, 1), (True, 2), (True, 3)]
+)
+def test_resume_preserves_required_fix_reviews(
+    client, monkeypatch, secondary, interrupt_at
+):
+    db = client.app.state.db
+    if secondary:
+        db.put(
+            "config", "active", dict(secondary=dict(provider="ollama", model="other"))
+        )
+    calls = stub(monkeypatch)
+    original = Codex.invoke
+    count = 0
+
+    def pause_once(self, *args):
+        nonlocal count
+        count += 1
+        if count == interrupt_at:
+            raise Blocked("Interrupted")
+        return original(self, *args)
+
+    monkeypatch.setattr(Codex, "invoke", pause_once)
+    paused = launch(client)
+    assert paused["state"] == "Paused"
+    assert paused["resumeExtra"] == 1
+    base = "/api/audits/" + paused["id"]
+    assert client.post(base + "/resume", json={"extra": 0}).status_code == 409
+    assert client.post(base + "/resume", json={"extra": 1}).status_code == 200
+    client.get(base + "/events")
+    result = state(client)["runs"][0]
+    assert result["state"] == "Completed", result["error"]
+    assert len(result["fix"]["reviews"]) == 1 + int(secondary)
+    assert result["patches"][0]["state"] == "Pending"
+    assert len(calls) == 2 + int(secondary)
+
+
+def test_resume_legacy_skipped_fix_review(client, monkeypatch):
+    stub(monkeypatch)
+    job = launch(client)
+    db = client.app.state.db
+    run = db.get("run", job["id"])
+    run.update(
+        state="Paused", error="Increase the budget to finish reviewing the change."
+    )
+    run["results"].pop("Self-review")
+    next(t for t in run["tasks"] if t["name"] == "Self-review")["state"] = "Skipped"
+    db.put("run", run["id"], run)
+    assert state(client)["runs"][0]["resumeExtra"] == 1
+    base = "/api/audits/" + job["id"]
+    assert client.post(base + "/resume", json={"extra": 1}).status_code == 200
+    client.get(base + "/events")
+    assert state(client)["runs"][0]["state"] == "Completed"
 
 
 def test_retry_includes_regression_evidence(client, monkeypatch):

@@ -1,13 +1,12 @@
 """One finding, one isolated edit, checked before the user promotes it."""
 
-import difflib
 from collections import Counter
 
 from pydantic import Field
 
 from . import issues, languages
 from .dependencies import pin_error, version_allowed
-from .engine import Engine, create, project_checks
+from .engine import Engine, create, project_checks, unified
 from .explanations import explanation
 from .models import Approval, Audit, Strict
 from .runtime import Blocked
@@ -155,16 +154,6 @@ def start_fix(store, parent, issue, req):
         ),
     )
     return run
-
-
-def unified(path, before, after):
-    lines = difflib.unified_diff(
-        before.splitlines(True), after.splitlines(True), "a/" + path, "b/" + path
-    )
-    return "".join(
-        line if line.endswith("\n") else line + "\n\\ No newline at end of file\n"
-        for line in lines
-    )
 
 
 def candidate(source, f, changes):

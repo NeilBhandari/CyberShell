@@ -123,6 +123,12 @@ def test_resume_skips_completed_nodes_and_ai_cannot_self_verify(workspace):
     saved = workspace.get("run", run["id"])
     final = Engine(workspace, saved, runtime=fake).execute()
     assert final["state"] == "Completed"
+    tasks = {t["name"]: t for t in final["tasks"]}
+    assert tasks["QA"]["attempts"] == 2
+    assert tasks["QA"]["effort"] == "low"
+    assert tasks["Orchestrator"]["attempts"] == 1
+    assert 0 <= tasks["Orchestrator"]["startedOffset"] <= paused["duration"]
+    assert paused["duration"] <= tasks["QA"]["startedOffset"] <= final["duration"]
     assert fake.history == ["Orchestrator", "QA", "QA", "Verification"]
     assert len(final["findings"]) == 1
     assert final["findings"][0]["status"] != "Verified"
@@ -241,6 +247,18 @@ def test_distinct_advisories_same_manifest_line():
         merge(findings, item)
     assert len(findings) == 2
     assert all(i["status"] == "Reported" for i in findings)
+
+
+def test_deep_patch_keeps_unterminated_lines_separate():
+    files = {"cart.py": "price = 4"}
+    issue = dict(id="a", path="cart.py", line=1, title="Example", status="Verified")
+    change = dict(
+        id="a", original="price = 4", replacement="price = 5", rationale="New price"
+    )
+    [proposal] = patches([issue], [change], files)
+    assert proposal["diff"].endswith(
+        "-price = 4\n\\ No newline at end of file\n+price = 5\n\\ No newline at end of file\n"
+    )
 
 
 def test_patch_gate_only_accepts_unique_verified_replacements():

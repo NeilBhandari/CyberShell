@@ -27,6 +27,47 @@ from .snapshot import (
 from .tools import combined, compare_tests, run_tests
 
 
+def reserved_calls(run, task, budget):
+    """Keep room for verification when dispatching or retrying a model."""
+    secondary = bool(run["settings"].get("secondary"))
+    if run.get("fix"):
+        if task["name"] == "Targeted fix":
+            return 1 + int(secondary)
+        return int(secondary and task["name"] == "Self-review")
+    if (
+        task["role"] in SPECIALISTS
+        and run["mode"] != "Solo"
+        and not task["name"].endswith("follow-up")
+    ):
+        return 1 + int(secondary) if budget >= 3 else 0
+    return int(secondary and task["name"] == "Verification")
+
+
+def resume_extra(run):
+    """Calculate the smallest explicit increase that lets paused calls retry."""
+    waiting = [
+        t
+        for t in run["tasks"]
+        if (t["state"] == "Paused" or (run.get("fix") and t["state"] == "Skipped"))
+        and t.get("role")
+        and t.get("contextDigest")
+    ]
+    if not waiting:
+        return 0
+    for extra in range(11):
+        budget = run["settings"]["calls"] + extra
+        if budget > 24 or (extra and run["benchmark"]):
+            break
+        if (
+            run["calls"]
+            + len(waiting)
+            + max(reserved_calls(run, t, budget) for t in waiting)
+            <= budget
+        ):
+            return extra
+    return None
+
+
 def identifier():
     return uuid.uuid4().hex[:12]
 
@@ -116,6 +157,16 @@ def merge(findings, item):
     findings.append(dict(item, id=key))
 
 
+def unified(path, before, after):
+    lines = difflib.unified_diff(
+        before.splitlines(True), after.splitlines(True), "a/" + path, "b/" + path
+    )
+    return "".join(
+        line if line.endswith("\n") else line + "\n\\ No newline at end of file\n"
+        for line in lines
+    )
+
+
 def patches(findings, changes, files):
     results = []
     for change in changes[:6]:
@@ -170,14 +221,7 @@ def patches(findings, changes, files):
                 continue
         except (SyntaxError, ValueError, RecursionError):
             continue
-        diff = "".join(
-            difflib.unified_diff(
-                source.splitlines(True),
-                after.splitlines(True),
-                "a/" + path,
-                "b/" + path,
-            )
-        )
+        diff = unified(path, source, after)
         results.append(
             dict(
                 id=f["id"],
@@ -314,6 +358,27 @@ class Engine:
                 self.r["tasks"].append(task)
             return task
 
+    def begin_task(self, task):
+        task.update(
+            state="Running",
+            startedOffset=round(self.elapsed + time.monotonic() - self.start, 3),
+        )
+
+    def finish_local(self, task):
+        task.update(
+            state="Completed",
+            seconds=max(
+                0,
+                round(
+                    self.elapsed
+                    + time.monotonic()
+                    - self.start
+                    - task["startedOffset"],
+                    3,
+                ),
+            ),
+        )
+
     def invoke(self, name, role, parents, context, secondary=False):
         action = "secondary" if secondary else "agent"
         record = self.db.activity.record
@@ -346,19 +411,9 @@ class Engine:
         for attempt in range(1 + self.cfg.retries):
             with self.lock:
                 self.check()
-                reserve = 0
-                if (
-                    role in SPECIALISTS
-                    and self.r["mode"] != "Solo"
-                    and not name.endswith("follow-up")
-                ):
-                    reserve = (
-                        1 + int(bool(self.cfg.secondary)) if self.cfg.calls >= 3 else 0
-                    )
-                if role == "Verification" and not secondary and self.cfg.secondary:
-                    reserve = 1
+                reserve = reserved_calls(self.r, task, self.cfg.calls)
                 if self.r["calls"] >= self.cfg.calls - reserve:
-                    if task["state"] == "Paused" and not reserve:
+                    if task["state"] == "Paused":
                         raise Blocked(
                             "Increase the invocation budget to retry the paused task."
                         )
@@ -366,7 +421,11 @@ class Engine:
                     self.limit(name + " skipped because the attempt limit was reached.")
                     self.event(name + " skipped · invocation budget reached")
                     return {}
-                task["state"] = "Running"
+                self.begin_task(task)
+                task.update(
+                    attempts=task.get("attempts", 0) + 1,
+                    effort=config.selection(role)[1],
+                )
                 task["ranges"] = context.get("ranges", {})
                 if "before" in context and "finding" in context:
                     window = context.get("after", context["before"])
@@ -396,6 +455,33 @@ class Engine:
                         or time.monotonic() - started >= self.cfg.timeout
                     ),
                 )
+                # Account for the response even if cancellation or validation rejects its content.
+                with self.lock:
+                    metrics = {
+                        k: v
+                        for k, v in usage.items()
+                        if (
+                            k
+                            in ("input_tokens", "output_tokens", "cached_input_tokens")
+                            and type(v) is int
+                            and v >= 0
+                        )
+                        or (
+                            k
+                            in ("reportedModel", "identity", "cliVersion", "cliSource")
+                            and isinstance(v, str)
+                        )
+                    }
+                    self.r["usage"].append(
+                        dict(
+                            name=name,
+                            model=task["model"],
+                            provider=config.provider,
+                            effort=task["effort"],
+                            attempt=task["attempts"],
+                            **metrics,
+                        )
+                    )
                 self.check()
                 result = policy.response(role, context, result)
                 record(
@@ -406,19 +492,11 @@ class Engine:
                     run=self.r["id"],
                 )
                 with self.lock:
-                    self.r["usage"].append(
-                        {
-                            "name": name,
-                            "model": task["model"],
-                            "provider": config.provider,
-                            "effort": config.selection(role)[1],
-                            **usage,
-                        }
-                    )
                     result = sanitize(result)
                     self.r["results"][name] = result
                     task.update(
-                        state="Completed", seconds=round(time.monotonic() - started, 2)
+                        state="Completed",
+                        seconds=round(task["seconds"] + time.monotonic() - started, 3),
                     )
                     self.event(name + " completed")
                 return result
@@ -432,7 +510,8 @@ class Engine:
                 )
                 with self.lock:
                     task.update(
-                        state="Paused", seconds=round(time.monotonic() - started, 2)
+                        state="Paused",
+                        seconds=round(task["seconds"] + time.monotonic() - started, 3),
                     )
                     self.check()
                     if isinstance(exc, Blocked) or attempt == self.cfg.retries:
@@ -482,7 +561,9 @@ class Engine:
                 )
             )
             for t in r["tasks"]:
-                if t["state"] in ("Running", "Waiting"):
+                if t["state"] in ("Running", "Waiting") or (
+                    aborted and t["state"] == "Paused"
+                ):
                     t["state"] = r["state"]
             self.event(r["state"] + " " + r["error"])
         self.db.activity.record(kind, r["state"], run=r["id"])
@@ -492,6 +573,8 @@ class Engine:
         r = self.r
         project = self.db.get("project", r["project"])
         task = self.node("Inventory", [])
+        self.begin_task(task)
+        self.event("Indexing project files")
         if r["benchmark"]:
             project.pop("head", None)
         if r.get("head") != project.get("head"):
@@ -582,13 +665,15 @@ class Engine:
             self.limit(
                 "The previous audit had incomplete checks. Run a full audit to recheck unchanged files."
             )
-        task["state"] = "Completed"
+        self.finish_local(task)
         self.event(f"Indexed {len(full)} files · {len(files)} in scope")
         local = self.node("Local checks", ["Inventory"])
         r["findings"] = []
         r["generated"] = ""
         cached = 0
         if r["mode"] != "Solo":
+            self.begin_task(local)
+            self.event("Checking files locally")
             for path, src in files.items():
                 self.check()
                 key = digest(languages.VERSION + ":" + path + ":" + hashes[path])
@@ -636,7 +721,10 @@ class Engine:
                         )
                     elif item["path"] in files:
                         merge(r["findings"], item)
-        local["state"] = "Skipped" if r["mode"] == "Solo" else "Completed"
+        if r["mode"] == "Solo":
+            local["state"] = "Skipped"
+        else:
+            self.finish_local(local)
         self.event(
             f"Local checks · {len(r['findings'])} observations · {cached} cached files"
         )
@@ -782,7 +870,7 @@ class Engine:
                     self.limit(name + " lacks test evidence.", inconclusive=True)
                 return previous
         t = self.node(name, last)
-        t["state"] = "Running"
+        self.begin_task(t)
         self.event(
             name
             + (
@@ -920,6 +1008,14 @@ class Engine:
                 )
             return self.invoke(role, role, parents, ctx)
 
+        for role in roles:
+            queued = self.node(role, parents, role)
+            if (
+                role not in r["results"]
+                and queued["state"] == "Paused"
+                and not queued.get("attempts")
+            ):
+                queued["state"] = "Waiting"
         with ThreadPoolExecutor(max_workers=self.cfg.parallel) as pool:
             futures = [pool.submit(specialist, role) for role in roles]
             errors = [f.exception() for f in futures if f.exception()]
@@ -957,6 +1053,7 @@ class Engine:
                     counts=t.get("counts", {}),
                 )
                 for t in r["tests"]
+                if t["name"] == "Baseline"
             ]
             ctx = dict(findings=findings, tests=evidence, files=snippets, ranges=ranges)
             votes = []
