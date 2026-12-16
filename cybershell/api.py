@@ -26,6 +26,7 @@ from pydantic import Field
 from . import (
     __version__,
     activity,
+    chat,
     cloud,
     compare,
     delivery,
@@ -372,6 +373,7 @@ def report(r):
 def application(path=None):
     lock = threading.RLock()
     active = {}
+    chatting = threading.Event()
     credential_versions = {}
     session = ""
 
@@ -450,7 +452,7 @@ def application(path=None):
                 await asyncio.to_thread(stop_workers)
                 # The last worker must finish its checkpoint before another
                 # server is allowed to perform crash recovery.
-                while active:
+                while active or chatting.is_set():
                     await asyncio.sleep(0.05)
                 db.db.close()
 
@@ -651,10 +653,8 @@ def application(path=None):
 
     def cleanup(req):
         with lock:
-            if active:
-                raise HTTPException(
-                    409, "Finish the active audit before managing storage."
-                )
+            if active or chatting.is_set():
+                raise HTTPException(409, "Finish active work before managing storage.")
             try:
                 return storage.manage(db(), req)
             except ValueError as exc:
@@ -672,6 +672,96 @@ def application(path=None):
     @app.get("/api/health")
     def health():
         return {"service": "CyberShell", "status": "ready"}
+
+    def chat_preview(scope):
+        try:
+            return chat.preview(db(), scope)
+        except LookupError as exc:
+            raise HTTPException(404, "Choose a finished audit.") from exc
+
+    @app.get("/api/chat/context")
+    def chat_context(scope: str = Query(default="latest", min_length=1, max_length=80)):
+        with lock:
+            return chat_preview(scope)[0]
+
+    @app.post("/api/chat")
+    async def ask_chat(req: chat.Question, request: Request):
+        cancelled = threading.Event()
+
+        def respond():
+            with accepting_jobs():
+                if chatting.is_set():
+                    raise HTTPException(409, "A chat reply is already in progress.")
+                config = db().settings()
+                if req.settingsVersion != approval_version(config):
+                    raise HTTPException(
+                        409,
+                        "The saved connection changed. Check the selected model and send again.",
+                    )
+                preview, links = chat_preview(req.scope)
+                if req.contextVersion != preview["contextVersion"]:
+                    raise HTTPException(
+                        409,
+                        "The audit data changed. Review the updated context and send again.",
+                    )
+                try:
+                    chat.validate_input(req)
+                except ValueError as exc:
+                    raise HTTPException(400, str(exc)) from exc
+                chatting.set()
+            try:
+                request.state.provider = config.provider
+                deadline = time.monotonic() + config.timeout
+
+                def stop():
+                    return (
+                        cancelled.is_set()
+                        or closing.is_set()
+                        or time.monotonic() >= deadline
+                    )
+
+                if not stop():
+                    try:
+                        result = chat.ask(
+                            db(), config, req, preview["context"], links, stop
+                        )
+                    except Blocked as exc:
+                        if not stop():
+                            raise HTTPException(400, str(exc)) from exc
+                    except (
+                        ValueError,
+                        RuntimeError,
+                        OSError,
+                        KeyError,
+                        TypeError,
+                    ) as exc:
+                        if not stop():
+                            raise HTTPException(
+                                502,
+                                "No valid reply. Check model access and structured output support in Settings.",
+                            ) from exc
+                    else:
+                        if not stop():
+                            return result
+                raise HTTPException(504, "Chat stopped or timed out.")
+            finally:
+                chatting.clear()
+
+        async def watch_disconnect():
+            # FastAPI has consumed the JSON body. Wait on the ASGI channel directly
+            # so middleware cannot hide cancellation between polling intervals.
+            while True:
+                if (await request.receive())["type"] == "http.disconnect":
+                    cancelled.set()
+                    return
+
+        watcher = asyncio.create_task(watch_disconnect())
+        try:
+            return await asyncio.to_thread(respond)
+        finally:
+            cancelled.set()
+            watcher.cancel()
+            await asyncio.gather(watcher, return_exceptions=True)
 
     @app.get("/api/state")
     def state(compact: bool = False, focus: str = "", history: int = -1):
@@ -712,7 +802,7 @@ def application(path=None):
 
             def update():
                 with lock:
-                    if active:
+                    if active or chatting.is_set():
                         raise HTTPException(
                             409, "Wait for the active workflow before changing keys."
                         )
@@ -762,7 +852,7 @@ def application(path=None):
     @app.post("/api/installations")
     def choose_cli(req: CliChoice):
         with lock:
-            if active:
+            if active or chatting.is_set():
                 raise HTTPException(
                     409, "Wait for the active workflow before changing CLI versions."
                 )

@@ -296,6 +296,7 @@ export async function api<T>(
       ? { signal }
       : {
           method: "POST",
+          signal,
           headers: {
             "Content-Type": "application/json",
             "X-CyberShell": "local",

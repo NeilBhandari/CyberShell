@@ -75,6 +75,7 @@ import { UsageSummary } from "./UsageSummary";
 import { Attention, pending, type StreamStatus } from "./Monitor";
 import { Findings, AuditView } from "./AuditView";
 import "./workspace.css";
+import { WorkspaceChat } from "./WorkspaceChat";
 const nav: Record<string, LucideIcon> = {
   Overview: LayoutDashboard,
   Repositories: FolderGit2,
@@ -1394,6 +1395,13 @@ function App() {
             )}
           </main>
         </div>
+        <WorkspaceChat
+          key={data.settingsVersion}
+          data={data}
+          go={go}
+          refresh={refresh}
+          offline={offline}
+        />
         {modal && (
           <Modal title={modal} close={() => open("")}>
             {modal === "New audit" ? (

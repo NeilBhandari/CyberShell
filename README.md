@@ -105,6 +105,16 @@ The timer counts active time across retries and pauses while the live feed recon
 
 In **Usage**, filter audits by repository and start date. The call count includes retries. Token totals only include responses with both input and output counts. The page shows how many calls reported both, so you can tell when the totals are incomplete.
 
+### Ask CyberShell
+
+Open the chat bubble in the bottom right of any page. Try **What should I fix first?** or write your own question. A suggestion fills the message box. Press Enter to send, or Shift+Enter for a new line. You can minimize chat while it works, then open any cited finding from the answer.
+
+**Latest findings** uses the same active findings as the sidebar. You can also choose one finished audit or **No audit data**. Use **Preview** to see the attachment before sending. Counts include all active findings. To keep requests small, chat includes up to 24 finding summaries in severity order and the 12 newest report summaries. These can include repository names, relative paths, line numbers and recommendations. CyberShell leaves out source files, evidence, patch contents and review notes.
+
+Each message uses the saved primary model once, outside the audit budget and Usage totals. ChatGPT allowance or API charges may apply. Stopping a reply can't undo a request the provider already received. Chat is read-only. It can explain existing results but can't run an audit, edit a file or approve a patch.
+
+Messages stay in memory in this tab. Follow-ups include up to four previous exchanges. Changing the context or saved connection, refreshing the page, or choosing **New chat** clears the conversation. Activity records the provider and outcome. Your provider may retain messages, so leave out secrets.
+
 ### Browse a repository
 
 Select **Repositories → View code** to explore the included `orbit-api` sample or an imported folder. Filter the file list, copy the displayed source or select **Refresh** to read changes from disk. Open a finding and choose **View code at line** to see its location. If the file changed after the audit, the viewer warns you and skips the old highlight.

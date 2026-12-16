@@ -9,6 +9,7 @@ from .models import ROLES, Provider
 LIMIT = 5000
 # Keys for HTTP actions are the application's endpoint names, never request paths.
 ACTIONS = {
+    "ask_chat": "Workspace chat",
     "decision": "Finding decision",
     "clear": "History cleanup",
     "key_update": "Credential update",

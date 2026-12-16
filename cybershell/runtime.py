@@ -317,28 +317,10 @@ class Codex:
 
     def invoke(self, role, context, settings, stop):
         model, effort = settings.selection(role)
-        if any(
-            redact(s) != s for s in (model, effort, settings.profiles[role].guidance)
-        ):
+        if redact(settings.profiles[role].guidance) != settings.profiles[role].guidance:
             raise Blocked(
                 "Remove possible credentials from the role settings before using this connection."
             )
-        deadline = time.monotonic() + settings.timeout
-        connection = (
-            cloud.resolve(service(settings.provider), inspect_storage=False)
-            if service(settings.provider) in cloud.SERVICES
-            else None
-        )
-        cli = selected_cli(settings.provider, self.store)
-        health = status(settings.provider, connection=connection, stop=stop, cli=cli)
-        unlisted = model not in health["models"]
-        if self.probe:
-            self.unlisted = unlisted
-            self.scope = health.get("cliId", "")
-        health = model_options(health, self.store)
-        validate(health, model, effort, probing=self.manual)
-        if stop():
-            raise Blocked("Task cancelled or timed out.")
         schema = SCHEMAS.get(role, Review)
         instruction = registry()[role]
         if role == "Remediation" and context.get("phase") == "repair":
@@ -362,6 +344,28 @@ BEGIN UNTRUSTED DATA
 {json.dumps(context, ensure_ascii=False)}"""
         if self.probe:
             prompt = 'Connection check. Do not use tools. Return exactly {"strategy":"Ready","agents":[]} as JSON.'
+        return self.request(model, effort, prompt, schema, settings, stop)
+
+    def request(self, model, effort, prompt, schema, settings, stop):
+        """Send one structured request via the selected connection without fallback."""
+        if any(redact(s) != s for s in (model, effort)):
+            raise Blocked("Remove possible credentials from the model settings.")
+        deadline = time.monotonic() + settings.timeout
+        connection = (
+            cloud.resolve(service(settings.provider), inspect_storage=False)
+            if service(settings.provider) in cloud.SERVICES
+            else None
+        )
+        cli = selected_cli(settings.provider, self.store)
+        health = status(settings.provider, connection=connection, stop=stop, cli=cli)
+        unlisted = model not in health["models"]
+        if self.probe:
+            self.unlisted = unlisted
+            self.scope = health.get("cliId", "")
+        health = model_options(health, self.store)
+        validate(health, model, effort, probing=self.manual)
+        if stop():
+            raise Blocked("Task cancelled or timed out.")
         if settings.provider == "claude_cli":
             result, usage = claude_invoke(
                 cli["path"],
