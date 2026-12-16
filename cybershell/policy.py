@@ -57,7 +57,15 @@ FIX_FIELDS = {
     "previousRejectedAttempt",
     "phase",
 }
-REVIEW_FIELDS = {"after", "diff", "tests", "comparison", "checksAfter", "reviewer"}
+REVIEW_FIELDS = {
+    "after",
+    "diff",
+    "tests",
+    "comparison",
+    "checksAfter",
+    "checksComplete",
+    "reviewer",
+}
 
 
 def filtered(text):

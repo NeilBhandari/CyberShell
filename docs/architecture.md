@@ -50,6 +50,16 @@ The local launcher binds its loopback port before opening SQLite. A server must 
 
 On a normal stop the server signals cancellation, declines new jobs and ends event streams before waiting for active workers to checkpoint. It closes SQLite before releasing the lock. A running external call may already have incurred usage.
 
+### Checking calls across files
+
+The local Python pass builds a signature table from the current snapshot. It parses source without importing modules. An abstract value records a few facts such as a known zero or a string length. Branches retain facts that agree on every surviving path. Argument binding uses Python’s signature machinery with placeholder values. Only rules that depend on one file can use the single-file cache.
+
+Incremental checks include direct callers of changed or removed Python modules. A comparison keeps digests of imported targets so losing a previously checked signature can leave an issue unconfirmed. The engine tracks this per target and file. It cannot prove that every dynamic call is valid. Unparsed modules, complex masked modules and analysis limits can withhold clearance. A module made entirely of simple literal assignments needs no call analysis.
+
+Targeted and Deep repairs use the same local checks on the original and candidate snapshots. Newly detected caller issues from a targeted edit keep the parent finding ID. A syntax repair may start from a file that failed parsing, but the proposal must parse and pass the subsequent checks.
+
+### Audit state
+
 The store serializes each audit checkpoint in one SQLite transaction. The settings, registry of projects, audit history and analysis cache use separate document kinds. A future PostgreSQL implementation can replace the methods on `Store`. Multi-worker deployments would additionally require database leases and concurrency control.
 
 Each model invocation has an ephemeral thread. SQLite holds plan decisions, file hashes, evidence and prior reviews. A compatible incremental audit compares hashes with a pinned baseline. It retains open observations on unchanged files, lists cleared local checks separately and avoids treating missing paths, rejected evidence or missing model opinions as resolutions. The overview uses the latest finished non-benchmark audit for each project, including partial and inconclusive outcomes. Replaying a paused task requires a matching context fingerprint. Test evidence is tied to the selected suites, source hashes and generated tests. Local rule versions invalidate cached checks when the implementation changes. Java, C-family and JS findings include a hash of the matched expression and enclosing named declarations. SQL observations include a hash of the tokenized statement’s source span. For masked inputs a file hash keeps decisions limited to that revision.

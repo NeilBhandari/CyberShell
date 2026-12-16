@@ -1,0 +1,1569 @@
+{
+  "pin": "2033b04c2549c4fd8602977d4d1503056d27be0bd54e997493cb9f92a39c0ae0",
+  "rules": "v4.2",
+  "calls": 0,
+  "rows": [
+    {
+      "id": "none-member",
+      "language": "Python",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 15.798
+    },
+    {
+      "id": "none-subscript",
+      "language": "Python",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 10.773
+    },
+    {
+      "id": "none-call",
+      "language": "Python",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 10.717
+    },
+    {
+      "id": "none-alias",
+      "language": "Python",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 10.66
+    },
+    {
+      "id": "guard-inverted",
+      "language": "Python",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 10.762
+    },
+    {
+      "id": "guard-fallthrough",
+      "language": "Python",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 10.742
+    },
+    {
+      "id": "both-sides",
+      "language": "Python",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 10.802
+    },
+    {
+      "id": "ternary",
+      "language": "Python",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 12.124
+    },
+    {
+      "id": "short-circuit",
+      "language": "Python",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 11.072
+    },
+    {
+      "id": "early-raise",
+      "language": "Python",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 12.065
+    },
+    {
+      "id": "number-label",
+      "language": "Python",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 15.655
+    },
+    {
+      "id": "string-alias",
+      "language": "Python",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 16.441
+    },
+    {
+      "id": "sum-order",
+      "language": "Python",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 16.002
+    },
+    {
+      "id": "subtotal",
+      "language": "Python",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 16.077
+    },
+    {
+      "id": "merged-price",
+      "language": "Python",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 15.76
+    },
+    {
+      "id": "index-past-end",
+      "language": "Python",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 15.905
+    },
+    {
+      "id": "index-negative",
+      "language": "Python",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 15.929
+    },
+    {
+      "id": "index-alias",
+      "language": "Python",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 15.812
+    },
+    {
+      "id": "keyword-cache",
+      "language": "Python",
+      "hit": true,
+      "bad": [
+        {
+          "path": "checkout.py",
+          "line": 1,
+          "rule": "Mutable default argument"
+        }
+      ],
+      "clean": [],
+      "ms": 16.068
+    },
+    {
+      "id": "default-list",
+      "language": "Python",
+      "hit": true,
+      "bad": [
+        {
+          "path": "checkout.py",
+          "line": 1,
+          "rule": "Mutable default argument"
+        }
+      ],
+      "clean": [],
+      "ms": 16.148
+    },
+    {
+      "id": "duplicate-setting",
+      "language": "Python",
+      "hit": true,
+      "bad": [
+        {
+          "path": "checkout.py",
+          "line": 1,
+          "rule": "Duplicate dictionary key"
+        }
+      ],
+      "clean": [],
+      "ms": 16.081
+    },
+    {
+      "id": "numeric-key",
+      "language": "Python",
+      "hit": true,
+      "bad": [
+        {
+          "path": "checkout.py",
+          "line": 1,
+          "rule": "Duplicate dictionary key"
+        }
+      ],
+      "clean": [],
+      "ms": 16.076
+    },
+    {
+      "id": "required-tax",
+      "language": "Python",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 16.318
+    },
+    {
+      "id": "extra-slot",
+      "language": "Python",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 16.158
+    },
+    {
+      "id": "kw-only",
+      "language": "Python",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 16.541
+    },
+    {
+      "id": "pos-only",
+      "language": "Python",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 22.197
+    },
+    {
+      "id": "bad-keyword",
+      "language": "Python",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 15.828
+    },
+    {
+      "id": "double-bind",
+      "language": "Python",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 15.35
+    },
+    {
+      "id": "symbol-alias",
+      "language": "Python",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 15.786
+    },
+    {
+      "id": "module-alias",
+      "language": "Python",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 15.687
+    },
+    {
+      "id": "varargs-required",
+      "language": "Python",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 15.591
+    },
+    {
+      "id": "relative-price",
+      "language": "Python",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 22.851
+    },
+    {
+      "id": "empty-queue",
+      "language": "Python",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 15.784
+    },
+    {
+      "id": "forgot-return",
+      "language": "Python",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 18.993
+    },
+    {
+      "id": "join-strings",
+      "language": "Python",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 11.133
+    },
+    {
+      "id": "constant-divisor",
+      "language": "Python",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 11.51
+    },
+    {
+      "id": "list-bound",
+      "language": "Python",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 11.481
+    },
+    {
+      "id": "unit-price",
+      "language": "Java",
+      "hit": true,
+      "bad": [
+        {
+          "path": "Order.java",
+          "line": 2,
+          "rule": "Integer division before floating-point conversion"
+        }
+      ],
+      "clean": [],
+      "ms": 16.196
+    },
+    {
+      "id": "later-assignment",
+      "language": "Java",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 10.878
+    },
+    {
+      "id": "gross-rounding",
+      "language": "Java",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 12.336
+    },
+    {
+      "id": "nested-count",
+      "language": "Java",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 15.106
+    },
+    {
+      "id": "ratio-locals",
+      "language": "Java",
+      "hit": true,
+      "bad": [
+        {
+          "path": "Order.java",
+          "line": 3,
+          "rule": "Integer division before floating-point conversion"
+        }
+      ],
+      "clean": [],
+      "ms": 10.665
+    },
+    {
+      "id": "product-division",
+      "language": "Java",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 10.672
+    },
+    {
+      "id": "combined-denominator",
+      "language": "Java",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 10.69
+    },
+    {
+      "id": "cast-after",
+      "language": "Java",
+      "hit": true,
+      "bad": [
+        {
+          "path": "Order.java",
+          "line": 2,
+          "rule": "Integer division before floating-point conversion"
+        }
+      ],
+      "clean": [],
+      "ms": 10.873
+    },
+    {
+      "id": "parameter-output",
+      "language": "Java",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 22.512
+    },
+    {
+      "id": "negative-scale",
+      "language": "Java",
+      "hit": true,
+      "bad": [
+        {
+          "path": "Order.java",
+          "line": 2,
+          "rule": "Integer division before floating-point conversion"
+        }
+      ],
+      "clean": [],
+      "ms": 11.772
+    },
+    {
+      "id": "fraction-init",
+      "language": "Java",
+      "hit": true,
+      "bad": [
+        {
+          "path": "Order.java",
+          "line": 2,
+          "rule": "Integer division before floating-point conversion"
+        }
+      ],
+      "clean": [],
+      "ms": 16.707
+    },
+    {
+      "id": "nested-default",
+      "language": "Java",
+      "hit": true,
+      "bad": [
+        {
+          "path": "Order.java",
+          "line": 2,
+          "rule": "Integer division before floating-point conversion"
+        }
+      ],
+      "clean": [],
+      "ms": 11.724
+    },
+    {
+      "id": "currency-field",
+      "language": "Java",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 13.399
+    },
+    {
+      "id": "method-ratio",
+      "language": "Java",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 10.583
+    },
+    {
+      "id": "literal-zero",
+      "language": "Java",
+      "hit": true,
+      "bad": [
+        {
+          "path": "Order.java",
+          "line": 2,
+          "rule": "Integer division by zero"
+        }
+      ],
+      "clean": [],
+      "ms": 10.705
+    },
+    {
+      "id": "equals-missing",
+      "language": "Java",
+      "hit": true,
+      "bad": [
+        {
+          "path": "Order.java",
+          "line": 2,
+          "rule": "Java equals called with null"
+        }
+      ],
+      "clean": [],
+      "ms": 10.608
+    },
+    {
+      "id": "paid-state",
+      "language": "Java",
+      "hit": true,
+      "bad": [
+        {
+          "path": "Order.java",
+          "line": 2,
+          "rule": "Java string compared by reference"
+        }
+      ],
+      "clean": [],
+      "ms": 10.533
+    },
+    {
+      "id": "reversed-string",
+      "language": "Java",
+      "hit": true,
+      "bad": [
+        {
+          "path": "Order.java",
+          "line": 2,
+          "rule": "Java string compared by reference"
+        }
+      ],
+      "clean": [],
+      "ms": 10.934
+    },
+    {
+      "id": "decimal-price",
+      "language": "Java",
+      "hit": true,
+      "bad": [
+        {
+          "path": "Order.java",
+          "line": 2,
+          "rule": "BigDecimal built from a floating-point literal"
+        }
+      ],
+      "clean": [],
+      "ms": 10.497
+    },
+    {
+      "id": "empty-branch",
+      "language": "Java",
+      "hit": true,
+      "bad": [
+        {
+          "path": "Order.java",
+          "line": 2,
+          "rule": "Empty if statement"
+        }
+      ],
+      "clean": [],
+      "ms": 10.568
+    },
+    {
+      "id": "int-overflow",
+      "language": "Java",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 10.626
+    },
+    {
+      "id": "nullable-box",
+      "language": "Java",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 10.498
+    },
+    {
+      "id": "nan-test",
+      "language": "JavaScript",
+      "hit": true,
+      "bad": [
+        {
+          "path": "index.js",
+          "line": 1,
+          "rule": "Equality comparison with NaN"
+        }
+      ],
+      "clean": [],
+      "ms": 12.054
+    },
+    {
+      "id": "reversed-nan",
+      "language": "JavaScript",
+      "hit": true,
+      "bad": [
+        {
+          "path": "index.js",
+          "line": 1,
+          "rule": "Equality comparison with NaN"
+        }
+      ],
+      "clean": [],
+      "ms": 10.965
+    },
+    {
+      "id": "typeof-int",
+      "language": "JavaScript",
+      "hit": true,
+      "bad": [
+        {
+          "path": "index.js",
+          "line": 1,
+          "rule": "Invalid typeof comparison"
+        }
+      ],
+      "clean": [],
+      "ms": 11.802
+    },
+    {
+      "id": "typeof-null",
+      "language": "JavaScript",
+      "hit": true,
+      "bad": [
+        {
+          "path": "index.js",
+          "line": 1,
+          "rule": "Invalid typeof comparison"
+        }
+      ],
+      "clean": [],
+      "ms": 11.107
+    },
+    {
+      "id": "object-identity",
+      "language": "JavaScript",
+      "hit": true,
+      "bad": [
+        {
+          "path": "index.js",
+          "line": 1,
+          "rule": "Strict comparison with a new object"
+        }
+      ],
+      "clean": [],
+      "ms": 12.122
+    },
+    {
+      "id": "array-identity",
+      "language": "JavaScript",
+      "hit": true,
+      "bad": [
+        {
+          "path": "index.js",
+          "line": 1,
+          "rule": "Strict comparison with a new object"
+        }
+      ],
+      "clean": [],
+      "ms": 10.824
+    },
+    {
+      "id": "send-batch",
+      "language": "JavaScript",
+      "hit": true,
+      "bad": [
+        {
+          "path": "index.js",
+          "line": 1,
+          "rule": "Async callback in forEach"
+        }
+      ],
+      "clean": [],
+      "ms": 10.73
+    },
+    {
+      "id": "promise-load",
+      "language": "JavaScript",
+      "hit": true,
+      "bad": [
+        {
+          "path": "index.js",
+          "line": 1,
+          "rule": "Async Promise executor"
+        }
+      ],
+      "clean": [],
+      "ms": 10.653
+    },
+    {
+      "id": "parse-ids",
+      "language": "JavaScript",
+      "hit": true,
+      "bad": [
+        {
+          "path": "index.js",
+          "line": 1,
+          "rule": "parseInt passed directly to map"
+        }
+      ],
+      "clean": [],
+      "ms": 10.556
+    },
+    {
+      "id": "sort-amounts",
+      "language": "JavaScript",
+      "hit": true,
+      "bad": [
+        {
+          "path": "index.js",
+          "line": 1,
+          "rule": "Numeric array sorted as text"
+        }
+      ],
+      "clean": [],
+      "ms": 11.576
+    },
+    {
+      "id": "decimal-sort",
+      "language": "JavaScript",
+      "hit": true,
+      "bad": [
+        {
+          "path": "index.js",
+          "line": 1,
+          "rule": "Numeric array sorted as text"
+        }
+      ],
+      "clean": [],
+      "ms": 11.861
+    },
+    {
+      "id": "object-price",
+      "language": "JavaScript",
+      "hit": true,
+      "bad": [
+        {
+          "path": "index.js",
+          "line": 1,
+          "rule": "Duplicate object key"
+        }
+      ],
+      "clean": [],
+      "ms": 10.868
+    },
+    {
+      "id": "unawaited-map",
+      "language": "JavaScript",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 10.476
+    },
+    {
+      "id": "empty-reduce",
+      "language": "JavaScript",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 17.034
+    },
+    {
+      "id": "parse-currency",
+      "language": "JavaScript",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 10.783
+    },
+    {
+      "id": "bad-const",
+      "language": "JavaScript",
+      "hit": true,
+      "bad": [
+        {
+          "path": "index.js",
+          "line": 1,
+          "rule": "JavaScript syntax error"
+        }
+      ],
+      "clean": [],
+      "ms": 10.536
+    },
+    {
+      "id": "ts-check-nan",
+      "language": "TypeScript",
+      "hit": true,
+      "bad": [
+        {
+          "path": "view.ts",
+          "line": 1,
+          "rule": "Equality comparison with NaN"
+        }
+      ],
+      "clean": [],
+      "ms": 12.037
+    },
+    {
+      "id": "ts-cast-nan",
+      "language": "TypeScript",
+      "hit": true,
+      "bad": [
+        {
+          "path": "view.ts",
+          "line": 1,
+          "rule": "Equality comparison with NaN"
+        }
+      ],
+      "clean": [],
+      "ms": 22.875
+    },
+    {
+      "id": "ts-type-array",
+      "language": "TypeScript",
+      "hit": true,
+      "bad": [
+        {
+          "path": "view.ts",
+          "line": 1,
+          "rule": "Invalid typeof comparison"
+        }
+      ],
+      "clean": [],
+      "ms": 11.32
+    },
+    {
+      "id": "ts-undefined",
+      "language": "TypeScript",
+      "hit": true,
+      "bad": [
+        {
+          "path": "view.ts",
+          "line": 1,
+          "rule": "Invalid typeof comparison"
+        }
+      ],
+      "clean": [],
+      "ms": 10.821
+    },
+    {
+      "id": "ts-typed-list",
+      "language": "TypeScript",
+      "hit": true,
+      "bad": [
+        {
+          "path": "view.ts",
+          "line": 1,
+          "rule": "Strict comparison with a new object"
+        }
+      ],
+      "clean": [],
+      "ms": 16.018
+    },
+    {
+      "id": "ts-typed-dict",
+      "language": "TypeScript",
+      "hit": true,
+      "bad": [
+        {
+          "path": "view.ts",
+          "line": 1,
+          "rule": "Strict comparison with a new object"
+        }
+      ],
+      "clean": [],
+      "ms": 21.977
+    },
+    {
+      "id": "ts-async",
+      "language": "TypeScript",
+      "hit": true,
+      "bad": [
+        {
+          "path": "view.ts",
+          "line": 1,
+          "rule": "Async callback in forEach"
+        }
+      ],
+      "clean": [],
+      "ms": 14.152
+    },
+    {
+      "id": "ts-executor",
+      "language": "TypeScript",
+      "hit": true,
+      "bad": [
+        {
+          "path": "view.ts",
+          "line": 1,
+          "rule": "Async Promise executor"
+        }
+      ],
+      "clean": [],
+      "ms": 13.283
+    },
+    {
+      "id": "ts-map-cast",
+      "language": "TypeScript",
+      "hit": true,
+      "bad": [
+        {
+          "path": "view.ts",
+          "line": 1,
+          "rule": "parseInt passed directly to map"
+        }
+      ],
+      "clean": [],
+      "ms": 11.437
+    },
+    {
+      "id": "ts-sort",
+      "language": "TypeScript",
+      "hit": true,
+      "bad": [
+        {
+          "path": "view.ts",
+          "line": 1,
+          "rule": "Numeric array sorted as text"
+        }
+      ],
+      "clean": [],
+      "ms": 11.164
+    },
+    {
+      "id": "ts-options",
+      "language": "TypeScript",
+      "hit": true,
+      "bad": [
+        {
+          "path": "view.ts",
+          "line": 1,
+          "rule": "Duplicate object key"
+        }
+      ],
+      "clean": [],
+      "ms": 15.681
+    },
+    {
+      "id": "ts-result",
+      "language": "TypeScript",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 10.885
+    },
+    {
+      "id": "ts-missing",
+      "language": "TypeScript",
+      "hit": true,
+      "bad": [
+        {
+          "path": "view.ts",
+          "line": 1,
+          "rule": "TypeScript syntax error"
+        }
+      ],
+      "clean": [],
+      "ms": 12.147
+    },
+    {
+      "id": "sql-unpaid",
+      "language": "SQL",
+      "hit": true,
+      "bad": [
+        {
+          "path": "invoice.sql",
+          "line": 1,
+          "rule": "SQL equality comparison with NULL"
+        }
+      ],
+      "clean": [],
+      "ms": 28.575
+    },
+    {
+      "id": "sql-reversed",
+      "language": "SQL",
+      "hit": true,
+      "bad": [
+        {
+          "path": "invoice.sql",
+          "line": 1,
+          "rule": "SQL equality comparison with NULL"
+        }
+      ],
+      "clean": [],
+      "ms": 16.126
+    },
+    {
+      "id": "sql-join",
+      "language": "SQL",
+      "hit": true,
+      "bad": [
+        {
+          "path": "invoice.sql",
+          "line": 1,
+          "rule": "SQL equality comparison with NULL"
+        }
+      ],
+      "clean": [],
+      "ms": 11.981
+    },
+    {
+      "id": "sql-case",
+      "language": "SQL",
+      "hit": true,
+      "bad": [
+        {
+          "path": "invoice.sql",
+          "line": 1,
+          "rule": "SQL equality comparison with NULL"
+        }
+      ],
+      "clean": [],
+      "ms": 16.723
+    },
+    {
+      "id": "sql-subquery",
+      "language": "SQL",
+      "hit": true,
+      "bad": [
+        {
+          "path": "invoice.sql",
+          "line": 1,
+          "rule": "SQL equality comparison with NULL"
+        }
+      ],
+      "clean": [],
+      "ms": 12.552
+    },
+    {
+      "id": "sql-list",
+      "language": "SQL",
+      "hit": true,
+      "bad": [
+        {
+          "path": "invoice.sql",
+          "line": 1,
+          "rule": "NULL in a NOT IN list"
+        }
+      ],
+      "clean": [],
+      "ms": 28.577
+    },
+    {
+      "id": "sql-id-list",
+      "language": "SQL",
+      "hit": true,
+      "bad": [
+        {
+          "path": "invoice.sql",
+          "line": 1,
+          "rule": "NULL in a NOT IN list"
+        }
+      ],
+      "clean": [],
+      "ms": 29.51
+    },
+    {
+      "id": "sql-count",
+      "language": "SQL",
+      "hit": true,
+      "bad": [
+        {
+          "path": "invoice.sql",
+          "line": 1,
+          "rule": "COUNT of literal NULL"
+        }
+      ],
+      "clean": [],
+      "ms": 28.572
+    },
+    {
+      "id": "sql-group",
+      "language": "SQL",
+      "hit": true,
+      "bad": [
+        {
+          "path": "invoice.sql",
+          "line": 1,
+          "rule": "COUNT of literal NULL"
+        }
+      ],
+      "clean": [],
+      "ms": 14.561
+    },
+    {
+      "id": "sql-update",
+      "language": "SQL",
+      "hit": true,
+      "bad": [
+        {
+          "path": "invoice.sql",
+          "line": 1,
+          "rule": "UPDATE without a row filter"
+        }
+      ],
+      "clean": [],
+      "ms": 13.172
+    },
+    {
+      "id": "sql-adjust",
+      "language": "SQL",
+      "hit": true,
+      "bad": [
+        {
+          "path": "invoice.sql",
+          "line": 1,
+          "rule": "UPDATE without a row filter"
+        }
+      ],
+      "clean": [],
+      "ms": 11.069
+    },
+    {
+      "id": "sql-remove",
+      "language": "SQL",
+      "hit": true,
+      "bad": [
+        {
+          "path": "invoice.sql",
+          "line": 1,
+          "rule": "DELETE without a row filter"
+        }
+      ],
+      "clean": [],
+      "ms": 11.247
+    },
+    {
+      "id": "sql-all-lines",
+      "language": "SQL",
+      "hit": true,
+      "bad": [
+        {
+          "path": "invoice.sql",
+          "line": 1,
+          "rule": "DELETE without a row filter"
+        }
+      ],
+      "clean": [],
+      "ms": 10.711
+    },
+    {
+      "id": "sql-empty-sum",
+      "language": "SQL",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 22.343
+    },
+    {
+      "id": "sql-average",
+      "language": "SQL",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 24.679
+    },
+    {
+      "id": "sql-impossible",
+      "language": "SQL",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 11.207
+    },
+    {
+      "id": "c-divisor",
+      "language": "C",
+      "hit": true,
+      "bad": [
+        {
+          "path": "fees.c",
+          "line": 1,
+          "rule": "Integer division by zero"
+        }
+      ],
+      "clean": [],
+      "ms": 12.262
+    },
+    {
+      "id": "c-remainder",
+      "language": "C",
+      "hit": true,
+      "bad": [
+        {
+          "path": "fees.c",
+          "line": 1,
+          "rule": "Integer division by zero"
+        }
+      ],
+      "clean": [],
+      "ms": 10.852
+    },
+    {
+      "id": "c-split",
+      "language": "C",
+      "hit": true,
+      "bad": [
+        {
+          "path": "fees.c",
+          "line": 1,
+          "rule": "Integer division before floating-point conversion"
+        }
+      ],
+      "clean": [],
+      "ms": 10.948
+    },
+    {
+      "id": "c-branch",
+      "language": "C",
+      "hit": true,
+      "bad": [
+        {
+          "path": "fees.c",
+          "line": 1,
+          "rule": "Empty if statement"
+        }
+      ],
+      "clean": [],
+      "ms": 15.062
+    },
+    {
+      "id": "cpp-split",
+      "language": "C++",
+      "hit": true,
+      "bad": [
+        {
+          "path": "ratio.cpp",
+          "line": 1,
+          "rule": "Integer division before floating-point conversion"
+        }
+      ],
+      "clean": [],
+      "ms": 12.024
+    },
+    {
+      "id": "cpp-bucket",
+      "language": "C++",
+      "hit": false,
+      "bad": [],
+      "clean": [],
+      "ms": 25.286
+    },
+    {
+      "id": "cpp-branch",
+      "language": "C++",
+      "hit": true,
+      "bad": [
+        {
+          "path": "ratio.cpp",
+          "line": 1,
+          "rule": "Empty if statement"
+        }
+      ],
+      "clean": [],
+      "ms": 21.666
+    },
+    {
+      "id": "cs-scale",
+      "language": "C#",
+      "hit": true,
+      "bad": [
+        {
+          "path": "Sales.cs",
+          "line": 1,
+          "rule": "Integer division before floating-point conversion"
+        }
+      ],
+      "clean": [],
+      "ms": 24.028
+    },
+    {
+      "id": "cs-zero",
+      "language": "C#",
+      "hit": true,
+      "bad": [
+        {
+          "path": "Sales.cs",
+          "line": 1,
+          "rule": "Integer division by zero"
+        }
+      ],
+      "clean": [],
+      "ms": 10.832
+    },
+    {
+      "id": "cs-if",
+      "language": "C#",
+      "hit": true,
+      "bad": [
+        {
+          "path": "Sales.cs",
+          "line": 1,
+          "rule": "Empty if statement"
+        }
+      ],
+      "clean": [],
+      "ms": 13.559
+    },
+    {
+      "id": "json-siblings",
+      "language": "JSON",
+      "hit": true,
+      "bad": [
+        {
+          "path": "data.json",
+          "line": 1,
+          "rule": "Duplicate object key"
+        }
+      ],
+      "clean": [],
+      "ms": 21.067
+    },
+    {
+      "id": "json-nested",
+      "language": "JSON",
+      "hit": true,
+      "bad": [
+        {
+          "path": "data.json",
+          "line": 2,
+          "rule": "Duplicate object key"
+        }
+      ],
+      "clean": [],
+      "ms": 11.671
+    },
+    {
+      "id": "json-comma",
+      "language": "JSON",
+      "hit": true,
+      "bad": [
+        {
+          "path": "data.json",
+          "line": 1,
+          "rule": "Invalid JSON"
+        }
+      ],
+      "clean": [],
+      "ms": 10.645
+    },
+    {
+      "id": "yaml-ports",
+      "language": "YAML",
+      "hit": true,
+      "bad": [
+        {
+          "path": "service.yaml",
+          "line": 2,
+          "rule": "Duplicate object key"
+        }
+      ],
+      "clean": [],
+      "ms": 14.675
+    },
+    {
+      "id": "yaml-nested",
+      "language": "YAML",
+      "hit": true,
+      "bad": [
+        {
+          "path": "service.yaml",
+          "line": 3,
+          "rule": "Duplicate object key"
+        }
+      ],
+      "clean": [],
+      "ms": 13.276
+    },
+    {
+      "id": "yaml-list",
+      "language": "YAML",
+      "hit": true,
+      "bad": [
+        {
+          "path": "service.yaml",
+          "line": 3,
+          "rule": "Duplicate object key"
+        }
+      ],
+      "clean": [],
+      "ms": 10.331
+    }
+  ],
+  "summary": {
+    "cases": 120,
+    "hits": 69,
+    "misses": 51,
+    "alarms": 0,
+    "predictions": 69,
+    "extra": 0,
+    "precision": 1.0,
+    "recall": 0.575,
+    "f1": 0.7301587301587301,
+    "falsePositive": 0.0,
+    "ms": 1715.292
+  },
+  "languages": {
+    "C": {
+      "cases": 4,
+      "hits": 4,
+      "misses": 0,
+      "alarms": 0,
+      "predictions": 4,
+      "extra": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "falsePositive": 0.0,
+      "ms": 49.124
+    },
+    "C#": {
+      "cases": 3,
+      "hits": 3,
+      "misses": 0,
+      "alarms": 0,
+      "predictions": 3,
+      "extra": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "falsePositive": 0.0,
+      "ms": 48.419
+    },
+    "C++": {
+      "cases": 3,
+      "hits": 2,
+      "misses": 1,
+      "alarms": 0,
+      "predictions": 2,
+      "extra": 0,
+      "precision": 1.0,
+      "recall": 0.6666666666666666,
+      "f1": 0.8,
+      "falsePositive": 0.0,
+      "ms": 58.976
+    },
+    "JSON": {
+      "cases": 3,
+      "hits": 3,
+      "misses": 0,
+      "alarms": 0,
+      "predictions": 3,
+      "extra": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "falsePositive": 0.0,
+      "ms": 43.383
+    },
+    "Java": {
+      "cases": 22,
+      "hits": 12,
+      "misses": 10,
+      "alarms": 0,
+      "predictions": 12,
+      "extra": 0,
+      "precision": 1.0,
+      "recall": 0.5454545454545454,
+      "f1": 0.7058823529411765,
+      "falsePositive": 0.0,
+      "ms": 269.082
+    },
+    "JavaScript": {
+      "cases": 16,
+      "hits": 13,
+      "misses": 3,
+      "alarms": 0,
+      "predictions": 13,
+      "extra": 0,
+      "precision": 1.0,
+      "recall": 0.8125,
+      "f1": 0.896551724137931,
+      "falsePositive": 0.0,
+      "ms": 183.947
+    },
+    "Python": {
+      "cases": 37,
+      "hits": 4,
+      "misses": 33,
+      "alarms": 0,
+      "predictions": 4,
+      "extra": 0,
+      "precision": 1.0,
+      "recall": 0.10810810810810811,
+      "f1": 0.1951219512195122,
+      "falsePositive": 0.0,
+      "ms": 548.677
+    },
+    "SQL": {
+      "cases": 16,
+      "hits": 13,
+      "misses": 3,
+      "alarms": 0,
+      "predictions": 13,
+      "extra": 0,
+      "precision": 1.0,
+      "recall": 0.8125,
+      "f1": 0.896551724137931,
+      "falsePositive": 0.0,
+      "ms": 291.605
+    },
+    "TypeScript": {
+      "cases": 13,
+      "hits": 12,
+      "misses": 1,
+      "alarms": 0,
+      "predictions": 12,
+      "extra": 0,
+      "precision": 1.0,
+      "recall": 0.9230769230769231,
+      "f1": 0.96,
+      "falsePositive": 0.0,
+      "ms": 183.797
+    },
+    "YAML": {
+      "cases": 3,
+      "hits": 3,
+      "misses": 0,
+      "alarms": 0,
+      "predictions": 3,
+      "extra": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "falsePositive": 0.0,
+      "ms": 38.282
+    }
+  },
+  "labels": {
+    "Operation on a known None value": 10,
+    "Incompatible types in addition": 5,
+    "Index outside a known sequence": 4,
+    "Mutable default argument": 2,
+    "Duplicate dictionary key": 2,
+    "Arguments do not match the imported function": 10,
+    "Unchecked empty input": 1,
+    "Missing return value": 1,
+    "Join with non-string element": 1,
+    "Python division by zero": 1,
+    "Integer division before floating-point conversion": 17,
+    "Integer division by zero": 5,
+    "Java equals called with null": 1,
+    "Java string compared by reference": 2,
+    "BigDecimal built from a floating-point literal": 1,
+    "Empty if statement": 4,
+    "Integer multiplication overflow before widening": 1,
+    "Unboxing a null reference": 1,
+    "Equality comparison with NaN": 4,
+    "Invalid typeof comparison": 4,
+    "Strict comparison with a new object": 4,
+    "Async callback in forEach": 2,
+    "Async Promise executor": 2,
+    "parseInt passed directly to map": 2,
+    "Numeric array sorted as text": 3,
+    "Duplicate object key": 7,
+    "Array of pending promises": 1,
+    "Reduce without an initial value": 1,
+    "Parsing a decimal as an integer": 1,
+    "JavaScript syntax error": 1,
+    "Mismatched return type": 1,
+    "TypeScript syntax error": 1,
+    "SQL equality comparison with NULL": 5,
+    "NULL in a NOT IN list": 2,
+    "COUNT of literal NULL": 2,
+    "UPDATE without a row filter": 2,
+    "DELETE without a row filter": 2,
+    "NULL aggregate over no rows": 1,
+    "Average of a constant": 1,
+    "Impossible predicate": 1,
+    "Invalid JSON": 1
+  }
+}

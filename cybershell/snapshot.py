@@ -214,6 +214,7 @@ def scan_entries(
     stats = {}
     files, hashes = {}, {}
     masked_checks = {}
+    literal_modules = []
     mask_matches = {}
     total = skipped = 0
     for rel, open_stream in filtered(entries, root, include_untracked, stats):
@@ -268,6 +269,11 @@ def scan_entries(
             and name != "requirements.txt"
         ):
             try:
+                if rel.endswith(".py"):
+                    from .semantics import literal_module
+
+                    if literal_module(text):
+                        literal_modules.append(rel)
                 masked_checks[rel] = analyze(
                     rel, text, raw_local=True, comparison=comparison
                 )
@@ -280,6 +286,7 @@ def scan_entries(
     summary = {
         "files": len(files),
         "maskedChecks": masked_checks,
+        **({"literalModules": literal_modules} if literal_modules else {}),
         **({"maskMatches": mask_matches} if comparison else {}),
         "skipped": skipped + stats["excluded"],
         **stats,

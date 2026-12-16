@@ -1,6 +1,59 @@
 # Evaluating CyberShell
 
-[Read the generated report](evaluation-results.md) · [Download the measurements](evaluation-results.json)
+## Local regression suite
+
+I wanted a number I could check after each change. Each of [120 examples](../benchmarks/cases.json) has one expected defect and one corrected version. The input includes any supporting files. The engine sees only paths and source. The harness checks the fixture digest, runs the normal local comparison path twice per example, and refuses incomplete results. A hit needs an exact rule, file and line. Any additional finding counts against precision. The control alarm rate counts corrected examples with at least one finding.
+
+| Language | Examples | Beta v4.2 | v5.0 |
+| --- | ---: | ---: | ---: |
+| Python | 37 | 4 | 33 |
+| Java | 22 | 12 | 20 |
+| JavaScript | 16 | 13 | 13 |
+| SQL | 16 | 13 | 13 |
+| TypeScript | 13 | 12 | 12 |
+| C | 4 | 4 | 4 |
+| C++ | 3 | 2 | 3 |
+| C#, JSON and YAML | 9 | 9 | 9 |
+| **Total** | **120** | **69** | **107** |
+
+Both versions had zero unexpected findings and zero alarms on the 120 corrected examples. Recall rose from 57.5% to 89.2%. Python accounts for 29 of the 38 new hits. Examples include repeated patterns. I developed several rules against this set, so there is no held-out estimate of general performance. Scan times in the JSON cover both versions of each example and vary by machine. Each local run makes zero model calls.
+
+Open **Benchmarks → Detection accuracy** to rerun the suite and inspect misses, gains and corrected examples. The test suite compares all observed findings with the [v5.0 recording](../benchmarks/accuracy.json), ignoring timing. To reproduce the [beta recording](../benchmarks/baseline.json), run the current `benchmarks/accuracy.py` as an absolute script with `PYTHONPATH` pointing at a separate checkout of `v0.1.0-beta`. Confirm it prints v4.2. Use the same interpreter and installed packages for both runs.
+
+## Did verification change the result?
+
+I ran one Solo audit and one Standard audit with two reviewers per sample. The CLI used ChatGPT and requested GPT-6 Luna at low effort. It reported usage without confirming the model identity. Each reviewer got the same candidate list, file excerpts and test evidence in a separate request. Neither saw the other’s answer. The two calls used the same model setting, so they may share blind spots.
+
+| Sample | Solo hits | Team hits | Different votes | Team calls |
+| --- | ---: | ---: | ---: | ---: |
+| Orbit API | 1 / 5 | 5 / 5 | 1 / 7 | 7 |
+| Ticket Desk | 3 / 5 | 1 / 5 | 0 / 3 | 5 |
+| Ledger | 3 / 5 | 5 / 5 | 0 / 5 | 4 |
+
+This experiment uses exact file and line matches. The [recording](paired-review.json) preserves each verdict, the pre-review locations, the final findings and the measured usage. Review stages apply different decision rules to one fixed candidate set before follow-ups. The first review drops rejections. Two reviewers drop a finding only when both reject it. A disagreement stays open for a human. Agent usage includes follow-ups. Solo was a separate run and saw no local findings.
+
+All three review stages had 11 hits and four other lines. The only disagreement concerned missing test coverage at `test_basket.py:1` in Orbit. The first reviewer asked to revisit it, and the second supported it. The extra reviewer used three calls, 36,118 tokens and 19.557 seconds without changing a hit. The team used 16 calls and 185,913 tokens in total. Solo used three calls and 35,230 tokens. That is 19 calls and 221,143 tokens across both modes. The run is too small to say whether two reviewers usually help.
+
+Use **Benchmarks → Reviewer impact** to compare the recordings. Enter prices per million tokens to estimate a hypothetical API cost. Input already includes cached tokens, so the calculator subtracts those before charging the uncached rate. Missing measurements stay blank. The estimate is separate from any subscription billing.
+
+### Reproduce without a model account
+
+```bash
+python -m benchmarks.accuracy --output .cybershell/accuracy.json
+python -m benchmarks.reviewers
+python -m benchmarks.reviewers --original
+python -m pytest -q tests/test_depth.py
+```
+
+For a new live round, the command below explicitly authorizes **up to 24 ChatGPT attempts**. Use a fresh output filename. You can request up to five rounds with `--rounds`. Each round has its own 24-attempt limit. The runner saves after each trial. Incomplete trials are listed separately and their usage still counts toward total usage. Only finished trials contribute to detection scores.
+
+```bash
+python -m benchmarks.reviewers --with-codex --rounds 1 --output .cybershell/paired-review.json
+```
+
+## Original v4.1 comparison
+
+[Read the original report](evaluation-results.md) · [Download its measurements](evaluation-results.json)
 
 **Beta update.** The recorded comparison used v4.1 of the local rules. A fresh Quick run with v4.2 found 4 of 5 in Orbit API, 0 of 5 in Ticket Desk and 5 of 5 in Ledger. The new hit was the integer division in `Invoice.java`. That case informed the new rule, so this result is a regression check. The two recorded model runs are unchanged.
 

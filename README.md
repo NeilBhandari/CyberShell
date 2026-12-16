@@ -24,7 +24,7 @@ I’d start with **Quick**. It works offline after setup. Say you’re changing 
 
 | Files | What runs locally |
 | --- | --- |
-| Python | Syntax, duplicate dictionary keys, mutable defaults and requirement pins |
+| Python | Syntax, control flow, known values, calls across files, duplicate dictionary keys, mutable defaults and requirement pins |
 | Java | Syntax, string comparisons, null checks, decimal precision, empty conditionals and integer math |
 | JavaScript, JSX, TypeScript, TSX | Syntax, duplicate keys, comparisons, async callbacks, numeric sorting and more |
 | SQL | Syntax, NULL handling and potentially unrestricted updates or deletes |
@@ -40,21 +40,29 @@ If you want a compiler to check your code too, **New audit** has options for Jav
 
 ## How well does it work?
 
-The local checker in this beta found **9 of 15** labeled lines across the three samples. It now catches the Java division in Ledger. I haven’t rerun the paid comparisons since that change.
+I put together **120 small bugs across 10 languages** and a corrected version of each one. The public beta caught 69. The code on this branch caught **107** and flagged none of the 120 corrected examples. Most of the gain came from Python. The checker can now notice when you change a function in one file and leave a broken call in another.
 
-For the original comparison below, I ran the same three sample projects through the v4.1 local checks, a single Luna agent and the multi-agent workflow. I counted a hit only when the file and line matched a label.
+I used some of these examples while writing the checks. Those numbers tell me if I broke something that used to work. I wouldn’t use them to predict what fraction of bugs CyberShell will find in your repo.
+
+![CyberShell showing results for 120 defects and their corrected examples](docs/accuracy.png)
+
+Open **Benchmarks → Detection accuracy** to rerun all 240 scans offline. Expand any of the 13 misses to see the code side by side. These tools are in the current source. The release link at the top still points to the earlier beta.
+
+### Was a second reviewer worth it?
+
+I tried it on the three sample repos. This is a separate test with 15 labeled lines. A hit means the exact file and line matched.
 
 | Approach | Lines found | Other lines flagged | Model calls |
 | --- | ---: | ---: | ---: |
-| Local checks | 8 of 15 | 0 | 0 |
+| Local checks | 9 of 15 | 0 | 0 |
 | Luna alone | 7 of 15 | 4 | 3 |
-| Multi-agent | 9 of 15 | 2 | 12 |
+| Team with two reviewers | 11 of 15 | 4 | 16 |
 
-In that run the multi-agent workflow found one more labeled line than local checks. That took 12 calls. On Ledger, the two model approaches found four lines each and disagreed about which four. You can inspect those misses under **Benchmarks → Ground truth**.
+The team found more overall, but Solo beat it 3 to 1 on Ticket Desk. The reviewers disagreed once, on a test in Orbit. The second opinion used 36,118 tokens and recovered zero additional labeled lines. I’d leave it optional.
 
-These are single runs on small examples. Codex was asked for GPT-6 Luna at low effort and did not return model IDs. See the [method](docs/evaluation.md), [report](docs/evaluation-results.md) and [recorded measurements](docs/evaluation-results.json).
+That’s one round. I requested GPT-6 Luna on low effort through ChatGPT. The CLI reported token counts and didn’t return a model ID. **Benchmarks → Reviewer impact** shows each stage and lets you plug in your own prices. The original v4.1 comparison is still under **Model comparison**.
 
-![CyberShell benchmark dashboard comparing local checks, a single agent and multiple agents](docs/benchmarks.png)
+[How I measured it](docs/evaluation.md) · [All 120 pairs](benchmarks/cases.json) · [Recorded votes and usage](docs/paired-review.json)
 
 ## Run locally
 
@@ -273,6 +281,8 @@ Run `python start.py --setup-only` in a source checkout. Activate `.venv` and ru
 python -m pytest -q
 python -m ruff check cybershell tests runner benchmarks start.py release.py
 python -m benchmarks.run
+python -m benchmarks.accuracy
+python -m benchmarks.reviewers
 cd web
 npx playwright install chromium
 npm test

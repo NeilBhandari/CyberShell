@@ -86,7 +86,7 @@ NAMES = {
     "Jenkinsfile": ("groovy", "Groovy"),
 }
 SCRIPT = code_checks.SCRIPT
-VERSION = "v4.2"
+VERSION = "v5.0"
 
 
 def language(path):
@@ -142,7 +142,10 @@ def coverage(path):
     if grammar:
         return language(path) + " syntax + masking"
     if language(path) == "Python":
-        return "Python syntax + dictionary keys + mutable defaults + masking"
+        extra = " + control flow + imported calls" if path.endswith(".py") else ""
+        return (
+            "Python syntax + dictionary keys + mutable defaults" + extra + " + masking"
+        )
     return (
         "Requirements + masking"
         if Path(path).name == "requirements.txt"

@@ -81,6 +81,15 @@ def audit(run, records):
     return dict(
         schema=1,
         kind="audit",
+        **(
+            {
+                "checkedImports": {
+                    safe_path(p): v for p, v in run["checkedImports"].items()
+                }
+            }
+            if run.get("checkedImports")
+            else {}
+        ),
         audit=run["id"],
         mode=run["mode"],
         state=run["state"],

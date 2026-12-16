@@ -153,6 +153,13 @@ export type Test = {
   cases?: Record<string, { name: string; outcome: string }>;
 };
 export type Run = {
+  reviewStats?: {
+    candidates: number;
+    reviewed: number;
+    paired: number;
+    disagreements: number;
+    rejected: number;
+  };
   scopeDigest?: string;
   brief?: boolean;
   retained?: Omit<SavedTest, "source">[];

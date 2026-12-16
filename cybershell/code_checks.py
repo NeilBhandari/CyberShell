@@ -115,6 +115,9 @@ def integer(node):
     sign, literal = signed(node)
     if literal.type in {"number_literal", "decimal_integer_literal", "integer_literal"}:
         value = token(literal).rstrip(b"lLuU")
+        if literal.type == "number_literal" and value.startswith(b"-"):
+            value = value[1:]
+            sign = -sign
         if literal.type == "decimal_integer_literal":
             value = value.replace(b"_", b"")
         if re.fullmatch(rb"0|[1-9][0-9]{0,8}", value):
@@ -138,36 +141,103 @@ def js_number(node):
 JAVA_INTS = {b"int", b"long", b"byte", b"short", b"char"}
 
 
-def java_integral(node, statement, method):
-    """Only resolve explicit scalar locals in the same block and method parameters."""
-    _, name = signed(node)
+def java_member(method, key, call=False):
+    # Only unambiguous members declared directly in this class. Never infer
+    # external return types or overloads by method name alone.
+    body = method.parent if method else None
+    if not body or body.type != "class_body" or body.named_child_count > 200:
+        return
+    found = []
+    for member in body.named_children:
+        if call and member.type == "method_declaration":
+            if token(member.child_by_field_name("name")) == key:
+                arguments = member.child_by_field_name("parameters")
+                if (
+                    arguments
+                    and not children(arguments)
+                    and not member.child_by_field_name("dimensions")
+                ):
+                    found.append(token(member.child_by_field_name("type")))
+        elif not call and member.type == "field_declaration":
+            for var in member.children_by_field_name("declarator"):
+                if token(
+                    var.child_by_field_name("name")
+                ) == key and not var.child_by_field_name("dimensions"):
+                    found.append(token(member.child_by_field_name("type")))
+    return found[0] if len(found) == 1 else None
+
+
+def java_type(name, statement, method):
+    """Look up a scalar in lexical order, stopping at a method boundary."""
     key = token(name)
-    if not key or name.type != "identifier":
-        return False
-    previous = statement.prev_named_sibling
-    for _ in range(96):
-        if previous is None:
+    if not method or not key or name.type != "identifier":
+        return None
+    cursor = statement
+    for _ in range(48):
+        if not cursor or cursor == method:
             break
-        if previous.type == "local_variable_declaration":
-            for var in previous.children_by_field_name("declarator"):
+        if cursor.type in {
+            "enhanced_for_statement",
+            "for_statement",
+            "catch_clause",
+            "try_with_resources_statement",
+        }:
+            return None
+        cursor = cursor.parent
+    cursor = statement
+    for _ in range(192):
+        if not cursor or cursor == method:
+            break
+        previous = cursor.prev_named_sibling
+        if previous is None:
+            cursor = cursor.parent
+            continue
+        cursor = previous
+        if cursor.type == "local_variable_declaration":
+            for var in cursor.children_by_field_name("declarator"):
                 if token(var.child_by_field_name("name")) == key:
-                    return (
-                        not var.child_by_field_name("dimensions")
-                        and token(previous.child_by_field_name("type")) in JAVA_INTS
-                    )
-        previous = previous.prev_named_sibling
-    params = method and method.child_by_field_name("parameters")
+                    if not var.child_by_field_name("dimensions"):
+                        return token(cursor.child_by_field_name("type"))
+                    return None
+    else:
+        return None
+    params = method.child_by_field_name("parameters")
     if params:
         for param in children(params):
             if (
                 param.type == "formal_parameter"
                 and token(param.child_by_field_name("name")) == key
+                and not param.child_by_field_name("dimensions")
             ):
-                return (
-                    not param.child_by_field_name("dimensions")
-                    and token(param.child_by_field_name("type")) in JAVA_INTS
-                )
-    return False
+                return token(param.child_by_field_name("type"))
+    return java_member(method, key)
+
+
+def java_integral(node, statement, method, depth=0):
+    if depth > 10 or not node:
+        return False
+    _, value = signed(unwrap(node))
+    if integer(value) is not None:
+        return True
+    if value.type == "binary_expression" and token(
+        value.child_by_field_name("operator")
+    ) in {b"+", b"-", b"*", b"%", b"/"}:
+        return all(
+            java_integral(value.child_by_field_name(side), statement, method, depth + 1)
+            for side in ("left", "right")
+        )
+    if (
+        value.type == "method_invocation"
+        and not value.child_by_field_name("object")
+        and args(value) == []
+    ):
+        return (
+            java_member(method, token(value.child_by_field_name("name")), True)
+            in JAVA_INTS
+        )
+    if value.type == "cast_expression":
+        return token(value.child_by_field_name("type")) in JAVA_INTS
+    return java_type(value, statement, method) in JAVA_INTS
 
 
 def java_method(node):
@@ -197,7 +267,16 @@ def arithmetic(grammar, node, op, left, right):
     if not parent:
         return
     method = java_method(parent) if grammar == "java" else None
-    if grammar == "java" and parent.type == "cast_expression":
+    assigned_type = None
+    if (
+        method
+        and parent.type == "assignment_expression"
+        and token(parent.child_by_field_name("operator")) == b"="
+    ):
+        statement = parent
+        target = None
+        assigned_type = java_type(parent.child_by_field_name("left"), statement, method)
+    elif grammar == "java" and parent.type == "cast_expression":
         target = parent
         statement = parent
         for _ in range(48):
@@ -210,7 +289,9 @@ def arithmetic(grammar, node, op, left, right):
         statement, target = parent, method
     else:
         return
-    if not target or token(target.child_by_field_name("type")) not in {
+    if target:
+        assigned_type = token(target.child_by_field_name("type"))
+    if assigned_type not in {
         b"float",
         b"double",
         b"decimal",

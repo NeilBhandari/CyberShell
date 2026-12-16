@@ -404,6 +404,17 @@ export function AuditView({
             </div>
           ))}
         </div>
+        {r.reviewStats && r.reviewStats.paired > 0 && (
+          <div className="row wrap">
+            <strong>
+              Reviewers disagreed on {r.reviewStats.disagreements} of{" "}
+              {r.reviewStats.paired} paired decisions
+            </strong>
+            <a className="link" href="#Benchmarks/reviewers">
+              Reviewer impact
+            </a>
+          </div>
+        )}
         {r.benchmark && r.metrics?.targets > 0 && (
           <div className="row wrap">
             <strong>

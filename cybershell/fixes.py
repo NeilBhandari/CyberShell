@@ -6,11 +6,11 @@ from pydantic import Field
 
 from . import issues, languages
 from .dependencies import pin_error, version_allowed
-from .engine import Engine, create, project_checks, unified
+from .engine import Engine, create, patch_checks, project_checks, unified
 from .explanations import explanation
 from .models import Approval, Audit, Strict
 from .runtime import Blocked
-from .snapshot import MANIFESTS, analyze, digest, project_source, redact
+from .snapshot import MANIFESTS, digest, project_source, redact
 from .tools import compare_tests
 
 
@@ -136,7 +136,7 @@ def start_fix(store, parent, issue, req):
             if job.get("fix")
             and job["fix"]["audit"] == parent["id"]
             and job["fix"]["issue"] == issue
-            and job["state"] == "Completed"
+            and job["state"] in ("Completed", "Inconclusive")
             and job["patches"]
             and job["patches"][0]["state"] == "Rejected"
         ),
@@ -285,7 +285,11 @@ class FixEngine(Engine):
         )
         info.update(reviews=[], outcome="")
         self.node("Check source", [])["state"] = "Completed"
-        baseline = analyze(path, source)
+
+        literals = summary.get("literalModules", ())
+        baseline, refs, baseline_ok = patch_checks(
+            path, files, literals, syntax_repair=f["title"] == "Python syntax error"
+        )
         prior = [
             dict(title=i["title"], line=i["line"])
             for i in parent["findings"]
@@ -364,10 +368,18 @@ class FixEngine(Engine):
                     )
                 )
 
-        checks = analyze(path, after)
+        checks, _, checks_ok = patch_checks(
+            path, {**files, path: after}, literals, refs
+        )
+        complete = baseline_ok and checks_ok
+        if not complete:
+            self.limit(
+                "Could not verify all affected Python calls. Approval withheld.",
+                inconclusive=True,
+            )
 
         def signature(i):
-            return i["title"], i["evidence"], i.get("ruleContext")
+            return i["path"], i["title"], i["evidence"], i.get("ruleContext")
 
         existing = Counter(map(signature, baseline))
         for item in checks:
@@ -380,7 +392,9 @@ class FixEngine(Engine):
             (
                 i
                 for i in baseline
-                if i["line"] == f["line"] and i["title"] == f["title"]
+                if i["path"] == path
+                and i["line"] == f["line"]
+                and i["title"] == f["title"]
             ),
             None,
         )
@@ -388,7 +402,12 @@ class FixEngine(Engine):
             target is None
             or sum(signature(i) == signature(target) for i in checks)
             >= sum(signature(i) == signature(target) for i in baseline)
-            or any(i["title"] == f["title"] and i["line"] == f["line"] for i in checks)
+            or any(
+                i["path"] == path
+                and i["title"] == f["title"]
+                and i["line"] == f["line"]
+                for i in checks
+            )
         )
         self.node("Check changes", ["Targeted fix"])["state"] = "Completed"
         last = ["Check changes"]
@@ -432,7 +451,7 @@ class FixEngine(Engine):
                         explanation="A previously passing test failed after the edit.",
                     )
                 )
-        verified = not remaining and tests_ok
+        verified = complete and not remaining and tests_ok
         for secondary in [False, True] if self.cfg.secondary else [False]:
             name = "Second opinion" if secondary else "Self-review"
             review = self.invoke(
@@ -455,6 +474,7 @@ class FixEngine(Engine):
                     ],
                     comparison=patch.get("comparison", "Not run"),
                     checksAfter=checks[:20],
+                    checksComplete=complete,
                     reviewer=name,
                 ),
                 secondary=secondary,
@@ -499,7 +519,9 @@ class FixEngine(Engine):
         else:
             patch["state"] = "Rejected"
             info["outcome"] = "Change withheld. " + (
-                "The original check still fails."
+                "Python analysis was incomplete or an imported function disappeared."
+                if not complete
+                else "The original check still fails."
                 if remaining
                 else "Check the test results."
                 if not tests_ok

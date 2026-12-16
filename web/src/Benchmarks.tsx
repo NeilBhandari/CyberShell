@@ -13,6 +13,7 @@ import { api, date, download, pct, tokens, type Run } from "./api";
 import { Icon, Badge } from "./components";
 import { secondsText } from "./Monitor";
 import "./benchmarks.css";
+import { Accuracy, ReviewerImpact } from "./BenchmarkDetails";
 
 const approaches = [
   { mode: "Quick", name: "Local checks", icon: ScanLine, color: "mint" },
@@ -197,7 +198,46 @@ function Controls({ data: c }: { data: Results["controls"] }) {
   );
 }
 
-export function Benchmarks({
+export function Benchmarks(props: {
+  tab?: string;
+  runs: Run[];
+  onSelect: (key: string) => void;
+}) {
+  const views = ["Model comparison", "Detection accuracy", "Reviewer impact"];
+  const tabs = ["", "accuracy", "reviewers"];
+  const view = views[tabs.indexOf(props.tab ?? "")] ?? views[0];
+  return (
+    <div className="stack bench">
+      <div
+        role="group"
+        aria-label="Benchmark view"
+        className="tabs bench-tabs depth-tabs"
+      >
+        {views.map((name, i) => (
+          <button
+            key={name}
+            aria-pressed={name === view}
+            className={name === view ? "selected" : ""}
+            onClick={() => {
+              location.hash = "Benchmarks" + (tabs[i] ? "/" + tabs[i] : "");
+            }}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+      {view === "Detection accuracy" ? (
+        <Accuracy />
+      ) : view === "Reviewer impact" ? (
+        <ReviewerImpact runs={props.runs} />
+      ) : (
+        <ModelComparison {...props} />
+      )}
+    </div>
+  );
+}
+
+function ModelComparison({
   runs,
   onSelect,
 }: {
@@ -241,7 +281,7 @@ export function Benchmarks({
     <div className="stack bench">
       <div className="row wrap">
         <div>
-          <h3>Recorded comparison</h3>
+          <h3>Original model comparison</h3>
           <small>
             {new Date(data.started).toLocaleDateString(undefined, {
               month: "short",

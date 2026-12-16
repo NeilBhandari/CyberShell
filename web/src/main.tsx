@@ -391,13 +391,15 @@ function App() {
     ? "Audits"
     : source
       ? "Repositories"
-      : route.startsWith("Audits/")
-        ? "Audits"
-        : route.startsWith("Findings/") || route.startsWith("History/")
-          ? "Findings"
-          : nav[route]
-            ? route
-            : "Overview";
+      : route.startsWith("Benchmarks/")
+        ? "Benchmarks"
+        : route.startsWith("Audits/")
+          ? "Audits"
+          : route.startsWith("Findings/") || route.startsWith("History/")
+            ? "Findings"
+            : nav[route]
+              ? route
+              : "Overview";
   const latest = runs.filter(
     (r, i) =>
       !r.benchmark &&
@@ -1284,7 +1286,11 @@ function App() {
                 <UsageSummary runs={runs} />
               </>
             ) : (
-              <Benchmarks runs={runs} onSelect={selectBenchmark} />
+              <Benchmarks
+                tab={route.split("/")[1]}
+                runs={runs}
+                onSelect={selectBenchmark}
+              />
             )}
           </main>
         </div>
@@ -1364,7 +1370,7 @@ function App() {
                     checked={incremental}
                     onChange={(e) => inc(e.target.checked)}
                   />
-                  Analyze only changed files when a baseline exists
+                  Check changed files and affected Python callers
                 </label>
                 <label className="check">
                   <input

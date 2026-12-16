@@ -9,7 +9,10 @@ test("unchanged audit preserves the four sample issues in overview and report", 
     await button("New audit").click();
     await page.getByRole("dialog").getByRole("combobox").selectOption("sample");
     await button("Quick").click();
-    if (incremental) await page.getByLabel(/only changed files/).check();
+    if (incremental)
+      await page
+        .getByLabel(/changed files and affected Python callers/)
+        .check();
     await button("Start audit").click();
     await expect(page.getByText("Report ready")).toBeVisible();
     await expect(button("Findings (4)")).toBeVisible();

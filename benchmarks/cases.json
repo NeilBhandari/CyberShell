@@ -1,0 +1,1222 @@
+[
+  {
+    "id": "none-member",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Operation on a known None value",
+    "line": 3,
+    "bad": "def normalize():\n    name = None\n    return name.strip()\n",
+    "good": "def normalize():\n    name = ' Ada '\n    return name.strip()\n",
+    "support": {}
+  },
+  {
+    "id": "none-subscript",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Operation on a known None value",
+    "line": 3,
+    "bad": "def first():\n    row = None\n    return row[0]\n",
+    "good": "def first():\n    row = (40,)\n    return row[0]\n",
+    "support": {}
+  },
+  {
+    "id": "none-call",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Operation on a known None value",
+    "line": 3,
+    "bad": "def display():\n    formatter = None\n    return formatter(42)\n",
+    "good": "def display():\n    formatter = str\n    return formatter(42)\n",
+    "support": {}
+  },
+  {
+    "id": "none-alias",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Operation on a known None value",
+    "line": 4,
+    "bad": "def run():\n    job = None\n    selected = job\n    return selected()\n",
+    "good": "def run():\n    job = None\n    selected = job or list\n    return selected()\n",
+    "support": {}
+  },
+  {
+    "id": "guard-inverted",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Operation on a known None value",
+    "line": 3,
+    "bad": "def city(user):\n    if user is None:\n        return user.city\n    return 'Unknown'\n",
+    "good": "def city(user):\n    if user is not None:\n        return user.city\n    return 'Unknown'\n",
+    "support": {}
+  },
+  {
+    "id": "guard-fallthrough",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Operation on a known None value",
+    "line": 4,
+    "bad": "def tag(label):\n    if label is not None:\n        return '-'\n    return label.lower()\n",
+    "good": "def tag(label):\n    if label is None:\n        return '-'\n    return label.lower()\n",
+    "support": {}
+  },
+  {
+    "id": "both-sides",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Operation on a known None value",
+    "line": 6,
+    "bad": "def take(premium):\n    if premium:\n        plan = None\n    else:\n        plan = None\n    return plan[0]\n",
+    "good": "def take(premium):\n    if premium:\n        plan = ('free',)\n    else:\n        plan = ('free',)\n    return plan[0]\n",
+    "support": {}
+  },
+  {
+    "id": "ternary",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Operation on a known None value",
+    "line": 2,
+    "bad": "def slug(text):\n    return text.strip() if text is None else ''\n",
+    "good": "def slug(text):\n    return text.strip() if text is not None else ''\n",
+    "support": {}
+  },
+  {
+    "id": "short-circuit",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Operation on a known None value",
+    "line": 2,
+    "bad": "def has_stock(item):\n    return item is None and item.stock > 0\n",
+    "good": "def has_stock(item):\n    return item is not None and item.stock > 0\n",
+    "support": {}
+  },
+  {
+    "id": "early-raise",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Operation on a known None value",
+    "line": 4,
+    "bad": "def read(blob):\n    if blob is not None:\n        raise ValueError()\n    return blob.decode()\n",
+    "good": "def read(blob):\n    if blob is None:\n        raise ValueError()\n    return blob.decode()\n",
+    "support": {}
+  },
+  {
+    "id": "number-label",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Incompatible types in addition",
+    "line": 2,
+    "bad": "count = 18\nbanner = 'Items: ' + count\n",
+    "good": "count = 18\nbanner = 'Items: ' + str(count)\n",
+    "support": {}
+  },
+  {
+    "id": "string-alias",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Incompatible types in addition",
+    "line": 4,
+    "bad": "def total():\n    price = '3.50'\n    value = price\n    return value + 1.25\n",
+    "good": "def total():\n    price = '3.50'\n    value = float(price)\n    return value + 1.25\n",
+    "support": {}
+  },
+  {
+    "id": "sum-order",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Incompatible types in addition",
+    "line": 2,
+    "bad": "def hours():\n    return 8 + 'h'\n",
+    "good": "def hours():\n    return str(8) + 'h'\n",
+    "support": {}
+  },
+  {
+    "id": "subtotal",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Incompatible types in addition",
+    "line": 3,
+    "bad": "def total():\n    base = 2 + 4\n    return base + '1'\n",
+    "good": "def total():\n    base = 2 + 4\n    return base + 1\n",
+    "support": {}
+  },
+  {
+    "id": "merged-price",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Incompatible types in addition",
+    "line": 6,
+    "bad": "def price(sale):\n    if sale:\n        unit = 3\n    else:\n        unit = 11\n    return unit + ' USD'\n",
+    "good": "def price(sale):\n    if sale:\n        unit = 3\n    else:\n        unit = 11\n    return str(unit) + ' USD'\n",
+    "support": {}
+  },
+  {
+    "id": "index-past-end",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Index outside a known sequence",
+    "line": 2,
+    "bad": "labels = ('ready', 'sent')\nvalue = labels[2]\n",
+    "good": "labels = ('ready', 'sent')\nvalue = labels[1]\n",
+    "support": {}
+  },
+  {
+    "id": "index-negative",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Index outside a known sequence",
+    "line": 3,
+    "bad": "def prefix():\n    code = 'EU'\n    return code[-3]\n",
+    "good": "def prefix():\n    code = 'EU'\n    return code[-2]\n",
+    "support": {}
+  },
+  {
+    "id": "index-alias",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Index outside a known sequence",
+    "line": 3,
+    "bad": "window = ()\nrevision = window\nlast = revision[-1]\n",
+    "good": "window = (3,)\nrevision = window\nlast = revision[-1]\n",
+    "support": {}
+  },
+  {
+    "id": "keyword-cache",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Mutable default argument",
+    "line": 1,
+    "bad": "def render(value, *, cache={}):\n    cache[value] = True\n",
+    "good": "def render(value, *, cache=None):\n    if cache is None:\n        cache = {}\n    cache[value] = True\n",
+    "support": {}
+  },
+  {
+    "id": "default-list",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Mutable default argument",
+    "line": 1,
+    "bad": "def collect(x, batch=[]):\n    batch.append(x)\n    return batch\n",
+    "good": "def collect(x, batch=None):\n    if batch is None:\n        batch=[]\n    batch.append(x)\n    return batch\n",
+    "support": {}
+  },
+  {
+    "id": "duplicate-setting",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Duplicate dictionary key",
+    "line": 1,
+    "bad": "options = {'mode':'fast','mode':'safe'}\n",
+    "good": "options = {'mode':'fast','fallback':'safe'}\n",
+    "support": {}
+  },
+  {
+    "id": "numeric-key",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Duplicate dictionary key",
+    "line": 1,
+    "bad": "rates = {True:'ok', 1:'pending'}\n",
+    "good": "rates = {True:'ok', 2:'pending'}\n",
+    "support": {}
+  },
+  {
+    "id": "required-tax",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Arguments do not match the imported function",
+    "line": 2,
+    "bad": "from pricing import quote\nquote(100)\n",
+    "good": "from pricing import quote\nquote(100, 7)\n",
+    "support": {
+      "pricing.py": "def quote(net, tax):\n    return 0\n"
+    }
+  },
+  {
+    "id": "extra-slot",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Arguments do not match the imported function",
+    "line": 2,
+    "bad": "from pricing import quote\nquote(2, 5)\n",
+    "good": "from pricing import quote\nquote(2)\n",
+    "support": {
+      "pricing.py": "def quote(price):\n    return 0\n"
+    }
+  },
+  {
+    "id": "kw-only",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Arguments do not match the imported function",
+    "line": 2,
+    "bad": "from pricing import quote\nquote(4, 3)\n",
+    "good": "from pricing import quote\nquote(4, units=3)\n",
+    "support": {
+      "pricing.py": "def quote(price, *, units):\n    return 0\n"
+    }
+  },
+  {
+    "id": "pos-only",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Arguments do not match the imported function",
+    "line": 2,
+    "bad": "from pricing import quote\nquote(unit=5)\n",
+    "good": "from pricing import quote\nquote(5)\n",
+    "support": {
+      "pricing.py": "def quote(unit, /, **kwargs):\n    return 0\n"
+    }
+  },
+  {
+    "id": "bad-keyword",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Arguments do not match the imported function",
+    "line": 2,
+    "bad": "from pricing import quote\nquote(10, tax=2)\n",
+    "good": "from pricing import quote\nquote(10, vat=2)\n",
+    "support": {
+      "pricing.py": "def quote(net, vat=0):\n    return 0\n"
+    }
+  },
+  {
+    "id": "double-bind",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Arguments do not match the imported function",
+    "line": 2,
+    "bad": "from pricing import quote\nquote(4, count=3)\n",
+    "good": "from pricing import quote\nquote(count=3)\n",
+    "support": {
+      "pricing.py": "def quote(count=1):\n    return 0\n"
+    }
+  },
+  {
+    "id": "symbol-alias",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Arguments do not match the imported function",
+    "line": 2,
+    "bad": "from pricing import quote as cost\ncost()\n",
+    "good": "from pricing import quote as cost\ncost('UK')\n",
+    "support": {
+      "pricing.py": "def quote(region):\n    return 0\n"
+    }
+  },
+  {
+    "id": "module-alias",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Arguments do not match the imported function",
+    "line": 2,
+    "bad": "import pricing as p\np.quote()\n",
+    "good": "import pricing as p\np.quote(tax=0.2)\n",
+    "support": {
+      "pricing.py": "def quote(*, tax):\n    return 0\n"
+    }
+  },
+  {
+    "id": "varargs-required",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Arguments do not match the imported function",
+    "line": 2,
+    "bad": "from pricing import quote\nquote(1, 2)\n",
+    "good": "from pricing import quote\nquote(1, 2, currency='USD')\n",
+    "support": {
+      "pricing.py": "def quote(*lines, currency):\n    return 0\n"
+    }
+  },
+  {
+    "id": "relative-price",
+    "language": "Python",
+    "path": "cart/ui.py",
+    "rule": "Arguments do not match the imported function",
+    "line": 2,
+    "bad": "from .pricing import quote\nquote(10)\n",
+    "good": "from .pricing import quote\nquote(10, 1)\n",
+    "support": {
+      "cart/pricing.py": "def quote(store, rate):\n    return 0\n"
+    }
+  },
+  {
+    "id": "empty-queue",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Unchecked empty input",
+    "line": 2,
+    "bad": "def peek(queue):\n    return queue[0]\n",
+    "good": "def peek(queue):\n    return queue[0] if queue else None\n",
+    "support": {}
+  },
+  {
+    "id": "forgot-return",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Missing return value",
+    "line": 2,
+    "bad": "def double(x):\n    x * 2\n",
+    "good": "def double(x):\n    return x * 2\n",
+    "support": {}
+  },
+  {
+    "id": "join-strings",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Join with non-string element",
+    "line": 1,
+    "bad": "label = ','.join(['orders', 1])\n",
+    "good": "label = ','.join(['orders', '1'])\n",
+    "support": {}
+  },
+  {
+    "id": "constant-divisor",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Python division by zero",
+    "line": 3,
+    "bad": "def mean():\n    n = 0\n    return 15/n\n",
+    "good": "def mean():\n    n = 3\n    return 15/n\n",
+    "support": {}
+  },
+  {
+    "id": "list-bound",
+    "language": "Python",
+    "path": "checkout.py",
+    "rule": "Index outside a known sequence",
+    "line": 2,
+    "bad": "digits = [2, 4]\nend = digits[2]\n",
+    "good": "digits = [2, 4]\nend = digits[1]\n",
+    "support": {}
+  },
+  {
+    "id": "unit-price",
+    "language": "Java",
+    "path": "Order.java",
+    "rule": "Integer division before floating-point conversion",
+    "line": 2,
+    "bad": "class Order {\n    double unit(int cents) { return cents / 100; }\n}\n",
+    "good": "class Order {\n    double unit(int cents) { return cents / 100.0; }\n}\n",
+    "support": {}
+  },
+  {
+    "id": "later-assignment",
+    "language": "Java",
+    "path": "Order.java",
+    "rule": "Integer division before floating-point conversion",
+    "line": 3,
+    "bad": "class Order {\n    double split(int n) { double part;\n        part = n / 3; return part; }\n}\n",
+    "good": "class Order {\n    double split(int n) { double part;\n        part = (double)n / 3; return part; }\n}\n",
+    "support": {}
+  },
+  {
+    "id": "gross-rounding",
+    "language": "Java",
+    "path": "Order.java",
+    "rule": "Integer division before floating-point conversion",
+    "line": 2,
+    "bad": "class Order {\n    double gross(int net) { return (net + 5) / 100; }\n}\n",
+    "good": "class Order {\n    double gross(int net) { return (net + 5) / 100.0; }\n}\n",
+    "support": {}
+  },
+  {
+    "id": "nested-count",
+    "language": "Java",
+    "path": "Order.java",
+    "rule": "Integer division before floating-point conversion",
+    "line": 3,
+    "bad": "class Order {\n    double rate(long count) { long total = count;\n        if (count > 0) { return total / 4; } return 0; }\n}\n",
+    "good": "class Order {\n    double rate(long count) { long total = count;\n        if (count > 0) { return (double)total / 4; } return 0; }\n}\n",
+    "support": {}
+  },
+  {
+    "id": "ratio-locals",
+    "language": "Java",
+    "path": "Order.java",
+    "rule": "Integer division before floating-point conversion",
+    "line": 3,
+    "bad": "class Order {\n    float ratio() { int won=7; int all=10;\n        return won / all; }\n}\n",
+    "good": "class Order {\n    float ratio() { int won=7; int all=10;\n        return (float)won / all; }\n}\n",
+    "support": {}
+  },
+  {
+    "id": "product-division",
+    "language": "Java",
+    "path": "Order.java",
+    "rule": "Integer division before floating-point conversion",
+    "line": 2,
+    "bad": "class Order {\n    double tax(int base, int pct) { return (base*pct) / 100; }\n}\n",
+    "good": "class Order {\n    double tax(int base, int pct) { return (base*pct) / 100d; }\n}\n",
+    "support": {}
+  },
+  {
+    "id": "combined-denominator",
+    "language": "Java",
+    "path": "Order.java",
+    "rule": "Integer division before floating-point conversion",
+    "line": 2,
+    "bad": "class Order {\n    double avg(int n, int a, int b) { return n / (a+b); }\n}\n",
+    "good": "class Order {\n    double avg(int n, int a, int b) { return (double)n / (a+b); }\n}\n",
+    "support": {}
+  },
+  {
+    "id": "cast-after",
+    "language": "Java",
+    "path": "Order.java",
+    "rule": "Integer division before floating-point conversion",
+    "line": 2,
+    "bad": "class Order {\n    double km(int m) { return (double)(m / 1_000); }\n}\n",
+    "good": "class Order {\n    double km(int m) { return (double)((double)m / 1_000); }\n}\n",
+    "support": {}
+  },
+  {
+    "id": "parameter-output",
+    "language": "Java",
+    "path": "Order.java",
+    "rule": "Integer division before floating-point conversion",
+    "line": 2,
+    "bad": "class Order {\n    double set(double cost, short n) { cost = n / 10; return cost; }\n}\n",
+    "good": "class Order {\n    double set(double cost, short n) { cost = n / 10.0; return cost; }\n}\n",
+    "support": {}
+  },
+  {
+    "id": "negative-scale",
+    "language": "Java",
+    "path": "Order.java",
+    "rule": "Integer division before floating-point conversion",
+    "line": 2,
+    "bad": "class Order {\n    double offset(int n) { return -n / 60L; }\n}\n",
+    "good": "class Order {\n    double offset(int n) { return -n / 60.0; }\n}\n",
+    "support": {}
+  },
+  {
+    "id": "fraction-init",
+    "language": "Java",
+    "path": "Order.java",
+    "rule": "Integer division before floating-point conversion",
+    "line": 2,
+    "bad": "class Order {\n    float quarter = 1 / 4;\n}\n",
+    "good": "class Order {\n    float quarter = 1f / 4;\n}\n",
+    "support": {}
+  },
+  {
+    "id": "nested-default",
+    "language": "Java",
+    "path": "Order.java",
+    "rule": "Integer division before floating-point conversion",
+    "line": 2,
+    "bad": "class Order {\n    double fraction() {return (2 / 3);}\n}\n",
+    "good": "class Order {\n    double fraction() {return (2d / 3);}\n}\n",
+    "support": {}
+  },
+  {
+    "id": "currency-field",
+    "language": "Java",
+    "path": "Order.java",
+    "rule": "Integer division before floating-point conversion",
+    "line": 3,
+    "bad": "class Order {\n    int cents = 199;\n    double rate() { return cents / 100; }\n}\n",
+    "good": "class Order {\n    int cents = 199;\n    double rate() { return cents / 100.0; }\n}\n",
+    "support": {}
+  },
+  {
+    "id": "method-ratio",
+    "language": "Java",
+    "path": "Order.java",
+    "rule": "Integer division before floating-point conversion",
+    "line": 3,
+    "bad": "class Order {\n    int subtotal(){return 5;}\n    double rate() { return subtotal() / 2; }\n}\n",
+    "good": "class Order {\n    int subtotal(){return 5;}\n    double rate() { return subtotal() / 2.0; }\n}\n",
+    "support": {}
+  },
+  {
+    "id": "literal-zero",
+    "language": "Java",
+    "path": "Order.java",
+    "rule": "Integer division by zero",
+    "line": 2,
+    "bad": "class Order {\n    int total() { return 10 / 0; }\n}\n",
+    "good": "class Order {\n    int total() { return 10 / 2; }\n}\n",
+    "support": {}
+  },
+  {
+    "id": "equals-missing",
+    "language": "Java",
+    "path": "Order.java",
+    "rule": "Java equals called with null",
+    "line": 2,
+    "bad": "class Order {\n    boolean missing(String x) {return x.equals(null);}\n}\n",
+    "good": "class Order {\n    boolean missing(String x) {return x == null;}\n}\n",
+    "support": {}
+  },
+  {
+    "id": "paid-state",
+    "language": "Java",
+    "path": "Order.java",
+    "rule": "Java string compared by reference",
+    "line": 2,
+    "bad": "class Order {\n    boolean paid(String status) {return status == \"paid\";}\n}\n",
+    "good": "class Order {\n    boolean paid(String status) {return \"paid\".equals(status);}\n}\n",
+    "support": {}
+  },
+  {
+    "id": "reversed-string",
+    "language": "Java",
+    "path": "Order.java",
+    "rule": "Java string compared by reference",
+    "line": 2,
+    "bad": "class Order {\n    boolean premium(String kind) {return \"free\" != kind;}\n}\n",
+    "good": "class Order {\n    boolean premium(String kind) {return !\"free\".equals(kind);}\n}\n",
+    "support": {}
+  },
+  {
+    "id": "decimal-price",
+    "language": "Java",
+    "path": "Order.java",
+    "rule": "BigDecimal built from a floating-point literal",
+    "line": 2,
+    "bad": "class Order {\n    java.math.BigDecimal amount = new java.math.BigDecimal(0.1);\n}\n",
+    "good": "class Order {\n    java.math.BigDecimal amount = new java.math.BigDecimal(\"0.1\");\n}\n",
+    "support": {}
+  },
+  {
+    "id": "empty-branch",
+    "language": "Java",
+    "path": "Order.java",
+    "rule": "Empty if statement",
+    "line": 2,
+    "bad": "class Order {\n    int total(boolean sale) {if(sale); return 0;}\n}\n",
+    "good": "class Order {\n    int total(boolean sale) {if(sale) return 1; return 0;}\n}\n",
+    "support": {}
+  },
+  {
+    "id": "int-overflow",
+    "language": "Java",
+    "path": "Order.java",
+    "rule": "Integer multiplication overflow before widening",
+    "line": 2,
+    "bad": "class Order {\n    long days(int n) { return n * 86400000; }\n}\n",
+    "good": "class Order {\n    long days(int n) { return n * 86400000L; }\n}\n",
+    "support": {}
+  },
+  {
+    "id": "nullable-box",
+    "language": "Java",
+    "path": "Order.java",
+    "rule": "Unboxing a null reference",
+    "line": 2,
+    "bad": "class Order {\n    int price() { Integer v=null; return v; }\n}\n",
+    "good": "class Order {\n    int price() { Integer v=null; return v==null ? 0 : v; }\n}\n",
+    "support": {}
+  },
+  {
+    "id": "nan-test",
+    "language": "JavaScript",
+    "path": "index.js",
+    "rule": "Equality comparison with NaN",
+    "line": 1,
+    "bad": "const bad = x => x === NaN;\n",
+    "good": "const bad = x => Number.isNaN(x);\n",
+    "support": {}
+  },
+  {
+    "id": "reversed-nan",
+    "language": "JavaScript",
+    "path": "index.js",
+    "rule": "Equality comparison with NaN",
+    "line": 1,
+    "bad": "function valid(n) { return Number.NaN !== n; }\n",
+    "good": "function valid(n) { return !Number.isNaN(n); }\n",
+    "support": {}
+  },
+  {
+    "id": "typeof-int",
+    "language": "JavaScript",
+    "path": "index.js",
+    "rule": "Invalid typeof comparison",
+    "line": 1,
+    "bad": "const flag = typeof rate === 'integer';\n",
+    "good": "const flag = typeof rate === 'number';\n",
+    "support": {}
+  },
+  {
+    "id": "typeof-null",
+    "language": "JavaScript",
+    "path": "index.js",
+    "rule": "Invalid typeof comparison",
+    "line": 1,
+    "bad": "const none = typeof item == null;\n",
+    "good": "const none = item == null;\n",
+    "support": {}
+  },
+  {
+    "id": "object-identity",
+    "language": "JavaScript",
+    "path": "index.js",
+    "rule": "Strict comparison with a new object",
+    "line": 1,
+    "bad": "const empty = data => data === {};\n",
+    "good": "const empty = data => Object.keys(data).length === 0;\n",
+    "support": {}
+  },
+  {
+    "id": "array-identity",
+    "language": "JavaScript",
+    "path": "index.js",
+    "rule": "Strict comparison with a new object",
+    "line": 1,
+    "bad": "const any = rows => rows !== [];\n",
+    "good": "const any = rows => rows.length !== 0;\n",
+    "support": {}
+  },
+  {
+    "id": "send-batch",
+    "language": "JavaScript",
+    "path": "index.js",
+    "rule": "Async callback in forEach",
+    "line": 1,
+    "bad": "async function flush(rows){ rows.forEach(async r => await save(r)); }\n",
+    "good": "async function flush(rows){ await Promise.all(rows.map(r => save(r))); }\n",
+    "support": {}
+  },
+  {
+    "id": "promise-load",
+    "language": "JavaScript",
+    "path": "index.js",
+    "rule": "Async Promise executor",
+    "line": 1,
+    "bad": "const load = () => new Promise(async resolve => resolve(await fetchRows()));\n",
+    "good": "const load = async () => await fetchRows();\n",
+    "support": {}
+  },
+  {
+    "id": "parse-ids",
+    "language": "JavaScript",
+    "path": "index.js",
+    "rule": "parseInt passed directly to map",
+    "line": 1,
+    "bad": "const ids = ['1','2','3'].map(parseInt);\n",
+    "good": "const ids = ['1','2','3'].map(s => parseInt(s,10));\n",
+    "support": {}
+  },
+  {
+    "id": "sort-amounts",
+    "language": "JavaScript",
+    "path": "index.js",
+    "rule": "Numeric array sorted as text",
+    "line": 1,
+    "bad": "const amounts = [2, 12, 5].sort();\n",
+    "good": "const amounts = [2, 12, 5].sort((a,b)=>a-b);\n",
+    "support": {}
+  },
+  {
+    "id": "decimal-sort",
+    "language": "JavaScript",
+    "path": "index.js",
+    "rule": "Numeric array sorted as text",
+    "line": 1,
+    "bad": "const totals = [9.1, 10.1].sort();\n",
+    "good": "const totals = [9.1, 10.1].sort((a,b)=>a-b);\n",
+    "support": {}
+  },
+  {
+    "id": "object-price",
+    "language": "JavaScript",
+    "path": "index.js",
+    "rule": "Duplicate object key",
+    "line": 1,
+    "bad": "const plan={price:30,price:27};\n",
+    "good": "const plan={price:30,discount:3};\n",
+    "support": {}
+  },
+  {
+    "id": "unawaited-map",
+    "language": "JavaScript",
+    "path": "index.js",
+    "rule": "Array of pending promises",
+    "line": 1,
+    "bad": "async function all(xs){ return await xs.map(async x=>save(x)); }\n",
+    "good": "async function all(xs){ return await Promise.all(xs.map(x=>save(x))); }\n",
+    "support": {}
+  },
+  {
+    "id": "empty-reduce",
+    "language": "JavaScript",
+    "path": "index.js",
+    "rule": "Reduce without an initial value",
+    "line": 1,
+    "bad": "const total = [].reduce((a,b)=>a+b);\n",
+    "good": "const total = [].reduce((a,b)=>a+b,0);\n",
+    "support": {}
+  },
+  {
+    "id": "parse-currency",
+    "language": "JavaScript",
+    "path": "index.js",
+    "rule": "Parsing a decimal as an integer",
+    "line": 1,
+    "bad": "const amount = parseInt('3.95',10);\n",
+    "good": "const amount = parseFloat('3.95');\n",
+    "support": {}
+  },
+  {
+    "id": "bad-const",
+    "language": "JavaScript",
+    "path": "index.js",
+    "rule": "JavaScript syntax error",
+    "line": 1,
+    "bad": "const options = ;\n",
+    "good": "const options = {};\n",
+    "support": {}
+  },
+  {
+    "id": "ts-check-nan",
+    "language": "TypeScript",
+    "path": "view.ts",
+    "rule": "Equality comparison with NaN",
+    "line": 1,
+    "bad": "const ok = (x:number):boolean => x != Number.NaN;\n",
+    "good": "const ok = (x:number):boolean => !Number.isNaN(x);\n",
+    "support": {}
+  },
+  {
+    "id": "ts-cast-nan",
+    "language": "TypeScript",
+    "path": "view.ts",
+    "rule": "Equality comparison with NaN",
+    "line": 1,
+    "bad": "const invalid = (n:unknown) => (n as number) === NaN;\n",
+    "good": "const invalid = (n:unknown) => Number.isNaN(n);\n",
+    "support": {}
+  },
+  {
+    "id": "ts-type-array",
+    "language": "TypeScript",
+    "path": "view.ts",
+    "rule": "Invalid typeof comparison",
+    "line": 1,
+    "bad": "const list = (x:unknown) => typeof x === 'array';\n",
+    "good": "const list = (x:unknown) => Array.isArray(x);\n",
+    "support": {}
+  },
+  {
+    "id": "ts-undefined",
+    "language": "TypeScript",
+    "path": "view.ts",
+    "rule": "Invalid typeof comparison",
+    "line": 1,
+    "bad": "const missing = (x?:number) => typeof x === undefined;\n",
+    "good": "const missing = (x?:number) => typeof x === 'undefined';\n",
+    "support": {}
+  },
+  {
+    "id": "ts-typed-list",
+    "language": "TypeScript",
+    "path": "view.ts",
+    "rule": "Strict comparison with a new object",
+    "line": 1,
+    "bad": "function none(ids:number[]) { return ids === ([] as number[]); }\n",
+    "good": "function none(ids:number[]) { return ids.length === 0; }\n",
+    "support": {}
+  },
+  {
+    "id": "ts-typed-dict",
+    "language": "TypeScript",
+    "path": "view.ts",
+    "rule": "Strict comparison with a new object",
+    "line": 1,
+    "bad": "function empty(x:object){return {} === x;}\n",
+    "good": "function empty(x:object){return Object.keys(x).length===0;}\n",
+    "support": {}
+  },
+  {
+    "id": "ts-async",
+    "language": "TypeScript",
+    "path": "view.ts",
+    "rule": "Async callback in forEach",
+    "line": 1,
+    "bad": "async function batch(ids:number[]){ ids.forEach(async (id:number)=>await read(id)); }\n",
+    "good": "async function batch(ids:number[]){ for (const id of ids) await read(id); }\n",
+    "support": {}
+  },
+  {
+    "id": "ts-executor",
+    "language": "TypeScript",
+    "path": "view.ts",
+    "rule": "Async Promise executor",
+    "line": 1,
+    "bad": "const p = new Promise<number>(async (done) => done(await count()));\n",
+    "good": "const p:Promise<number> = count();\n",
+    "support": {}
+  },
+  {
+    "id": "ts-map-cast",
+    "language": "TypeScript",
+    "path": "view.ts",
+    "rule": "parseInt passed directly to map",
+    "line": 1,
+    "bad": "function parse(xs:string[]){return xs.map(parseInt as any);}\n",
+    "good": "function parse(xs:string[]){return xs.map(x=>Number.parseInt(x,10));}\n",
+    "support": {}
+  },
+  {
+    "id": "ts-sort",
+    "language": "TypeScript",
+    "path": "view.ts",
+    "rule": "Numeric array sorted as text",
+    "line": 1,
+    "bad": "const rates:number[] = [11,2,3].sort();\n",
+    "good": "const rates:number[] = [11,2,3].sort((a,b)=>a-b);\n",
+    "support": {}
+  },
+  {
+    "id": "ts-options",
+    "language": "TypeScript",
+    "path": "view.ts",
+    "rule": "Duplicate object key",
+    "line": 1,
+    "bad": "const cfg:Record<string,boolean> = {debug:true, debug:false};\n",
+    "good": "const cfg:Record<string,boolean> = {debug:false};\n",
+    "support": {}
+  },
+  {
+    "id": "ts-result",
+    "language": "TypeScript",
+    "path": "view.ts",
+    "rule": "Mismatched return type",
+    "line": 1,
+    "bad": "function price():number {return '1.25';}\n",
+    "good": "function price():number {return 1.25;}\n",
+    "support": {}
+  },
+  {
+    "id": "ts-missing",
+    "language": "TypeScript",
+    "path": "view.ts",
+    "rule": "TypeScript syntax error",
+    "line": 1,
+    "bad": "let quantity: = 2;\n",
+    "good": "let quantity: number = 2;\n",
+    "support": {}
+  },
+  {
+    "id": "sql-unpaid",
+    "language": "SQL",
+    "path": "invoice.sql",
+    "rule": "SQL equality comparison with NULL",
+    "line": 1,
+    "bad": "SELECT id FROM bill WHERE paid = NULL;\n",
+    "good": "SELECT id FROM bill WHERE paid IS NULL;\n",
+    "support": {}
+  },
+  {
+    "id": "sql-reversed",
+    "language": "SQL",
+    "path": "invoice.sql",
+    "rule": "SQL equality comparison with NULL",
+    "line": 1,
+    "bad": "SELECT * FROM ticket WHERE NULL <> closed;\n",
+    "good": "SELECT * FROM ticket WHERE closed IS NOT NULL;\n",
+    "support": {}
+  },
+  {
+    "id": "sql-join",
+    "language": "SQL",
+    "path": "invoice.sql",
+    "rule": "SQL equality comparison with NULL",
+    "line": 1,
+    "bad": "SELECT o.id FROM orders o JOIN cart c ON c.id=o.cart AND c.deleted_at=NULL;\n",
+    "good": "SELECT o.id FROM orders o JOIN cart c ON c.id=o.cart AND c.deleted_at IS NULL;\n",
+    "support": {}
+  },
+  {
+    "id": "sql-case",
+    "language": "SQL",
+    "path": "invoice.sql",
+    "rule": "SQL equality comparison with NULL",
+    "line": 1,
+    "bad": "SELECT CASE WHEN end_at = NULL THEN 0 ELSE 1 END FROM plan;\n",
+    "good": "SELECT CASE WHEN end_at IS NULL THEN 0 ELSE 1 END FROM plan;\n",
+    "support": {}
+  },
+  {
+    "id": "sql-subquery",
+    "language": "SQL",
+    "path": "invoice.sql",
+    "rule": "SQL equality comparison with NULL",
+    "line": 1,
+    "bad": "SELECT id FROM tab WHERE id IN (SELECT i FROM daily WHERE end_at != NULL);\n",
+    "good": "SELECT id FROM tab WHERE id IN (SELECT i FROM daily WHERE end_at IS NOT NULL);\n",
+    "support": {}
+  },
+  {
+    "id": "sql-list",
+    "language": "SQL",
+    "path": "invoice.sql",
+    "rule": "NULL in a NOT IN list",
+    "line": 1,
+    "bad": "SELECT * FROM ticket WHERE state NOT IN ('paid',NULL);\n",
+    "good": "SELECT * FROM ticket WHERE state NOT IN ('paid') AND state IS NOT NULL;\n",
+    "support": {}
+  },
+  {
+    "id": "sql-id-list",
+    "language": "SQL",
+    "path": "invoice.sql",
+    "rule": "NULL in a NOT IN list",
+    "line": 1,
+    "bad": "SELECT id FROM orders WHERE id NOT IN (1,2,NULL);\n",
+    "good": "SELECT id FROM orders WHERE id NOT IN (1,2);\n",
+    "support": {}
+  },
+  {
+    "id": "sql-count",
+    "language": "SQL",
+    "path": "invoice.sql",
+    "rule": "COUNT of literal NULL",
+    "line": 1,
+    "bad": "SELECT COUNT(NULL) FROM sales;\n",
+    "good": "SELECT COUNT(*) FROM sales;\n",
+    "support": {}
+  },
+  {
+    "id": "sql-group",
+    "language": "SQL",
+    "path": "invoice.sql",
+    "rule": "COUNT of literal NULL",
+    "line": 1,
+    "bad": "SELECT region, COUNT(NULL) AS n FROM sales GROUP BY region;\n",
+    "good": "SELECT region, COUNT(*) AS n FROM sales GROUP BY region;\n",
+    "support": {}
+  },
+  {
+    "id": "sql-update",
+    "language": "SQL",
+    "path": "invoice.sql",
+    "rule": "UPDATE without a row filter",
+    "line": 1,
+    "bad": "UPDATE invoice SET total=10;\n",
+    "good": "UPDATE invoice SET total=10 WHERE id=3;\n",
+    "support": {}
+  },
+  {
+    "id": "sql-adjust",
+    "language": "SQL",
+    "path": "invoice.sql",
+    "rule": "UPDATE without a row filter",
+    "line": 1,
+    "bad": "UPDATE stock SET qty=qty-1;\n",
+    "good": "UPDATE stock SET qty=qty-1 WHERE product=4;\n",
+    "support": {}
+  },
+  {
+    "id": "sql-remove",
+    "language": "SQL",
+    "path": "invoice.sql",
+    "rule": "DELETE without a row filter",
+    "line": 1,
+    "bad": "DELETE FROM sessions;\n",
+    "good": "DELETE FROM sessions WHERE expired=1;\n",
+    "support": {}
+  },
+  {
+    "id": "sql-all-lines",
+    "language": "SQL",
+    "path": "invoice.sql",
+    "rule": "DELETE without a row filter",
+    "line": 1,
+    "bad": "DELETE FROM invoice_line;\n",
+    "good": "DELETE FROM invoice_line WHERE invoice_id=33;\n",
+    "support": {}
+  },
+  {
+    "id": "sql-empty-sum",
+    "language": "SQL",
+    "path": "invoice.sql",
+    "rule": "NULL aggregate over no rows",
+    "line": 1,
+    "bad": "SELECT SUM(price) FROM orders WHERE 1=0;\n",
+    "good": "SELECT COALESCE(SUM(price),0) FROM orders WHERE 1=0;\n",
+    "support": {}
+  },
+  {
+    "id": "sql-average",
+    "language": "SQL",
+    "path": "invoice.sql",
+    "rule": "Average of a constant",
+    "line": 1,
+    "bad": "SELECT AVG(1) FROM ratings;\n",
+    "good": "SELECT AVG(score) FROM ratings;\n",
+    "support": {}
+  },
+  {
+    "id": "sql-impossible",
+    "language": "SQL",
+    "path": "invoice.sql",
+    "rule": "Impossible predicate",
+    "line": 1,
+    "bad": "SELECT id FROM sales WHERE price < 0 AND price > 10;\n",
+    "good": "SELECT id FROM sales WHERE price < 0 OR price > 10;\n",
+    "support": {}
+  },
+  {
+    "id": "c-divisor",
+    "language": "C",
+    "path": "fees.c",
+    "rule": "Integer division by zero",
+    "line": 1,
+    "bad": "int price(void){return 12/0;}\n",
+    "good": "int price(void){return 12/3;}\n",
+    "support": {}
+  },
+  {
+    "id": "c-remainder",
+    "language": "C",
+    "path": "fees.c",
+    "rule": "Integer division by zero",
+    "line": 1,
+    "bad": "int bucket(void){return 3 % 0;}\n",
+    "good": "int bucket(void){return 3 % 4;}\n",
+    "support": {}
+  },
+  {
+    "id": "c-split",
+    "language": "C",
+    "path": "fees.c",
+    "rule": "Integer division before floating-point conversion",
+    "line": 1,
+    "bad": "double split = 3 / 4;\n",
+    "good": "double split = 3.0 / 4;\n",
+    "support": {}
+  },
+  {
+    "id": "c-branch",
+    "language": "C",
+    "path": "fees.c",
+    "rule": "Empty if statement",
+    "line": 1,
+    "bad": "int delta(int x){if(x>0); x--; return x;}\n",
+    "good": "int delta(int x){if(x>0) x--; return x;}\n",
+    "support": {}
+  },
+  {
+    "id": "cpp-split",
+    "language": "C++",
+    "path": "ratio.cpp",
+    "rule": "Integer division before floating-point conversion",
+    "line": 1,
+    "bad": "double tax = 15 / 100;\n",
+    "good": "double tax = 15.0 / 100;\n",
+    "support": {}
+  },
+  {
+    "id": "cpp-bucket",
+    "language": "C++",
+    "path": "ratio.cpp",
+    "rule": "Integer division by zero",
+    "line": 1,
+    "bad": "int remainder(){return -7 % 0;}\n",
+    "good": "int remainder(){return -7 % 3;}\n",
+    "support": {}
+  },
+  {
+    "id": "cpp-branch",
+    "language": "C++",
+    "path": "ratio.cpp",
+    "rule": "Empty if statement",
+    "line": 1,
+    "bad": "int cap(int x){if(x>9); x=9; return x;}\n",
+    "good": "int cap(int x){if(x>9) x=9; return x;}\n",
+    "support": {}
+  },
+  {
+    "id": "cs-scale",
+    "language": "C#",
+    "path": "Sales.cs",
+    "rule": "Integer division before floating-point conversion",
+    "line": 1,
+    "bad": "class Cost { double fraction = 1/8; }\n",
+    "good": "class Cost { double fraction = 1d/8; }\n",
+    "support": {}
+  },
+  {
+    "id": "cs-zero",
+    "language": "C#",
+    "path": "Sales.cs",
+    "rule": "Integer division by zero",
+    "line": 1,
+    "bad": "class Price { int x = 14/0; }\n",
+    "good": "class Price { int x = 14/2; }\n",
+    "support": {}
+  },
+  {
+    "id": "cs-if",
+    "language": "C#",
+    "path": "Sales.cs",
+    "rule": "Empty if statement",
+    "line": 1,
+    "bad": "class Sale { int Apply(int x) {if(x<0); x=0; return x;} }\n",
+    "good": "class Sale { int Apply(int x) {if(x<0) x=0; return x;} }\n",
+    "support": {}
+  },
+  {
+    "id": "json-siblings",
+    "language": "JSON",
+    "path": "data.json",
+    "rule": "Duplicate object key",
+    "line": 1,
+    "bad": "{\"max\":10,\"max\":20}\n",
+    "good": "{\"min\":10,\"max\":20}\n",
+    "support": {}
+  },
+  {
+    "id": "json-nested",
+    "language": "JSON",
+    "path": "data.json",
+    "rule": "Duplicate object key",
+    "line": 2,
+    "bad": "{\"item\":{\"cost\":1,\n\"cost\":2}}\n",
+    "good": "{\"item\":{\"cost\":1,\n\"tax\":2}}\n",
+    "support": {}
+  },
+  {
+    "id": "json-comma",
+    "language": "JSON",
+    "path": "data.json",
+    "rule": "Invalid JSON",
+    "line": 1,
+    "bad": "{\"open\":true,}\n",
+    "good": "{\"open\":true}\n",
+    "support": {}
+  },
+  {
+    "id": "yaml-ports",
+    "language": "YAML",
+    "path": "service.yaml",
+    "rule": "Duplicate object key",
+    "line": 2,
+    "bad": "port: 3000\nport: 8080\n",
+    "good": "port: 3000\nadmin: 8080\n",
+    "support": {}
+  },
+  {
+    "id": "yaml-nested",
+    "language": "YAML",
+    "path": "service.yaml",
+    "rule": "Duplicate object key",
+    "line": 3,
+    "bad": "app:\n  mode: test\n  mode: prod\n",
+    "good": "app:\n  mode: prod\n  region: us\n",
+    "support": {}
+  },
+  {
+    "id": "yaml-list",
+    "language": "YAML",
+    "path": "service.yaml",
+    "rule": "Duplicate object key",
+    "line": 3,
+    "bad": "- name: red\n  id: 1\n  id: 2\n",
+    "good": "- name: red\n  id: 1\n- name: blue\n  id: 2\n",
+    "support": {}
+  }
+]

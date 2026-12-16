@@ -6,7 +6,7 @@ import time
 
 import httpx
 
-from . import delivery, evidence, github, issues, languages
+from . import delivery, evidence, github, issues, languages, semantics
 from .engine import merge
 from .snapshot import checked, digest, scope_id
 
@@ -17,9 +17,14 @@ def quick(source, revision=None):
     truncated = False
     checks = {}
     masked = summary.get("maskedChecks", {})
+    index = semantics.Project(files, summary.get("literalModules", ()))
     for path, src in sorted(files.items()):
         checks[path] = languages.coverage(path)
         items, ok = checked(path, src, masked, comparison=True)
+        items += index.check(path)
+        if path in index.incomplete:
+            truncated = True
+            checks[path] = "Python checks incomplete"
         if not ok:
             truncated = True
             checks[path] = languages.incomplete(items)
@@ -37,6 +42,7 @@ def quick(source, revision=None):
         hashes=hashes,
         architecture=summary,
         coverage=checks,
+        checkedImports=index.references,
         findings=findings,
         tests=[],
         tools=evidence.versions(),
@@ -57,11 +63,18 @@ def gate(findings, threshold):
 def compare(before, after, threshold="High"):
     old, new = ({f["id"]: f for f in x["findings"]} for x in (before, after))
     paths = {f["path"] for f in after["files"]}
+    lost_imports = {
+        p
+        for p, links in before.get("checkedImports", {}).items()
+        if semantics.lost_binding(links, after.get("checkedImports", {}).get(p, {}))
+    }
     groups = {"new": [], "persistent": [], "resolved": [], "unconfirmed": []}
     for key in new:
         groups["persistent" if key in old else "new"].append(key)
     for key in old.keys() - new.keys():
-        certain = old[key]["path"] in paths and after["state"] == "Completed"
+        certain = (
+            old[key]["path"] in paths - lost_imports and after["state"] == "Completed"
+        )
         groups["resolved" if certain else "unconfirmed"].append(key)
     for group in groups.values():
         group.sort()
@@ -78,6 +91,8 @@ def compare(before, after, threshold="High"):
         and not f["check"].startswith(("Parser unavailable", "SQL checks incomplete"))
     )
     reasons = []
+    if lost_imports:
+        reasons.append("A previously checked Python call can no longer be verified.")
     if not checked:
         reasons.append("No changed file received a syntax or dependency check.")
     if lost:

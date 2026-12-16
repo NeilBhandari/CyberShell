@@ -162,9 +162,49 @@ DELETE = Rule(
     "High",
 )
 
+NONE_USE = Rule(
+    "Operation on a known None value",
+    "This path reaches an attribute, index or call with a None value.",
+    "Python raises an exception if this path runs.",
+    "Handle the absent value before using it or return early.",
+    "This value is None on the path that uses it.",
+    "High",
+)
+MIXED_ADD = Rule(
+    "Incompatible types in addition",
+    "This addition combines a known string with a number.",
+    "The expression raises TypeError instead of producing a result.",
+    "Parse the number or format it as text according to the intended output.",
+    "Python does not implicitly convert between numbers and strings for addition.",
+)
+BAD_INDEX = Rule(
+    "Index outside a known sequence",
+    "The literal index is outside the known string or tuple length.",
+    "This access raises IndexError.",
+    "Check the length or adjust the index before reading.",
+    "The requested position does not exist in this sequence.",
+)
+ZERO_OPERAND = Rule(
+    "Python division by zero",
+    "The numeric divisor on this path has a known zero value.",
+    "Division or remainder by zero raises ZeroDivisionError.",
+    "Handle zero before dividing and decide how empty inputs should behave.",
+    "The divisor reaches this operation with a value of zero.",
+    "High",
+)
+BAD_CALL = Rule(
+    "Arguments do not match the imported function",
+    "The supplied arguments cannot bind to the imported function signature.",
+    "The call raises TypeError before the function runs.",
+    "Compare the call with the definition and supply the required parameters.",
+    "The caller and the function in another file disagree about the arguments.",
+    "High",
+)
+
 C_FAMILY = (EMPTY_IF, INTEGER_ZERO, TRUNCATION)
 SCRIPT = (EMPTY_IF, NAN, TYPEOF, OBJECT, FOREACH, EXECUTOR, RADIX, SORT)
 CHECKS = {
+    "Python": (NONE_USE, MIXED_ADD, BAD_INDEX, BAD_CALL, ZERO_OPERAND),
     "Java": (*C_FAMILY, IDENTITY, EQUALS_NULL, DECIMAL),
     "JavaScript": SCRIPT,
     "TypeScript": SCRIPT,

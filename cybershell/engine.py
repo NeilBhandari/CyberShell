@@ -10,7 +10,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import evaluation, evidence, issues, languages, policy, retained
+from . import evaluation, evidence, issues, languages, policy, retained, semantics
 from .models import SPECIALISTS, Audit, Settings
 from .runtime import Blocked, Codex
 from .snapshot import (
@@ -170,7 +170,32 @@ def unified(path, before, after):
     )
 
 
-def patches(findings, changes, files):
+def patch_checks(
+    path, files, literal_modules=(), previous=None, *, syntax_repair=False
+):
+    """Use the full local snapshot for both Deep proposals and targeted repairs."""
+    items = analyze(path, files[path])
+    if not path.endswith(".py"):
+        return items, {}, True
+    index = semantics.Project(files, literal_modules)
+    if (
+        syntax_repair
+        and previous is None
+        and any(i["title"] == "Python syntax error" for i in items)
+    ):
+        # Only the original, targeted syntax failure is expected. Recheck all
+        # callers against the proposed, parseable module before approval.
+        index.incomplete.discard(path)
+        index.unavailable.discard(path)
+    callers = {p for p, deps in index.dependencies.items() if path in deps}
+    for p in sorted(callers | {path}):
+        items.extend(index.check(p, (previous or {}).get(p)))
+        if len(items) > 50:
+            return items, index.references, False
+    return items, index.references, not index.incomplete
+
+
+def patches(findings, changes, files, literal_modules=()):
     results = []
     for change in changes[:6]:
         f = next(
@@ -209,11 +234,22 @@ def patches(findings, changes, files):
                 ast.parse(after)
             if path.endswith(".json"):
                 json.loads(after)
-            before_checks = analyze(path, source)
-            after_checks = analyze(path, after)
+            before_checks, refs, base_ok = patch_checks(
+                path,
+                files,
+                literal_modules,
+                syntax_repair=f["title"] == "Python syntax error",
+            )
+            after_checks, _, checks_ok = patch_checks(
+                path, {**files, path: after}, literal_modules, refs
+            )
+            if not (base_ok and checks_ok):
+                continue
 
             def counts(results):
-                return Counter((i["title"], i.get("ruleContext")) for i in results)
+                return Counter(
+                    (i["path"], i["title"], i.get("ruleContext")) for i in results
+                )
 
             if (
                 len(before_checks) > 50
@@ -293,7 +329,14 @@ def reconcile(run, previous):
             and not run.get("truncated")
             and not run.get("coverage", {})
             .get(path, "")
-            .startswith(("Parser unavailable", "SQL checks incomplete", "Masking only"))
+            .startswith(
+                (
+                    "Parser unavailable",
+                    "SQL checks incomplete",
+                    "Python checks incomplete",
+                    "Masking only",
+                )
+            )
         ):
             counts["resolved"] += 1
         else:
@@ -596,6 +639,11 @@ class Engine:
         if disk_hashes:
             r["diskHashes"] = disk_hashes
         full = files
+        index = (
+            semantics.Project(full, summary.get("literalModules", ()))
+            if r["mode"] != "Solo"
+            else None
+        )
         if r.get("revision") != project.get("revision"):
             raise Blocked("GitHub snapshot changed. Start a new audit.")
         if r["hashes"] and hashes != r["hashes"]:
@@ -634,10 +682,26 @@ class Engine:
             files = {
                 k: v for k, v in files.items() if prev["hashes"].get(k) != hashes[k]
             }
+            if index:
+                changed = set(files) | (prev["hashes"].keys() - full.keys())
+                callers = {
+                    p: full[p]
+                    for p, deps in index.dependencies.items()
+                    if deps & changed and p not in files
+                }
+                files.update(callers)
+                if callers:
+                    self.event(
+                        f"Rechecking {len(callers)} Python callers of changed modules"
+                    )
         elif r["incremental"] and prev:
             self.event(
                 "Review settings or imported evidence changed · rechecking all eligible files"
             )
+        prior_imports = (prev or {}).get("checkedImports", {})
+        r["checkedImports"] = {
+            p: v for p, v in prior_imports.items() if p in full and p not in files
+        }
         masked = summary.pop("maskedChecks", {})
         r["coverage"] = {
             p: (
@@ -698,6 +762,27 @@ class Engine:
                         )
                 else:
                     cached += 1
+                # Dependency-dependent results never enter the single-file cache.
+                items = items + index.check(path, prior_imports.get(path))
+                if path in index.references:
+                    r["checkedImports"][path] = {
+                        k: ok or prior_imports.get(path, {}).get(k, False)
+                        for k, ok in index.references[path].items()
+                    }
+                elif path in index.incomplete and path in prior_imports:
+                    r["checkedImports"][path] = prior_imports[path]
+                if path in index.incomplete:
+                    r["coverage"][path] = (
+                        "Python checks incomplete · masked, unparsed or unresolved code"
+                    )
+                    # A parser finding completes the syntax check, even though no
+                    # flow checks are possible. Never clear previous issues on this path.
+                    if "[REDACTED]" in src or not any(
+                        i["title"] == "Python syntax error" for i in items
+                    ):
+                        self.limit(
+                            "Python analysis could not finish for some files. Check file coverage."
+                        )
                 if len(items) > 50 or len(items) + len(r["findings"]) > 200:
                     self.limit(
                         "Local observations truncated at 50 per file or 200 per audit."
@@ -800,7 +885,10 @@ class Engine:
                     {"findings": eligible, "files": sources, "ranges": ranges},
                 )
                 r["patches"] = patches(
-                    eligible, out.get("changes", []), {p: full[p] for p in sources}
+                    eligible,
+                    out.get("changes", []),
+                    full,
+                    summary.get("literalModules", ()),
                 )
                 last = ["Remediation"]
                 if r["executeTests"] and not r["tests"]:
@@ -1081,6 +1169,33 @@ class Engine:
                         if len(groups.get(f["id"], [])) == 1
                     }
                 )
+            # Snapshot the *same* candidates before either verdict changes their status.
+            # Both reviewers receive the original, independent request.
+            pairs = []
+            for candidate in r["findings"]:
+                if candidate.get("unlocated"):
+                    continue
+                vid = candidate["id"]
+                pairs.append(
+                    dict(
+                        path=candidate["path"],
+                        line=candidate["line"],
+                        primary=votes[0].get(vid, {}).get("decision"),
+                        secondary=votes[1].get(vid, {}).get("decision")
+                        if len(votes) > 1
+                        else None,
+                    )
+                )
+            matched = [p for p in pairs if p["primary"] and p["secondary"]]
+            r["reviewStats"] = dict(
+                candidates=len(pairs),
+                reviewed=sum(bool(p["primary"]) for p in pairs),
+                paired=len(matched),
+                disagreements=sum(p["primary"] != p["secondary"] for p in matched),
+                rejected=sum(p["primary"] == "reject" for p in pairs),
+            )
+            if r["benchmark"]:
+                r["reviewTrace"] = pairs
             revisit = {}
             for f in r["findings"]:
                 primary = votes[0].get(f["id"])

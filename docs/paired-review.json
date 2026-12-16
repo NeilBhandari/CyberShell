@@ -1,0 +1,1178 @@
+{
+  "source": "Blind paired trials",
+  "rounds": 1,
+  "rates": null,
+  "rows": [
+    {
+      "project": "sample",
+      "name": "orbit-api",
+      "mode": "Solo",
+      "state": "Completed",
+      "error": "",
+      "limitations": [],
+      "duration": 10.843,
+      "started": 1797408214.110628,
+      "calls": 1,
+      "usage": [
+        {
+          "name": "QA",
+          "model": "gpt-6-luna",
+          "provider": "chatgpt",
+          "effort": "low",
+          "attempt": 1,
+          "input_tokens": 11373,
+          "cached_input_tokens": 0,
+          "output_tokens": 417,
+          "cliVersion": "0.177.4",
+          "cliSource": "Desktop app"
+        }
+      ],
+      "metrics": {
+        "hits": 1,
+        "false": 2,
+        "targets": 5,
+        "predictions": 3,
+        "verified": 0,
+        "lines": 38,
+        "precision": 0.3333333333333333,
+        "recall": 0.2,
+        "falsePositive": 0.06060606060606061,
+        "verifiedRate": 0.0,
+        "matched": [
+          [
+            "basket.py",
+            3
+          ]
+        ],
+        "offLabel": [
+          [
+            "basket.py",
+            9
+          ],
+          [
+            "basket.py",
+            15
+          ]
+        ],
+        "fingerprint": "6f6eddf665938f7f926bcb52bd12c0cf8e5054d946afca49238efc71b6c28dad",
+        "resumes": 0,
+        "filteredCalls": 1
+      },
+      "hashes": {
+        "basket.py": "7e1ec05cc3aec318d36d169eada2267011f429e2e397b9ad9f165cedfe78ecad",
+        "requirements.txt": "e5d9943702bb51c0b13a5891bf396d41a5b0d269f583ad57534e5021a32af50d",
+        "settings.py": "e65e93e75d9c9274fdb27fc9e5cc862bae560314c3d33750892d6c86dea98a85",
+        "test_basket.py": "75af7759918f266018d1384681e7d23fd0471f6c4fbc82fff07147e8b44cefa9"
+      },
+      "checkVersion": "v5.0",
+      "tools": {
+        "python": "3.14.4",
+        "rules": "v5.0",
+        "tree-sitter": "0.25.2",
+        "tree-sitter-language-pack": "0.13.0",
+        "pathspec": "0.12.1",
+        "sqlglot": "30.40.0"
+      },
+      "findings": [
+        {
+          "title": "Discount skips the stated threshold",
+          "path": "basket.py",
+          "line": 9,
+          "origin": "Codex",
+          "status": "Suspected"
+        },
+        {
+          "title": "Shipping options overwrite each other",
+          "path": "basket.py",
+          "line": 15,
+          "origin": "Codex",
+          "status": "Suspected"
+        },
+        {
+          "title": "Mutable default persists items across calls",
+          "path": "basket.py",
+          "line": 3,
+          "origin": "Codex",
+          "status": "Suspected"
+        }
+      ],
+      "budget": 1,
+      "model": "gpt-6-luna",
+      "effort": "low",
+      "round": 1
+    },
+    {
+      "project": "sample",
+      "name": "orbit-api",
+      "mode": "Standard",
+      "state": "Completed",
+      "error": "",
+      "limitations": [],
+      "duration": 34.941,
+      "started": 1797408224.9637914,
+      "calls": 7,
+      "usage": [
+        {
+          "name": "Orchestrator",
+          "model": "gpt-6-luna",
+          "provider": "chatgpt",
+          "effort": "low",
+          "attempt": 1,
+          "input_tokens": 11003,
+          "cached_input_tokens": 0,
+          "output_tokens": 77,
+          "cliVersion": "0.177.4",
+          "cliSource": "Desktop app"
+        },
+        {
+          "name": "Security",
+          "model": "gpt-6-luna",
+          "provider": "chatgpt",
+          "effort": "low",
+          "attempt": 1,
+          "input_tokens": 11002,
+          "cached_input_tokens": 0,
+          "output_tokens": 20,
+          "cliVersion": "0.177.4",
+          "cliSource": "Desktop app"
+        },
+        {
+          "name": "Dependency",
+          "model": "gpt-6-luna",
+          "provider": "chatgpt",
+          "effort": "low",
+          "attempt": 1,
+          "input_tokens": 11175,
+          "cached_input_tokens": 0,
+          "output_tokens": 89,
+          "cliVersion": "0.177.4",
+          "cliSource": "Desktop app"
+        },
+        {
+          "name": "QA",
+          "model": "gpt-6-luna",
+          "provider": "chatgpt",
+          "effort": "low",
+          "attempt": 1,
+          "input_tokens": 11612,
+          "cached_input_tokens": 0,
+          "output_tokens": 366,
+          "cliVersion": "0.177.4",
+          "cliSource": "Desktop app"
+        },
+        {
+          "name": "Verification",
+          "model": "gpt-6-luna",
+          "provider": "chatgpt",
+          "effort": "low",
+          "attempt": 1,
+          "input_tokens": 12037,
+          "cached_input_tokens": 0,
+          "output_tokens": 245,
+          "cliVersion": "0.177.4",
+          "cliSource": "Desktop app"
+        },
+        {
+          "name": "Second opinion",
+          "model": "gpt-6-luna",
+          "provider": "chatgpt",
+          "effort": "low",
+          "attempt": 1,
+          "input_tokens": 12033,
+          "cached_input_tokens": 0,
+          "output_tokens": 263,
+          "cliVersion": "0.177.4",
+          "cliSource": "Desktop app"
+        },
+        {
+          "name": "Security follow-up",
+          "model": "gpt-6-luna",
+          "provider": "chatgpt",
+          "effort": "low",
+          "attempt": 1,
+          "input_tokens": 11000,
+          "cached_input_tokens": 9728,
+          "output_tokens": 20,
+          "cliVersion": "0.177.4",
+          "cliSource": "Desktop app"
+        }
+      ],
+      "metrics": {
+        "hits": 5,
+        "false": 2,
+        "targets": 5,
+        "predictions": 7,
+        "verified": 3,
+        "lines": 38,
+        "precision": 0.7142857142857143,
+        "recall": 1.0,
+        "falsePositive": 0.06060606060606061,
+        "verifiedRate": 0.42857142857142855,
+        "matched": [
+          [
+            "basket.py",
+            3
+          ],
+          [
+            "basket.py",
+            10
+          ],
+          [
+            "basket.py",
+            18
+          ],
+          [
+            "requirements.txt",
+            1
+          ],
+          [
+            "settings.py",
+            2
+          ]
+        ],
+        "offLabel": [
+          [
+            "basket.py",
+            16
+          ],
+          [
+            "test_basket.py",
+            1
+          ]
+        ],
+        "fingerprint": "6f6eddf665938f7f926bcb52bd12c0cf8e5054d946afca49238efc71b6c28dad",
+        "resumes": 0,
+        "filteredCalls": 3
+      },
+      "hashes": {
+        "basket.py": "7e1ec05cc3aec318d36d169eada2267011f429e2e397b9ad9f165cedfe78ecad",
+        "requirements.txt": "e5d9943702bb51c0b13a5891bf396d41a5b0d269f583ad57534e5021a32af50d",
+        "settings.py": "e65e93e75d9c9274fdb27fc9e5cc862bae560314c3d33750892d6c86dea98a85",
+        "test_basket.py": "75af7759918f266018d1384681e7d23fd0471f6c4fbc82fff07147e8b44cefa9"
+      },
+      "checkVersion": "v5.0",
+      "tools": {
+        "python": "3.14.4",
+        "rules": "v5.0",
+        "tree-sitter": "0.25.2",
+        "tree-sitter-language-pack": "0.13.0",
+        "pathspec": "0.12.1",
+        "sqlglot": "30.40.0"
+      },
+      "findings": [
+        {
+          "title": "Mutable default argument",
+          "path": "basket.py",
+          "line": 3,
+          "origin": "Local checks",
+          "status": "Verified"
+        },
+        {
+          "title": "Duplicate dictionary key",
+          "path": "basket.py",
+          "line": 18,
+          "origin": "Local checks",
+          "status": "Verified"
+        },
+        {
+          "title": "Unpinned requirement",
+          "path": "requirements.txt",
+          "line": 1,
+          "origin": "Local checks",
+          "status": "Verified"
+        },
+        {
+          "title": "Sensitive-looking assignment redacted",
+          "path": "settings.py",
+          "line": 2,
+          "origin": "Local checks",
+          "status": "Needs review"
+        },
+        {
+          "title": "Discount threshold excludes exactly 10,000 cents",
+          "path": "basket.py",
+          "line": 10,
+          "origin": "Codex",
+          "status": "Supported"
+        },
+        {
+          "title": "Duplicate shipping key overwrites rate",
+          "path": "basket.py",
+          "line": 16,
+          "origin": "Codex",
+          "status": "Supported"
+        },
+        {
+          "title": "Basket tests omit default isolation",
+          "path": "test_basket.py",
+          "line": 1,
+          "origin": "Codex",
+          "status": "Needs review"
+        }
+      ],
+      "reviewTrace": [
+        {
+          "path": "basket.py",
+          "line": 3,
+          "primary": "supported",
+          "secondary": "supported"
+        },
+        {
+          "path": "basket.py",
+          "line": 18,
+          "primary": "supported",
+          "secondary": "supported"
+        },
+        {
+          "path": "requirements.txt",
+          "line": 1,
+          "primary": "supported",
+          "secondary": "supported"
+        },
+        {
+          "path": "settings.py",
+          "line": 2,
+          "primary": "revisit",
+          "secondary": "revisit"
+        },
+        {
+          "path": "basket.py",
+          "line": 10,
+          "primary": "supported",
+          "secondary": "supported"
+        },
+        {
+          "path": "basket.py",
+          "line": 16,
+          "primary": "supported",
+          "secondary": "supported"
+        },
+        {
+          "path": "test_basket.py",
+          "line": 1,
+          "primary": "revisit",
+          "secondary": "supported"
+        }
+      ],
+      "taskSeconds": {
+        "Inventory": 0.066,
+        "Local checks": 0.001,
+        "Orchestrator": 6.011,
+        "QA": 11.208,
+        "Security": 3.725,
+        "Dependency": 4.065,
+        "Verification": 7.27,
+        "Second opinion": 7.469,
+        "Security follow-up": 2.902
+      },
+      "budget": 7,
+      "model": "gpt-6-luna",
+      "effort": "low",
+      "round": 1
+    },
+    {
+      "project": "sample-tickets",
+      "name": "ticket-desk",
+      "mode": "Solo",
+      "state": "Completed",
+      "error": "",
+      "limitations": [],
+      "duration": 12.431,
+      "started": 1797408259.914922,
+      "calls": 1,
+      "usage": [
+        {
+          "name": "QA",
+          "model": "gpt-6-luna",
+          "provider": "chatgpt",
+          "effort": "low",
+          "attempt": 1,
+          "input_tokens": 11341,
+          "cached_input_tokens": 0,
+          "output_tokens": 487,
+          "cliVersion": "0.177.4",
+          "cliSource": "Desktop app"
+        }
+      ],
+      "metrics": {
+        "hits": 3,
+        "false": 1,
+        "targets": 5,
+        "predictions": 4,
+        "verified": 0,
+        "lines": 29,
+        "precision": 0.75,
+        "recall": 0.6,
+        "falsePositive": 0.041666666666666664,
+        "verifiedRate": 0.0,
+        "matched": [
+          [
+            "config.json",
+            3
+          ],
+          [
+            "tickets.py",
+            6
+          ],
+          [
+            "tickets.py",
+            11
+          ]
+        ],
+        "offLabel": [
+          [
+            "tickets.py",
+            17
+          ]
+        ],
+        "fingerprint": "a34a3b832d55add8e9a943e1e6bfe711dc9b27872bea8b0bdfecbfe255072a5d",
+        "resumes": 0,
+        "filteredCalls": 0
+      },
+      "hashes": {
+        "config.json": "3b3c99fdcf088f6b4d94c6a43cf264f731e1a24489e1e02c3e66f8c881d1e29d",
+        "requirements.txt": "9ad6dbfb3c1343bc2699cd0f00893d4b7072ecbc0670a5d061dad5fc0d771480",
+        "tickets.py": "2e693a4ce0a39a3bd9f67ed8f779f7f3e92131d84cdd343b63d6f1683fa11ac8"
+      },
+      "checkVersion": "v5.0",
+      "tools": {
+        "python": "3.14.4",
+        "rules": "v5.0",
+        "tree-sitter": "0.25.2",
+        "tree-sitter-language-pack": "0.13.0",
+        "pathspec": "0.12.1",
+        "sqlglot": "30.40.0"
+      },
+      "findings": [
+        {
+          "title": "Close permission ignores ticket ownership",
+          "path": "tickets.py",
+          "line": 6,
+          "origin": "Codex",
+          "status": "Suspected"
+        },
+        {
+          "title": "Seat count accepts zero",
+          "path": "tickets.py",
+          "line": 11,
+          "origin": "Codex",
+          "status": "Suspected"
+        },
+        {
+          "title": "Empty queue raises an index error",
+          "path": "tickets.py",
+          "line": 17,
+          "origin": "Codex",
+          "status": "Suspected"
+        },
+        {
+          "title": "Production config exposes internal errors",
+          "path": "config.json",
+          "line": 3,
+          "origin": "Codex",
+          "status": "Suspected"
+        }
+      ],
+      "budget": 1,
+      "model": "gpt-6-luna",
+      "effort": "low",
+      "round": 1
+    },
+    {
+      "project": "sample-tickets",
+      "name": "ticket-desk",
+      "mode": "Standard",
+      "state": "Completed",
+      "error": "",
+      "limitations": [],
+      "duration": 26.574,
+      "started": 1797408272.3585322,
+      "calls": 5,
+      "usage": [
+        {
+          "name": "Orchestrator",
+          "model": "gpt-6-luna",
+          "provider": "chatgpt",
+          "effort": "low",
+          "attempt": 1,
+          "input_tokens": 10968,
+          "cached_input_tokens": 0,
+          "output_tokens": 68,
+          "cliVersion": "0.177.4",
+          "cliSource": "Desktop app"
+        },
+        {
+          "name": "Dependency",
+          "model": "gpt-6-luna",
+          "provider": "chatgpt",
+          "effort": "low",
+          "attempt": 1,
+          "input_tokens": 11085,
+          "cached_input_tokens": 0,
+          "output_tokens": 20,
+          "cliVersion": "0.177.4",
+          "cliSource": "Desktop app"
+        },
+        {
+          "name": "QA",
+          "model": "gpt-6-luna",
+          "provider": "chatgpt",
+          "effort": "low",
+          "attempt": 1,
+          "input_tokens": 11368,
+          "cached_input_tokens": 0,
+          "output_tokens": 374,
+          "cliVersion": "0.177.4",
+          "cliSource": "Desktop app"
+        },
+        {
+          "name": "Verification",
+          "model": "gpt-6-luna",
+          "provider": "chatgpt",
+          "effort": "low",
+          "attempt": 1,
+          "input_tokens": 11470,
+          "cached_input_tokens": 0,
+          "output_tokens": 114,
+          "cliVersion": "0.177.4",
+          "cliSource": "Desktop app"
+        },
+        {
+          "name": "Second opinion",
+          "model": "gpt-6-luna",
+          "provider": "chatgpt",
+          "effort": "low",
+          "attempt": 1,
+          "input_tokens": 11468,
+          "cached_input_tokens": 0,
+          "output_tokens": 123,
+          "cliVersion": "0.177.4",
+          "cliSource": "Desktop app"
+        }
+      ],
+      "metrics": {
+        "hits": 1,
+        "false": 2,
+        "targets": 5,
+        "predictions": 3,
+        "verified": 0,
+        "lines": 29,
+        "precision": 0.3333333333333333,
+        "recall": 0.2,
+        "falsePositive": 0.08333333333333333,
+        "verifiedRate": 0.0,
+        "matched": [
+          [
+            "tickets.py",
+            6
+          ]
+        ],
+        "offLabel": [
+          [
+            "tickets.py",
+            10
+          ],
+          [
+            "tickets.py",
+            16
+          ]
+        ],
+        "fingerprint": "a34a3b832d55add8e9a943e1e6bfe711dc9b27872bea8b0bdfecbfe255072a5d",
+        "resumes": 0,
+        "filteredCalls": 0
+      },
+      "hashes": {
+        "config.json": "3b3c99fdcf088f6b4d94c6a43cf264f731e1a24489e1e02c3e66f8c881d1e29d",
+        "requirements.txt": "9ad6dbfb3c1343bc2699cd0f00893d4b7072ecbc0670a5d061dad5fc0d771480",
+        "tickets.py": "2e693a4ce0a39a3bd9f67ed8f779f7f3e92131d84cdd343b63d6f1683fa11ac8"
+      },
+      "checkVersion": "v5.0",
+      "tools": {
+        "python": "3.14.4",
+        "rules": "v5.0",
+        "tree-sitter": "0.25.2",
+        "tree-sitter-language-pack": "0.13.0",
+        "pathspec": "0.12.1",
+        "sqlglot": "30.40.0"
+      },
+      "findings": [
+        {
+          "title": "Ticket ownership is not checked",
+          "path": "tickets.py",
+          "line": 6,
+          "origin": "Codex",
+          "status": "Supported"
+        },
+        {
+          "title": "Seat count accepts zero",
+          "path": "tickets.py",
+          "line": 10,
+          "origin": "Codex",
+          "status": "Supported"
+        },
+        {
+          "title": "Empty queue raises IndexError",
+          "path": "tickets.py",
+          "line": 16,
+          "origin": "Codex",
+          "status": "Supported"
+        }
+      ],
+      "reviewTrace": [
+        {
+          "path": "tickets.py",
+          "line": 6,
+          "primary": "supported",
+          "secondary": "supported"
+        },
+        {
+          "path": "tickets.py",
+          "line": 10,
+          "primary": "supported",
+          "secondary": "supported"
+        },
+        {
+          "path": "tickets.py",
+          "line": 16,
+          "primary": "supported",
+          "secondary": "supported"
+        }
+      ],
+      "taskSeconds": {
+        "Inventory": 0.115,
+        "Local checks": 0.006,
+        "Orchestrator": 4.897,
+        "QA": 9.655,
+        "Dependency": 4.114,
+        "Verification": 6.095,
+        "Second opinion": 5.796
+      },
+      "budget": 7,
+      "model": "gpt-6-luna",
+      "effort": "low",
+      "round": 1
+    },
+    {
+      "project": "sample-ledger",
+      "name": "ledger",
+      "mode": "Solo",
+      "state": "Completed",
+      "error": "",
+      "limitations": [],
+      "duration": 9.357,
+      "started": 1797408298.9500532,
+      "calls": 1,
+      "usage": [
+        {
+          "name": "QA",
+          "model": "gpt-6-luna",
+          "provider": "chatgpt",
+          "effort": "low",
+          "attempt": 1,
+          "input_tokens": 11271,
+          "cached_input_tokens": 9728,
+          "output_tokens": 341,
+          "cliVersion": "0.177.4",
+          "cliSource": "Desktop app"
+        }
+      ],
+      "metrics": {
+        "hits": 3,
+        "false": 1,
+        "targets": 5,
+        "predictions": 4,
+        "verified": 0,
+        "lines": 26,
+        "precision": 0.75,
+        "recall": 0.6,
+        "falsePositive": 0.047619047619047616,
+        "verifiedRate": 0.0,
+        "matched": [
+          [
+            "Invoice.java",
+            3
+          ],
+          [
+            "Invoice.java",
+            7
+          ],
+          [
+            "amounts.js",
+            3
+          ]
+        ],
+        "offLabel": [
+          [
+            "amounts.js",
+            7
+          ]
+        ],
+        "fingerprint": "f8772f6c57ea261a0f38d4448e0ed62ba638dec7d43900253dc2643641be2e2f",
+        "resumes": 0,
+        "filteredCalls": 0
+      },
+      "hashes": {
+        "Invoice.java": "093c2a5297668f8c4a84596f2e43fdb471e55af85a6a3e153bda912b7d39fd81",
+        "amounts.js": "1471d15e33ae863e8672e0483762bb542b63116303745e4d1b7f5791b9e3cd72",
+        "ledger.sql": "ba63813a007375747e9fa8e109a620c1ccb5013b148ea81541cf6d48d31f4bb3"
+      },
+      "checkVersion": "v5.0",
+      "tools": {
+        "python": "3.14.4",
+        "rules": "v5.0",
+        "tree-sitter": "0.25.2",
+        "tree-sitter-language-pack": "0.13.0",
+        "pathspec": "0.12.1",
+        "sqlglot": "30.40.0"
+      },
+      "findings": [
+        {
+          "title": "NaN check never matches",
+          "path": "amounts.js",
+          "line": 3,
+          "origin": "Codex",
+          "status": "Suspected"
+        },
+        {
+          "title": "Default sort uses string order",
+          "path": "amounts.js",
+          "line": 7,
+          "origin": "Codex",
+          "status": "Suspected"
+        },
+        {
+          "title": "String status compared by identity",
+          "path": "Invoice.java",
+          "line": 3,
+          "origin": "Codex",
+          "status": "Suspected"
+        },
+        {
+          "title": "Integer division truncates share",
+          "path": "Invoice.java",
+          "line": 7,
+          "origin": "Codex",
+          "status": "Suspected"
+        }
+      ],
+      "budget": 1,
+      "model": "gpt-6-luna",
+      "effort": "low",
+      "round": 1
+    },
+    {
+      "project": "sample-ledger",
+      "name": "ledger",
+      "mode": "Standard",
+      "state": "Completed",
+      "error": "",
+      "limitations": [],
+      "duration": 26.494,
+      "started": 1797408308.3283725,
+      "calls": 4,
+      "usage": [
+        {
+          "name": "Orchestrator",
+          "model": "gpt-6-luna",
+          "provider": "chatgpt",
+          "effort": "low",
+          "attempt": 1,
+          "input_tokens": 10999,
+          "cached_input_tokens": 0,
+          "output_tokens": 50,
+          "cliVersion": "0.177.4",
+          "cliSource": "Desktop app"
+        },
+        {
+          "name": "QA",
+          "model": "gpt-6-luna",
+          "provider": "chatgpt",
+          "effort": "low",
+          "attempt": 1,
+          "input_tokens": 12071,
+          "cached_input_tokens": 0,
+          "output_tokens": 352,
+          "cliVersion": "0.177.4",
+          "cliSource": "Desktop app"
+        },
+        {
+          "name": "Verification",
+          "model": "gpt-6-luna",
+          "provider": "chatgpt",
+          "effort": "low",
+          "attempt": 1,
+          "input_tokens": 12020,
+          "cached_input_tokens": 0,
+          "output_tokens": 190,
+          "cliVersion": "0.177.4",
+          "cliSource": "Desktop app"
+        },
+        {
+          "name": "Second opinion",
+          "model": "gpt-6-luna",
+          "provider": "chatgpt",
+          "effort": "low",
+          "attempt": 1,
+          "input_tokens": 12020,
+          "cached_input_tokens": 0,
+          "output_tokens": 211,
+          "cliVersion": "0.177.4",
+          "cliSource": "Desktop app"
+        }
+      ],
+      "metrics": {
+        "hits": 5,
+        "false": 0,
+        "targets": 5,
+        "predictions": 5,
+        "verified": 0,
+        "lines": 26,
+        "precision": 1.0,
+        "recall": 1.0,
+        "falsePositive": 0.0,
+        "verifiedRate": 0.0,
+        "matched": [
+          [
+            "Invoice.java",
+            3
+          ],
+          [
+            "Invoice.java",
+            7
+          ],
+          [
+            "amounts.js",
+            3
+          ],
+          [
+            "amounts.js",
+            8
+          ],
+          [
+            "ledger.sql",
+            3
+          ]
+        ],
+        "offLabel": [],
+        "fingerprint": "f8772f6c57ea261a0f38d4448e0ed62ba638dec7d43900253dc2643641be2e2f",
+        "resumes": 0,
+        "filteredCalls": 0
+      },
+      "hashes": {
+        "Invoice.java": "093c2a5297668f8c4a84596f2e43fdb471e55af85a6a3e153bda912b7d39fd81",
+        "amounts.js": "1471d15e33ae863e8672e0483762bb542b63116303745e4d1b7f5791b9e3cd72",
+        "ledger.sql": "ba63813a007375747e9fa8e109a620c1ccb5013b148ea81541cf6d48d31f4bb3"
+      },
+      "checkVersion": "v5.0",
+      "tools": {
+        "python": "3.14.4",
+        "rules": "v5.0",
+        "tree-sitter": "0.25.2",
+        "tree-sitter-language-pack": "0.13.0",
+        "pathspec": "0.12.1",
+        "sqlglot": "30.40.0"
+      },
+      "findings": [
+        {
+          "title": "Java string compared by reference",
+          "path": "Invoice.java",
+          "line": 3,
+          "origin": "Local checks",
+          "status": "Needs review"
+        },
+        {
+          "title": "Integer division before floating-point conversion",
+          "path": "Invoice.java",
+          "line": 7,
+          "origin": "Local checks",
+          "status": "Needs review"
+        },
+        {
+          "title": "Equality comparison with NaN",
+          "path": "amounts.js",
+          "line": 3,
+          "origin": "Local checks",
+          "status": "Needs review"
+        },
+        {
+          "title": "Numeric array sorted as text",
+          "path": "amounts.js",
+          "line": 8,
+          "origin": "Local checks",
+          "status": "Needs review"
+        },
+        {
+          "title": "SQL equality comparison with NULL",
+          "path": "ledger.sql",
+          "line": 3,
+          "origin": "Local checks",
+          "status": "Needs review"
+        }
+      ],
+      "reviewTrace": [
+        {
+          "path": "Invoice.java",
+          "line": 3,
+          "primary": "supported",
+          "secondary": "supported"
+        },
+        {
+          "path": "Invoice.java",
+          "line": 7,
+          "primary": "supported",
+          "secondary": "supported"
+        },
+        {
+          "path": "amounts.js",
+          "line": 3,
+          "primary": "supported",
+          "secondary": "supported"
+        },
+        {
+          "path": "amounts.js",
+          "line": 8,
+          "primary": "supported",
+          "secondary": "supported"
+        },
+        {
+          "path": "ledger.sql",
+          "line": 3,
+          "primary": "supported",
+          "secondary": "supported"
+        }
+      ],
+      "taskSeconds": {
+        "Inventory": 0.115,
+        "Local checks": 0.006,
+        "Orchestrator": 4.064,
+        "QA": 9.858,
+        "Verification": 6.147,
+        "Second opinion": 6.292
+      },
+      "budget": 7,
+      "model": "gpt-6-luna",
+      "effort": "low",
+      "round": 1
+    }
+  ],
+  "result": {
+    "trials": 3,
+    "before": {
+      "hits": 11,
+      "targets": 15,
+      "offLabel": 4,
+      "precision": 0.7333333333333333,
+      "recall": 0.7333333333333333,
+      "f1": 0.7333333333333333
+    },
+    "primary": {
+      "hits": 11,
+      "targets": 15,
+      "offLabel": 4,
+      "precision": 0.7333333333333333,
+      "recall": 0.7333333333333333,
+      "f1": 0.7333333333333333
+    },
+    "consensus": {
+      "hits": 11,
+      "targets": 15,
+      "offLabel": 4,
+      "precision": 0.7333333333333333,
+      "recall": 0.7333333333333333,
+      "f1": 0.7333333333333333
+    },
+    "paired": 15,
+    "disagreements": 1,
+    "disagreementRate": 0.06666666666666667,
+    "matrix": {
+      "supported / supported": 13,
+      "revisit / revisit": 1,
+      "revisit / supported": 1
+    },
+    "projects": [
+      {
+        "project": "sample",
+        "name": "orbit-api",
+        "round": 1,
+        "before": {
+          "hits": 5,
+          "targets": 5,
+          "offLabel": 2,
+          "precision": 0.7142857142857143,
+          "recall": 1.0,
+          "f1": 0.8333333333333334
+        },
+        "primary": {
+          "hits": 5,
+          "targets": 5,
+          "offLabel": 2,
+          "precision": 0.7142857142857143,
+          "recall": 1.0,
+          "f1": 0.8333333333333334
+        },
+        "consensus": {
+          "hits": 5,
+          "targets": 5,
+          "offLabel": 2,
+          "precision": 0.7142857142857143,
+          "recall": 1.0,
+          "f1": 0.8333333333333334
+        },
+        "paired": 7,
+        "disagree": 1,
+        "splitVotes": [
+          {
+            "path": "test_basket.py",
+            "line": 1,
+            "primary": "revisit",
+            "secondary": "supported"
+          }
+        ],
+        "calls": 7,
+        "seconds": 34.941
+      },
+      {
+        "project": "sample-tickets",
+        "name": "ticket-desk",
+        "round": 1,
+        "before": {
+          "hits": 1,
+          "targets": 5,
+          "offLabel": 2,
+          "precision": 0.3333333333333333,
+          "recall": 0.2,
+          "f1": 0.25
+        },
+        "primary": {
+          "hits": 1,
+          "targets": 5,
+          "offLabel": 2,
+          "precision": 0.3333333333333333,
+          "recall": 0.2,
+          "f1": 0.25
+        },
+        "consensus": {
+          "hits": 1,
+          "targets": 5,
+          "offLabel": 2,
+          "precision": 0.3333333333333333,
+          "recall": 0.2,
+          "f1": 0.25
+        },
+        "paired": 3,
+        "disagree": 0,
+        "splitVotes": [],
+        "calls": 5,
+        "seconds": 26.574
+      },
+      {
+        "project": "sample-ledger",
+        "name": "ledger",
+        "round": 1,
+        "before": {
+          "hits": 5,
+          "targets": 5,
+          "offLabel": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "primary": {
+          "hits": 5,
+          "targets": 5,
+          "offLabel": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "consensus": {
+          "hits": 5,
+          "targets": 5,
+          "offLabel": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "paired": 5,
+        "disagree": 0,
+        "splitVotes": [],
+        "calls": 4,
+        "seconds": 26.494
+      }
+    ],
+    "primaryImpact": {
+      "lost": 0,
+      "removed": 0
+    },
+    "secondImpact": {
+      "rescued": 0,
+      "restoredOffLabel": 0
+    },
+    "calls": {
+      "seconds": 88.009,
+      "calls": 16,
+      "input": 183331,
+      "cached": 9728,
+      "output": 2582,
+      "tokens": 185913,
+      "usd": null,
+      "identified": 0
+    },
+    "verification": {
+      "seconds": 19.512,
+      "calls": 3,
+      "input": 35527,
+      "cached": 0,
+      "output": 549,
+      "tokens": 36076,
+      "usd": null,
+      "identified": 0
+    },
+    "second": {
+      "seconds": 19.557,
+      "calls": 3,
+      "input": 35521,
+      "cached": 0,
+      "output": 597,
+      "tokens": 36118,
+      "usd": null,
+      "identified": 0
+    },
+    "solo": {
+      "score": {
+        "hits": 7,
+        "targets": 15,
+        "offLabel": 4,
+        "precision": 0.6363636363636364,
+        "recall": 0.4666666666666667,
+        "f1": 0.5384615384615384
+      },
+      "usage": {
+        "seconds": 32.631,
+        "calls": 3,
+        "input": 33985,
+        "cached": 9728,
+        "output": 1245,
+        "tokens": 35230,
+        "usd": null,
+        "identified": 0
+      },
+      "common": 5,
+      "onlySolo": 6,
+      "onlyTeam": 10,
+      "netHits": 4
+    },
+    "seconds": 88.009,
+    "incomplete": [],
+    "totalUsage": {
+      "seconds": 120.64,
+      "calls": 19,
+      "input": 217316,
+      "cached": 19456,
+      "output": 3827,
+      "tokens": 221143,
+      "usd": null,
+      "identified": 0
+    }
+  }
+}

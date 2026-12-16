@@ -190,6 +190,7 @@ def workspace_runs(runs, records, focus="", history=-1):
                 "mode",
                 "head",
                 "localVersion",
+                "reviewStats",
                 "started",
                 "state",
                 "calls",
@@ -1509,6 +1510,33 @@ def application(path=None):
             return {"posted": True}
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from exc
+
+    measuring = threading.Lock()
+
+    @app.get("/api/evaluation/accuracy")
+    def accuracy():
+        from benchmarks.accuracy import recorded
+
+        return recorded()
+
+    @app.post("/api/evaluation/accuracy")
+    def measure_accuracy():
+        from benchmarks.accuracy import run
+
+        if not measuring.acquire(False):
+            raise HTTPException(409, "A measurement is already running.")
+        try:
+            return run()
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        finally:
+            measuring.release()
+
+    @app.get("/api/evaluation/reviewers")
+    def reviewers():
+        from benchmarks.reviewers import recorded
+
+        return recorded()
 
     @app.get("/api/evaluation")
     def recorded_evaluation():
