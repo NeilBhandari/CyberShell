@@ -209,3 +209,57 @@ test("task metadata respects the checkpoint and supports older audits", async ({
     page.getByRole("slider", { name: "Workflow checkpoint" }),
   ).toHaveCount(0);
 });
+
+test("phone and tablet chat leave the replay and zoom targets clickable while scrolling", async ({
+  page,
+}) => {
+  await page.goto(graph);
+  await page.getByRole("link", { name: "Latest audit" }).click();
+  const flow = page.locator(".agent-flow");
+  const slider = flow.getByRole("slider");
+  const launcher = page.getByRole("button", {
+    name: "Ask CyberShell",
+    exact: true,
+  });
+  const jump = flow.getByRole("button", { name: "Jump to end" });
+  await slider.waitFor();
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [740, 360],
+    [810, 1080],
+    [1024, 768],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await slider.press("Home");
+    for (const button of [
+      flow.getByRole("button", { name: "Zoom in" }),
+      jump,
+    ]) {
+      // Match the original collision at the lower-right edge. Hit-test before
+      // any auto-scroll from a locator click can move the control out of the way.
+      await button.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        window.scrollBy(0, r.top + r.height / 2 - (innerHeight - 35));
+      });
+      const hit = await button.evaluate((el) => {
+        const r = el.getBoundingClientRect(),
+          x = r.x + r.width / 2,
+          y = r.y + r.height / 2;
+        return { x, y, target: el.contains(document.elementFromPoint(x, y)) };
+      });
+      expect(hit.target).toBe(true);
+      await expect(launcher).toBeInViewport({ ratio: 1 });
+      if (button === jump) await page.mouse.click(hit.x, hit.y);
+    }
+    await expect(slider).toHaveValue((await slider.getAttribute("max"))!);
+    await launcher.click();
+    await page.getByRole("button", { name: "Minimize chat" }).click();
+    await expect(launcher).toBeFocused();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - innerWidth,
+      ),
+    ).toBe(0);
+  }
+});

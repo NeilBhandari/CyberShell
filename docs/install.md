@@ -2,7 +2,7 @@
 
 ## Start with the sample
 
-Download **CyberShell-Release.zip** from the [v0.2.1-beta release](https://github.com/NeilBhandari/CyberShell/releases/tag/v0.2.1-beta). Compare the SHA-256 digest against the attached checksum using `Get-FileHash .\CyberShell-Release.zip -Algorithm SHA256` in PowerShell or `shasum -a 256 CyberShell-Release.zip` in a terminal.
+Download **CyberShell-Release.zip** from the [v0.2.2-beta release](https://github.com/NeilBhandari/CyberShell/releases/tag/v0.2.2-beta). Compare the SHA-256 digest against the attached checksum using `Get-FileHash .\CyberShell-Release.zip -Algorithm SHA256` in PowerShell or `shasum -a 256 CyberShell-Release.zip` in a terminal.
 
 Unpack the entire project into a writable folder. Use Python 3.12–3.14. From a clone or GitHub source archive, install Node.js 24 with npm as well. A prepared release already contains the web build.
 
@@ -12,7 +12,7 @@ Unpack the entire project into a writable folder. Use Python 3.12–3.14. From a
 4. Use **Run Quick again** to open the configuration. Check the repository and mode before clicking **Start audit**. The sidebar and the default **Findings** view count open issues in each repository’s latest eligible audit. **Full history** includes earlier results.
 5. For a second demo, open **Benchmarks** and select ledger. Compare the recorded approaches, expand the ground truth, then use **Run benchmark → Quick** to run a local comparison against the original files. Agent modes require a separate confirmation and can consume usage.
 
-For your own projects, [connect a model](../README.md#connect-a-model) or stay with Quick. Optional Docker checks have [separate setup instructions](checks.md#optional-runners).
+For your own projects, [connect a model](guide.md#connect-a-model) or stay with Quick. Optional Docker checks have [separate setup instructions](checks.md#optional-runners).
 
 ## If something goes wrong
 
@@ -30,7 +30,9 @@ For your own projects, [connect a model](../README.md#connect-a-model) or stay w
 
 ## Upgrade
 
-Version 0.2.1-beta updates the local checks and file filters. Run a full Quick audit of local projects to refresh old results. Reimport older GitHub snapshots to refresh the file analysis before another audit. If you have an approved working copy, save the patch first. Historical findings remain available.
+Version 0.2.2-beta records checkpoints for new audits. You can still inspect the final task list and findings from older audits. Start a new audit to use **Replay**.
+
+If you’re coming from a version earlier than 0.2.1-beta, run a full Quick audit of local projects to pick up the updated checks and file filters. Save any pending patches before reimporting older GitHub snapshots.
 
 Stop the server first. Back up the private `.cybershell` folder securely, including the database and rollback records. If you set `CYBERSHELL_DB`, back up that database separately. Keep the backup out of Git. Saved credentials may depend on your OS account. Reconnect providers in Settings if needed.
 

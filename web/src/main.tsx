@@ -959,6 +959,14 @@ function App() {
             >
               CS
             </button>
+            <WorkspaceChat
+              key={data.settingsVersion}
+              newAudit={newAudit}
+              data={data}
+              go={go}
+              refresh={refresh}
+              offline={offline}
+            />
           </header>
         </div>
         <div className="shell" inert={mobile}>
@@ -1494,14 +1502,6 @@ function App() {
             )}
           </main>
         </div>
-        <WorkspaceChat
-          key={data.settingsVersion}
-          newAudit={newAudit}
-          data={data}
-          go={go}
-          refresh={refresh}
-          offline={offline}
-        />
         {modal && (
           <Modal title={modal} close={() => open("")}>
             {modal === "New audit" ? (
