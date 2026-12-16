@@ -2,7 +2,7 @@
 
 ## Start with the sample
 
-Download **CyberShell-Release.zip** from the [v0.2.0-beta release](https://github.com/NeilBhandari/CyberShell/releases/tag/v0.2.0-beta). Compare the SHA-256 digest against the attached checksum using `Get-FileHash .\CyberShell-Release.zip -Algorithm SHA256` in PowerShell or `shasum -a 256 CyberShell-Release.zip` in a terminal.
+Download **CyberShell-Release.zip** from the [v0.2.1-beta release](https://github.com/NeilBhandari/CyberShell/releases/tag/v0.2.1-beta). Compare the SHA-256 digest against the attached checksum using `Get-FileHash .\CyberShell-Release.zip -Algorithm SHA256` in PowerShell or `shasum -a 256 CyberShell-Release.zip` in a terminal.
 
 Unpack the entire project into a writable folder. Use Python 3.12–3.14. From a clone or GitHub source archive, install Node.js 24 with npm as well. A prepared release already contains the web build.
 
@@ -30,7 +30,7 @@ For your own projects, [connect a model](../README.md#connect-a-model) or stay w
 
 ## Upgrade
 
-The beta includes updated local checks. Reimport older GitHub snapshots to refresh the file analysis before another audit. If you have an approved working copy, save the patch first. Historical findings remain available.
+Version 0.2.1-beta updates the local checks and file filters. Run a full Quick audit of local projects to refresh old results. Reimport older GitHub snapshots to refresh the file analysis before another audit. If you have an approved working copy, save the patch first. Historical findings remain available.
 
 Stop the server first. Back up the private `.cybershell` folder securely, including the database and rollback records. If you set `CYBERSHELL_DB`, back up that database separately. Keep the backup out of Git. Saved credentials may depend on your OS account. Reconnect providers in Settings if needed.
 

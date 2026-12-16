@@ -395,3 +395,28 @@ def test_provider_cannot_select_local_only_references_or_invent_commands(
     assert client.post("/api/chat", json=body).status_code == 502
     assert db.all("run") == [run]
     assert client.get("/api/chat/context?scope=none").json()["targets"] == []
+
+
+def test_change_after_chat_preview_requires_new_consent(client, tmp_path):
+    repo = tmp_path / "Totals"
+    repo.mkdir()
+    path = repo / "items.py"
+    path.write_text("def total(items=[]): return sum(items)\n")
+    pid = client.post(
+        "/api/projects", json={"authorized": True, "path": str(repo)}
+    ).json()["id"]
+    rid = client.post("/api/audits", json={"project": pid, "mode": "Quick"}).json()[
+        "id"
+    ]
+    assert "Completed" in client.get(f"/api/audits/{rid}/events").text
+    req = question(client, rid)
+    path.write_text("def total(items=None): return sum(items or [])\n")
+    assert client.post("/api/chat", json=req).status_code == 409
+    data = client.get("/api/chat/context", params={"scope": rid}).json()
+    assert data["sourceStatus"] == dict(changed=1, unknown=0, project=pid)
+    assert data["contextVersion"] != req["contextVersion"]
+    assert "items or []" not in str(data)
+    repo.rename(tmp_path / "moved")
+    data = client.get("/api/chat/context", params={"scope": rid}).json()
+    assert data["context"]["reports"][0]["sourceChanged"] is None
+    assert data["sourceStatus"]["unknown"] == 1

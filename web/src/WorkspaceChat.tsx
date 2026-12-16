@@ -40,6 +40,11 @@ import {
 import "./chat.css";
 import "./chat-findings.css";
 
+function sourceNote(changed: boolean | null) {
+  if (changed === null) return " · Current files unverified";
+  return changed ? " · Source changed" : "";
+}
+
 type Finding = {
   ref: string;
   title: string;
@@ -48,7 +53,7 @@ type Finding = {
   severity: string;
   status: string;
   repository: string;
-  sourceChanged: boolean;
+  sourceChanged: boolean | null;
   explanation: string;
   impact: string;
   recommendation: string;
@@ -64,7 +69,7 @@ type Context = {
     state: string;
     active: number;
     started: string;
-    sourceChanged: boolean;
+    sourceChanged: boolean | null;
     tests: Record<string, number>;
     patches: Record<string, number>;
   }[];
@@ -72,6 +77,7 @@ type Context = {
 };
 type Preview = {
   contextVersion: string;
+  sourceStatus?: { changed: number; unknown: number; project: string | null };
   context: Context | null;
   targets: Target[];
   report?: Run;
@@ -81,7 +87,7 @@ type Props = {
   go: (route: string) => void;
   refresh: () => Promise<void>;
   offline: boolean;
-  newAudit: (project?: string) => void;
+  newAudit: (project?: string, mode?: "Quick" | "Standard") => void;
 };
 
 const counts = (fields: Record<string, number>) =>
@@ -123,7 +129,7 @@ function PreviewDetails({
               </summary>
               <p>
                 {r.state} · {new Date(r.started).toLocaleString()}
-                {r.sourceChanged ? " · Source changed" : ""}
+                {sourceNote(r.sourceChanged)}
               </p>
               <p>
                 Tests · {counts(r.tests)}
@@ -140,7 +146,7 @@ function PreviewDetails({
               <p>
                 {f.repository} · {f.path}
                 {f.line ? ":" + f.line : " · Line unconfirmed"} · {f.status}
-                {f.sourceChanged ? " · Source changed" : ""}
+                {sourceNote(f.sourceChanged)}
               </p>
               {f.explanation && <p>{f.explanation}</p>}
               <p>{f.impact}</p>
@@ -185,6 +191,8 @@ export function WorkspaceChat({ data, go, refresh, offline, newAudit }: Props) {
       ["Completed", "Partial", "Inconclusive"].includes(r.state),
   );
   const context = preview?.context;
+  const status = preview?.sourceStatus;
+  const affected = data.projects.find((p) => p.id === status?.project);
   const history = messages.slice(-4);
   const index = useMemo(
     () =>
@@ -226,6 +234,12 @@ export function WorkspaceChat({ data, go, refresh, offline, newAudit }: Props) {
         ];
 
   useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => {
+    if (!open || general || pending || offline) return;
+    const recheck = () => setReload((n) => n + 1);
+    window.addEventListener("focus", recheck);
+    return () => window.removeEventListener("focus", recheck);
+  }, [open, general, pending, offline]);
   useEffect(() => {
     if (!open || pending || offline) return;
     const controller = new AbortController();
@@ -528,7 +542,10 @@ export function WorkspaceChat({ data, go, refresh, offline, newAudit }: Props) {
             <button
               className="chat-tool chat-preview"
               disabled={!preview || !!pending}
-              onClick={() => setDetails(!details)}
+              onClick={() => {
+                if (!details) setReload((n) => n + 1);
+                setDetails(!details);
+              }}
               aria-pressed={details}
               title="Preview what gets sent"
             >
@@ -536,6 +553,32 @@ export function WorkspaceChat({ data, go, refresh, offline, newAudit }: Props) {
               {details ? "Back" : "Preview"}
             </button>
           </div>
+          {status && (status.changed > 0 || status.unknown > 0) && (
+            <div role="status" className="chat-hint chat-source-status">
+              <span>
+                {status.changed > 0
+                  ? "Source changed"
+                  : "Current files unverified"}
+                {affected ? " · " + affected.name : ""}
+                {status.changed + status.unknown > 1
+                  ? " and " + (status.changed + status.unknown - 1) + " more"
+                  : ""}
+                . Showing saved results.
+              </span>
+              {affected && (
+                <button
+                  className="link"
+                  disabled={offline || !!pending}
+                  onClick={() => {
+                    close();
+                    newAudit(affected.id, "Quick");
+                  }}
+                >
+                  Set up Quick audit
+                </button>
+              )}
+            </div>
+          )}
           {context &&
             (context.active > context.findings.length ||
               context.auditCount > context.reports.length) && (

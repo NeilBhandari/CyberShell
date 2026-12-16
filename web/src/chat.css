@@ -399,6 +399,16 @@ body:has(dialog[open]) .chat-widget {
   max-height: 76px;
   overflow-wrap: anywhere;
 }
+.chat-source-status {
+  color: var(--text);
+  border-left: 2px solid var(--accent);
+  padding-left: 10px;
+  overflow-wrap: anywhere;
+}
+.chat-source-status button.link {
+  font-size: inherit;
+  margin-left: 4px;
+}
 .chat-error {
   color: var(--danger);
 }

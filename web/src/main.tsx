@@ -489,12 +489,12 @@ function App() {
   });
   const enabled = Object.values(profiles).filter((p) => p.enabled).length;
   const current = projects.find((p) => p.id === project);
-  const newAudit = (id?: string) => {
+  const newAudit = (id?: string, mode: "Quick" | "Standard" = "Standard") => {
     choose(id || projects[0]?.id);
     limit(settings.calls);
     inc(false);
     test(false);
-    select("Standard");
+    select(mode);
     open("New audit");
   };
   const agent = (role: string) => {
@@ -1631,6 +1631,13 @@ function App() {
                       {scope.excluded} filtered within the folders visited. Git
                       and CyberShell ignore rules apply.
                     </p>
+                    {!!scope.excluded && scope.exclusions && (
+                      <p>
+                        {Object.entries(scope.exclusions)
+                          .map(([why, count]) => count + " " + why)
+                          .join(" · ")}
+                      </p>
+                    )}
                     {mode !== "Quick" && (
                       <p>
                         Models listed below may receive paths, masked excerpts

@@ -673,22 +673,24 @@ def application(path=None):
     def health():
         return {"service": "CyberShell", "status": "ready"}
 
-    def chat_preview(scope):
+    def chat_data(reader, scope, *args):
         try:
-            return chat.preview(db(), scope)
+            return reader(db(), scope, *args)
         except LookupError as exc:
             raise HTTPException(404, "Choose a finished audit.") from exc
 
     @app.get("/api/chat/context")
     def chat_context(scope: str = Query(default="latest", min_length=1, max_length=80)):
+        changes = chat_data(chat.disk_changes, scope)
         with lock:
-            return chat_preview(scope)[0]
+            return chat_data(chat.preview, scope, changes)[0]
 
     @app.post("/api/chat")
     async def ask_chat(req: chat.Question, request: Request):
         cancelled = threading.Event()
 
         def respond():
+            changes = chat_data(chat.disk_changes, req.scope)
             with accepting_jobs():
                 if chatting.is_set():
                     raise HTTPException(409, "A chat reply is already in progress.")
@@ -698,7 +700,7 @@ def application(path=None):
                         409,
                         "The saved connection changed. Check the selected model and send again.",
                     )
-                preview, links = chat_preview(req.scope)
+                preview, links = chat_data(chat.preview, req.scope, changes)
                 if req.contextVersion != preview["contextVersion"]:
                     raise HTTPException(
                         409,
@@ -1112,6 +1114,7 @@ def application(path=None):
                 scope=scope_id(hashes),
                 policy=summary.get("policy"),
                 excluded=summary["skipped"],
+                exclusions=summary.get("exclusions", {}),
             )
         except (OSError, ValueError) as exc:
             raise HTTPException(

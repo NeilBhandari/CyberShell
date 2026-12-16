@@ -4,7 +4,7 @@
 
 I wanted a number I could check after each change. Each of [120 examples](../benchmarks/cases.json) has one expected defect and one corrected version. The input includes any supporting files. The engine sees only paths and source. The harness checks the fixture digest, runs the normal local comparison path twice per example, and refuses incomplete results. A hit needs an exact rule, file and line. Any additional finding counts against precision. The control alarm rate counts corrected examples with at least one finding.
 
-| Language | Examples | First beta (rules v4.2) | Current (rules v5.0) |
+| Language | Examples | First beta (rules v4.2) | Current (rules v5.1) |
 | --- | ---: | ---: | ---: |
 | Python | 37 | 4 | 33 |
 | Java | 22 | 12 | 20 |
@@ -18,7 +18,7 @@ I wanted a number I could check after each change. Each of [120 examples](../ben
 
 Both versions had zero unexpected findings and zero alarms on the 120 corrected examples. Recall rose from 57.5% to 89.2%. Python accounts for 29 of the 38 new hits. Examples include repeated patterns. I developed several rules against this set, so there is no held-out estimate of general performance. Scan times in the JSON cover both versions of each example and vary by machine. Each local run makes zero model calls.
 
-Open **Benchmarks → Detection accuracy** to rerun the suite and inspect misses, gains and corrected examples. The test suite compares all observed findings with the [v5.0 recording](../benchmarks/accuracy.json), ignoring timing. To reproduce the [first beta recording](../benchmarks/baseline.json), run the current `benchmarks/accuracy.py` as an absolute script with `PYTHONPATH` pointing at a separate checkout of `v0.1.0-beta`. Confirm it prints v4.2. Use the same interpreter and installed packages for both runs.
+Open **Benchmarks → Detection accuracy** to rerun the suite and inspect misses, gains and corrected examples. The test suite compares all observed findings with the [v5.1 recording](../benchmarks/accuracy.json), ignoring timing. To reproduce the [first beta recording](../benchmarks/baseline.json), run the current `benchmarks/accuracy.py` as an absolute script with `PYTHONPATH` pointing at a separate checkout of `v0.1.0-beta`. Confirm it prints v4.2. Use the same interpreter and installed packages for both runs.
 
 ## Did verification change the result?
 

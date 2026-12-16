@@ -13,7 +13,7 @@ import uuid
 from . import docker_runtime, javac
 from .dependencies import matches_dependency
 from .installations import clean_env
-from .snapshot import digest, redact
+from .snapshot import digest, redact, source_path
 
 
 def trivy(data, files):
@@ -168,10 +168,7 @@ def run_tests(files, generated, stop, *, web="off", java=False):
             return dict(state="Inconclusive", summary="Runner file count exceeded.")
         total = 0
         for path, source in sources.items():
-            if not re.fullmatch(r"[\w ./@+-]{1,230}", path) or any(
-                part in {"", ".", ".."} or part.startswith(".")
-                for part in path.split("/")
-            ):
+            if not source_path(path):
                 return dict(state="Inconclusive", summary="Invalid runner file path.")
             if "[REDACTED]" in source.splitlines() or redact(source) != source:
                 return dict(

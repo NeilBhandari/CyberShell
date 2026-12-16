@@ -49,6 +49,9 @@ test("connect a local Git repo and trace a Quick finding to current code", async
   await page.getByText(/eligible files/).click();
   await expect(page.locator(".scope-list")).toContainText("src/orders.py");
   await expect(page.locator(".scope-list")).not.toContainText("untracked.py");
+  await expect(page.locator(".scope-panel")).toContainText(
+    "ignored or outside Git scope",
+  );
   await button("Start audit").click();
   await expect(page.getByText("Report ready")).toBeVisible();
   await button("Findings (1)").click();
@@ -63,4 +66,29 @@ test("connect a local Git repo and trace a Quick finding to current code", async
   await expect(page.locator(".source-line.cited")).toHaveCount(0);
   await page.reload();
   await expect(page.locator(".source-lines")).toContainText("items=None");
+  await button("Ask CyberShell").click();
+  const chat = page.getByRole("region", { name: "Workspace chat" });
+  const saved = await (await page.request.get("/api/state")).json();
+  const run = saved.runs.find(
+    (r: { name: string }) => r.name === root.split(/[\\/]/).at(-1),
+  );
+  await chat.getByLabel("Chat context").selectOption(run.id);
+  await expect(chat.locator(".chat-source-status")).toContainText(
+    "Source changed",
+  );
+  writeFileSync(path, original);
+  await chat.getByRole("button", { name: "Preview" }).click();
+  await expect(chat.locator(".chat-source-status")).toHaveCount(0);
+  writeFileSync(path, "def collect(order, items=None):\n    return items\n");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await chat.getByRole("button", { name: "Set up Quick audit" }).click();
+  const dialog = page.getByRole("dialog", { name: "New audit" });
+  await expect(
+    dialog.getByRole("combobox", { name: "Repository", exact: true }),
+  ).toHaveValue(run.project);
+  await expect(dialog.locator(".modes .selected")).toHaveText("Quick");
+  await expect(
+    dialog.getByText("Local checks only. No model calls."),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
 });

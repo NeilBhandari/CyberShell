@@ -86,7 +86,7 @@ NAMES = {
     "Jenkinsfile": ("groovy", "Groovy"),
 }
 SCRIPT = code_checks.SCRIPT
-VERSION = "v5.0"
+VERSION = "v5.1"
 
 
 def language(path):

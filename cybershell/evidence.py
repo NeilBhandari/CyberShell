@@ -9,7 +9,7 @@ from importlib.metadata import version
 
 from . import issues, languages
 from .explanations import LOCAL
-from .snapshot import digest, redact, scope_id
+from .snapshot import digest, redact, scope_id, source_path
 
 
 def versions():
@@ -26,7 +26,7 @@ def versions():
 def safe_path(path):
     return (
         path
-        if redact(path) == path and re.fullmatch(r"[\w ./@+-]{1,230}", path)
+        if redact(path) == path and source_path(path)
         else "masked-" + digest(path)[:16]
     )
 

@@ -1,26 +1,37 @@
 # CyberShell
 
-[Download v0.2.0-beta for Windows, macOS or Linux](https://github.com/NeilBhandari/CyberShell/releases/download/v0.2.0-beta/CyberShell-Release.zip) · [Setup](#run-locally) · [Release notes](https://github.com/NeilBhandari/CyberShell/releases/tag/v0.2.0-beta) · [MIT license](LICENSE)
+[Download v0.2.1-beta for Windows, macOS or Linux](https://github.com/NeilBhandari/CyberShell/releases/download/v0.2.1-beta/CyberShell-Release.zip) · [Setup](#run-locally) · [Release notes](https://github.com/NeilBhandari/CyberShell/releases/tag/v0.2.1-beta) · [MIT license](LICENSE)
 
-I wanted to be able to drop in a repo, see what I broke, and fix it before I push. I also wanted to know exactly what the AI was changing in my code.
+I built CyberShell because I wanted to catch the stuff I broke before I pushed to GitHub. And if I asked an AI to fix something, I wanted to see the exact change and what it did to the rest of the repo.
 
-That’s why I built CyberShell. Open a local folder or paste a GitHub URL. You can jump straight to the line it flagged, read a short explanation, and hit **Fix it now**. The fix goes into a separate copy first. You get to see the diff and the results of the follow-up review before you decide what to keep.
+Open a folder or paste a GitHub URL. **Quick** checks the code locally. If you connect a model, you can ask about a finding, have it propose a fix, and review the diff and follow-up checks before anything touches your files.
+
+**Just want to try it?** [Start with the sample](#run-locally), open the chat bubble and type `show F1`. I included three small repos and a Quick audit that runs on first launch so you can click around without an API key or Docker.
 
 ![CyberShell in dark mode with GPT-6 Luna, two completed sample audits and seven findings grouped by severity](docs/overview.png)
 
 [Example Deep audit](docs/example-report.md) · [Architecture and permissions](docs/architecture.md) · [Benchmark results](docs/evaluation.md) · [Security model](SECURITY.md)
 
-On **Overview**, hover over a stat or tab to it to see the shield change shape. Click the stat to open the data behind it. Dark mode is the default. Use the sun or moon in the top bar to switch themes. Your browser remembers the theme, desktop sidebar and animation settings. If you use reduced motion, the shield stays still.
+## Why I still review the diff
 
-## What does that look like?
+The [sample shopping cart](docs/example-report.md) has two prices for standard shipping. One is 500, the other is 800. Python quietly uses the second one. Luna suggested keeping 500.
 
-Take the [sample repo](docs/example-report.md). It lists two prices for standard shipping, 500 and 800. Python quietly uses 800. CyberShell flagged the duplicate, and Luna suggested keeping 500.
-
-That’s the part I want to double-check. Was shipping supposed to cost 500 or 800? I can see why the code is wrong, but I’d still check the price before accepting that fix.
+The duplicate is easy to spot. Which price did the store actually want to charge? I’d want to know that before I hit approve.
 
 ![CyberShell chat explains why the second standard shipping price on line 18 of basket.py replaces the first](docs/chat.png)
 
-You can try the sample without an API key. I use Luna by default for AI reviews. You can switch models in **Settings** or add a second reviewer if you want another opinion.
+I use Luna for AI reviews. You can change that in **Settings** or add a second reviewer. I [measured what that extra call got me](#was-a-second-reviewer-worth-it) on the samples.
+
+## What changed in v0.2.1?
+
+One of the new regression tests moves a broken `price()` call into a loop. The code still throws a `TypeError`, but the previous beta said it was fixed. Another call to the same function passed, and CyberShell lost track of the broken one.
+
+- That case now comes back **Inconclusive** in a PR comparison. **Fix it now** also holds back the patch if it can’t verify the affected calls.
+- Quick compiles Python in memory without running it. That catches things like an `await` inside a regular function, including in a proposed fix.
+- I fixed the file filter that skipped `[id].tsx`, `(store)/page.tsx`, `labels.json` and `comparison.json`. **Review scope** now breaks down why files were filtered.
+- If you edit a local file in your editor, chat can flag the old results and open a fresh **Quick** audit for that repo.
+
+Upgrading? [Keep your history](docs/install.md#upgrade) and reimport older GitHub snapshots before running the new checks.
 
 ## What can I check?
 
@@ -44,9 +55,9 @@ If you want a compiler to check your code too, **New audit** has options for Jav
 
 ## How well does it work?
 
-I put together **120 small bugs across 10 languages** and a corrected version of each one. The first beta caught 69. This release caught **107** and flagged none of the 120 corrected examples. Most of the gain came from Python. The checker can now notice when you change a function in one file and leave a broken call in another.
+I put together **120 small bugs across 10 languages** and a corrected version of each one. The first beta caught 69. Both v0.2.0 and v0.2.1 caught **107** and flagged none of the 120 corrected examples. Most of the gain came from Python. The checker can now notice when you change a function in one file and leave a broken call in another.
 
-I used some of these examples while writing the checks. Those numbers tell me if I broke something that used to work. I wouldn’t use them to predict what fraction of bugs CyberShell will find in your repo.
+I used some of these examples to write the checks, so I treat this as a regression test. The loop bug above slipped past all 120 examples. It now has its own [tests for comparisons, repeat audits and proposed fixes](tests/test_beta_021.py).
 
 ![Detection accuracy in light mode showing 107 of 120 defects caught and no alerts on the corrected examples](docs/accuracy.png)
 
@@ -111,7 +122,9 @@ In **Usage**, filter audits by repository and start date. The call count include
 
 Open the chat bubble in the bottom right of any page. Try **What should I fix first?** or write your own question. A suggestion fills the message box. Press Enter to send, or Shift+Enter for a new line. You can minimize chat while it works, then open any cited finding from the answer.
 
-**Latest findings** uses the same active findings as the sidebar. You can also choose one finished audit or **No audit data**. Use **Preview** to see the attachment before sending. Counts include all active findings. To keep requests small, chat includes up to 24 finding summaries in severity order and the 12 newest report summaries. These can include repository names, relative paths, line numbers and recommendations. CyberShell leaves out source files, evidence, patch contents and review notes.
+**Latest findings** uses the same active findings as the sidebar. These are saved results. Chat rechecks local files when you open it, return to the window, open **Preview** or send a model question. It checks up to three recent local imports at once, plus the samples. Pick an individual audit to check that repo directly. If the files changed or couldn’t be checked, use **Set up Quick audit** to review the repo and start a new run. GitHub imports stay pinned to the commit you imported.
+
+Choose **No audit data** for general questions. Use **Preview** to see the attachment before sending. Counts include all active findings. To keep requests small, chat includes up to 24 finding summaries in severity order and the 12 newest report summaries. These can include repository names, relative paths, line numbers and recommendations. CyberShell leaves out source files, evidence, patch contents and review notes.
 
 Select **Browse findings** to search every active item in the selected scope, including those outside the model's summary limit. Try `show F1`, `open F2`, `fix F1` or `show high severity findings`. These shortcuts work locally. Expand a card to see the original evidence, impact, recommendation and explanation. **Open in Findings** links to that exact audit and finding even when several reports share the same title.
 
@@ -135,7 +148,7 @@ Select **Repositories → View code** to explore the included `orbit-api` sample
 
 Git checkouts require Git on PATH. CyberShell reads tracked paths from the index and reviews their current working files, including edits. To include untracked files, select **Include untracked Git files** during import. Reimport the same folder to change that choice. Plain folders have no Git index.
 
-All three sources honor repository `.gitignore` and `.cybershellignore` patterns, including nested rules. Either file can exclude a path even when tracked. The built-in limits, hidden file rules and secret filters still apply. For example, put `private/` or `**/experiments/*.py` in `.cybershellignore`. Review **eligible files** in New audit before sharing. That list bounds the paths available to the models. Reviewers receive selected excerpts as the plan unfolds. Open **File coverage** afterward to see which lines each call received.
+All three sources honor repository `.gitignore` and `.cybershellignore` patterns, including nested rules. Either file can exclude a path even when tracked. The built-in limits, hidden file rules and secret filters still apply. For example, put `private/` or `**/experiments/*.py` in `.cybershellignore`. Review **eligible files** in New audit before sharing. That list bounds the paths available to the models. Reviewers receive selected excerpts as the plan unfolds. Open **File coverage** afterward to see which files were checked. Expand a task under **Workflow** to see which lines an agent received.
 
 **Export → Preview ZIP contents** lists the exact paths in a filtered export. The ZIP can include assets outside the audit’s supported source types. A download after preview checks the content fingerprint again. GitHub preview and download each fetch the pinned archive. Older GitHub imports require a one-time reimport to apply the new rules. Save any pending patch before restoring the original and reimporting.
 
@@ -149,7 +162,7 @@ The GitHub importer accepts archives up to 16 MiB compressed and 80 MiB expanded
 
 1. Open **Findings**, expand a current result and choose **Fix it now** below the explanation. Small fixes have a local check. High-impact, uncertain and dependency changes carry a large-fix warning. Acknowledge the warning and give the agent any constraints. Dependency changes require a reviewed version. Edit masked files locally.
 2. The agent proposes one change in the cited file. CyberShell stages it in an isolated copy, reruns local checks and asks the same model to review the diff in a fresh call. The optional secondary reviewer adds one call. You can enable Docker to compare compiler checks and tests before and after. If the audit ran tests, the fix repeats that suite. Newly generated tests are included only if you approved them for that audit. Every previous failure must pass and passing tests must remain green. A renamed, missing or newly skipped case prevents approval. The UI shows when no tests ran.
-3. Regressions appear in **Findings** with the original title, audit and finding ID. Model suspicions need human verification. CyberShell withholds failed candidates. Retry from the original finding to include the last rejected attempt’s feedback.
+3. Look under **Findings → Full history** for regressions linked to the original audit and finding. Model suspicions need human verification. CyberShell withholds failed candidates. Retry from the original finding to include the last rejected attempt’s feedback.
 4. Review the before and after code in **Patches**. **Apply to working copy** makes the change visible in the repository browser, subsequent audits and exports. Run a new audit before fixing another finding. A separate Deep audit proposal still only unlocks its individual patch on approval.
 
 If you see **Open existing fix**, there’s already a paused fix or a proposal waiting for review for this issue. Open it to pick up where you left off. Approving a change or finishing a new audit on different source retires outdated proposals.
@@ -316,4 +329,4 @@ CyberShell uses the [MIT license](LICENSE). The prepared interface includes [thi
 
 This is a single-user local engineering tool. The depth of a check depends on the language, available tools and files in scope. Security work is limited to defensive hygiene, masked observations and existing scanner evidence. There is no active target scanning, exploit generation, automated deployment or automatic PR creation. The release uses versioned working copies in local SQLite and exportable unified diffs. Git worktrees, coverage collection, full dependency resolution, stronger workload isolation and larger controlled evaluations remain future work.
 
-The SQLite database under `.cybershell/` is private local state. It contains sensitive audit material. Set `CYBERSHELL_DB` to override its path. Git ignores the database, generated build, virtual environment and local dependencies. The included results and screenshots use only the bundled sample.
+The SQLite database under `.cybershell/` is private local state. It contains sensitive audit material. Set `CYBERSHELL_DB` to override its path. Git ignores the database, generated build, virtual environment and local dependencies. The included results and screenshots use the bundled projects and examples.

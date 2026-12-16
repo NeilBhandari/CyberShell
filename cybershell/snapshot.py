@@ -106,6 +106,13 @@ def digest(s):
     return hashlib.sha256(s.encode()).hexdigest()
 
 
+def source_path(path):
+    """Use the same relative path rules for admission, evidence and runners."""
+    return bool(re.fullmatch(r"[\w ./@+()\[\]-]{1,230}", path)) and all(
+        part and not part.startswith(".") for part in path.split("/")
+    )
+
+
 def linked(path):
     return path.is_symlink() or getattr(path, "is_junction", lambda: False)()
 
@@ -176,7 +183,14 @@ def scope_id(hashes):
     return digest(json.dumps(hashes, sort_keys=True))
 
 
-def snapshot(root, *, disk_hashes=None, include_untracked=False, comparison=False):
+def snapshot(
+    root,
+    *,
+    disk_hashes=None,
+    include_untracked=False,
+    comparison=False,
+    hashes_only=False,
+):
     def entries():
         seen = 0
         for folder, dirs, names in os.walk(
@@ -205,50 +219,69 @@ def snapshot(root, *, disk_hashes=None, include_untracked=False, comparison=Fals
         root=root,
         include_untracked=include_untracked,
         comparison=comparison,
+        hashes_only=hashes_only,
     )
 
 
 def scan_entries(
-    entries, *, disk_hashes=None, root=None, include_untracked=False, comparison=False
+    entries,
+    *,
+    disk_hashes=None,
+    root=None,
+    include_untracked=False,
+    comparison=False,
+    hashes_only=False,
 ):
+    if hashes_only:
+        disk_hashes = {}
     stats = {}
     files, hashes = {}, {}
     masked_checks = {}
     literal_modules = []
     mask_matches = {}
-    total = skipped = 0
+    total = count = 0
+    reasons = Counter()
     for rel, open_stream in filtered(entries, root, include_untracked, stats):
         p = Path(rel)
         name = p.name
+        # Return category totals only. Excluded names can themselves be private.
+        if any(
+            d.startswith(".") or d.lower() in SKIP for d in rel.split("/")[:-1]
+        ) or name.startswith("."):
+            reasons["hidden or generated"] += 1
+            continue
         if (
-            any(d.startswith(".") or d.lower() in SKIP for d in rel.split("/")[:-1])
-            or name.startswith(".")
-            or name in {"labels.json", "comparison.json"}
-            or (
-                name not in MANIFESTS
-                and name not in languages.NAMES
-                and p.suffix.lower() not in TYPES
-            )
-            or not re.fullmatch(r"[\w ./@+-]{1,230}", rel)
-            or redact(rel) != rel
-            or re.search(
-                r"(?i)(secrets?|credentials?|auth\.json|private.key|service.account)",
-                name,
-            )
+            name not in MANIFESTS
+            and name not in languages.NAMES
+            and p.suffix.lower() not in TYPES
         ):
-            skipped += 1
+            reasons["unsupported file type"] += 1
+            continue
+        if not source_path(rel):
+            reasons["unsupported path"] += 1
+            continue
+        if redact(rel) != rel or re.search(
+            r"(?i)(secrets?|credentials?|auth\.json|private.key|service.account)", name
+        ):
+            reasons["private file"] += 1
             continue
         with open_stream() as stream:
             raw = stream.read(200001)
-        if len(raw) > 200000 or b"\0" in raw or b"PRIVATE KEY-----" in raw:
-            skipped += 1
+        if len(raw) > 200000:
+            reasons["over 200 KB"] += 1
+            continue
+        if b"\0" in raw or b"PRIVATE KEY-----" in raw:
+            reasons["binary or private content"] += 1
             continue
         total += len(raw)
-        if len(files) >= 1000 or total > 8_000_000:
+        count += 1
+        if count > 1000 or total > 8_000_000:
             raise ValueError("Source limit reached. Choose a smaller repository.")
-        text = raw.decode("utf8", errors="replace").replace("\r\n", "\n")
         if disk_hashes is not None:
             disk_hashes[rel] = hashlib.sha256(raw).hexdigest()
+        if hashes_only:
+            continue
+        text = raw.decode("utf8", errors="replace").replace("\r\n", "\n")
         hashes[rel] = digest(text)
         files[rel] = redact(text)
         if comparison and "[REDACTED]" in files[rel]:
@@ -279,16 +312,21 @@ def scan_entries(
                 )
             except languages.ParserFailure:
                 masked_checks[rel] = None
+    if hashes_only:
+        return disk_hashes
     if not files:
         raise ValueError(
             "No eligible source files. Check ignore rules or opt in to untracked files."
         )
+    if stats["excluded"]:
+        reasons["ignored or outside Git scope"] = stats["excluded"]
     summary = {
         "files": len(files),
         "maskedChecks": masked_checks,
         **({"literalModules": literal_modules} if literal_modules else {}),
         **({"maskMatches": mask_matches} if comparison else {}),
-        "skipped": skipped + stats["excluded"],
+        "skipped": sum(reasons.values()),
+        "exclusions": dict(reasons),
         **stats,
         "languages": dict(Counter(languages.language(p) for p in files).most_common()),
         "manifests": [p for p in files if Path(p).name in MANIFESTS][:40],
@@ -348,6 +386,9 @@ def analyze(path, source, *, raw_local=False, comparison=False):
     ):
         try:
             tree = ast.parse(source)
+            # Parsing alone accepts invalid scopes and duplicate parameters.
+            # Compile the bounded input, discard the bytecode, never execute it.
+            compile(tree, "<audit>", "exec", dont_inherit=True)
             for node in ast.walk(tree):
                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     for default in node.args.defaults + node.args.kw_defaults:
@@ -384,7 +425,7 @@ def analyze(path, source, *, raw_local=False, comparison=False):
                 "QA",
                 "High",
                 "Invalid Python syntax in a masked file." if raw_local else exc.msg,
-                "The file cannot be parsed by this Python version.",
+                "The file cannot be compiled by this Python version.",
                 "Correct the syntax and rerun tests.",
             )
         except (ValueError, RecursionError, OverflowError):

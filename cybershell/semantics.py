@@ -62,25 +62,25 @@ def ref_key(module, symbol):
     return hashlib.sha256((module + "\0" + symbol).encode()).hexdigest()
 
 
-def direct_calls(tree, path):
+def direct_calls(tree, path, names):
     """Recognize potential calls even inside flow constructs we do not interpret."""
-    names = defaultdict(set)
     calls = []
     for node in ast.walk(tree):
         for alias, mod, symbol in imports(path, node):
             if len(names[alias]) < 16:
                 names[alias].add((mod, symbol))
         if isinstance(node, ast.Call):
-            calls.append(node.func)
-    for func in calls:
+            calls.append(node)
+    for call in calls:
+        func = call.func
         if isinstance(func, ast.Name):
             for mod, symbol in names.get(func.id, ()):
                 if symbol:
-                    yield mod, symbol
+                    yield call, mod, symbol
         if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
             for mod, symbol in names.get(func.value.id, ()):
                 if not symbol:
-                    yield mod, func.attr
+                    yield call, mod, func.attr
 
 
 def assigned(node):
@@ -114,7 +114,8 @@ class Flow:
         self.found = []
         self.owner = ""
         self.steps = 0
-        self.references = {}
+        self.calls = {}
+        self.aliases = defaultdict(set)
 
     def tick(self):
         self.steps += 1
@@ -223,14 +224,13 @@ class Flow:
                         self.issue(node, rules.BAD_INDEX)
             elif isinstance(node, ast.Call) and base[0] == "function":
                 definition = self.functions.get(base[1:])
-                target = ref_key(*base[1:])
-                self.references.setdefault(target, False)
+                self.calls[node] = (base[1:], False)
                 if (
                     definition
                     and not any(isinstance(arg, ast.Starred) for arg in node.args)
                     and all(kw.arg for kw in node.keywords)
                 ):
-                    self.references[target] = True
+                    self.calls[node] = (base[1:], True)
                     try:
                         definition.bind(
                             *([None] * len(node.args)),
@@ -336,6 +336,13 @@ class Flow:
                 ):
                     if isinstance(target, ast.Name):
                         env[target.id] = fact
+                        if (
+                            fact[0] in ("function", "module")
+                            and len(self.aliases[target.id]) < 16
+                        ):
+                            self.aliases[target.id].add(
+                                (fact[1], fact[2] if fact[0] == "function" else None)
+                            )
                     else:
                         for name in assigned(target):
                             env.pop(name, None)
@@ -435,11 +442,34 @@ class Project:
             self.incomplete.add(path)
         if self.dependencies.get(path, set()) & self.unavailable:
             self.incomplete.add(path)
-        for module, symbol in set(direct_calls(tree, path)):
-            key = ref_key(module, symbol)
-            # Keep track of calls that moved into unsupported flow, without
-            # turning a dynamic or shadowed call into a guessed finding.
-            flow.references.setdefault(key, False)
+        # A verified call cannot vouch for other uses of the same function.
+        # Count each AST site once, including calls in unsupported control flow.
+        refs = {}
+
+        def count(call, module, symbol, checked):
+            stats = refs.setdefault(
+                ref_key(module, symbol), {"checked": 0, "unknown": 0}
+            )
+            if checked:
+                stats["checked"] += 1
+                return
+            # Swapping a valid and an invalid call between branches can leave
+            # the totals unchanged. Compare argument shapes without saving names.
+            stats["unknown"] += 1
+            shape = (
+                len(call.args),
+                any(isinstance(a, ast.Starred) for a in call.args),
+                sorted(k.arg or "**" for k in call.keywords),
+            )
+            fingerprint = hashlib.sha256(repr(shape).encode()).hexdigest()
+            forms = stats.setdefault("forms", {})
+            forms[fingerprint] = forms.get(fingerprint, 0) + 1
+
+        for site, ((module, symbol), checked) in flow.calls.items():
+            count(site, module, symbol, checked)
+        for site, module, symbol in direct_calls(tree, path, flow.aliases):
+            if site not in flow.calls:
+                count(site, module, symbol, False)
             if (
                 module in self.symbols
                 and symbol not in self.symbols[module]
@@ -447,16 +477,38 @@ class Project:
                 and module + "/" + symbol + "/__init__.py" not in self.files
             ):
                 self.incomplete.add(path)
-        if flow.references:
-            self.references[path] = flow.references
-        if lost_binding(previous or {}, flow.references):
+        if refs:
+            self.references[path] = refs
+        if lost_binding(previous or {}, refs):
             self.incomplete.add(path)
         return flow.found
 
 
 def lost_binding(before, after):
-    """The same call still exists but its previously known signature is unavailable."""
-    return any(known and after.get(key) is False for key, known in before.items())
+    """Require at least the previous coverage for calls that still exist."""
+    for key, current in after.items():
+        if key not in before:
+            continue
+        old = before[key]
+        # v5.0 only stored whether any call to a symbol was checked.
+        if isinstance(old, bool):
+            old = {"checked": int(old), "unknown": int(not old)}
+        if isinstance(current, bool):
+            current = {"checked": int(current), "unknown": int(not current)}
+        if (
+            old["checked"]
+            and current["unknown"]
+            and (
+                current["checked"] < old["checked"]
+                or current["unknown"] > old["unknown"]
+                or any(
+                    n > old.get("forms", {}).get(form, 0)
+                    for form, n in current.get("forms", {}).items()
+                )
+            )
+        ):
+            return True
+    return False
 
 
 def literal_module(text):

@@ -145,6 +145,7 @@ export type Scope = {
   scope: string;
   policy?: string;
   excluded: number;
+  exclusions?: Record<string, number>;
 };
 export type Test = {
   name: string;

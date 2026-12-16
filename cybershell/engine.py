@@ -175,6 +175,8 @@ def patch_checks(
 ):
     """Use the full local snapshot for both Deep proposals and targeted repairs."""
     items = analyze(path, files[path])
+    if previous is not None and any(i["title"] == "Python syntax error" for i in items):
+        return items, {}, False
     if not path.endswith(".py"):
         return items, {}, True
     index = semantics.Project(files, literal_modules)
@@ -230,8 +232,6 @@ def patches(findings, changes, files, literal_modules=()):
             continue
         after = source.replace(old, new, 1)
         try:
-            if path.endswith(".py"):
-                ast.parse(after)
             if path.endswith(".json"):
                 json.loads(after)
             before_checks, refs, base_ok = patch_checks(
@@ -764,13 +764,12 @@ class Engine:
                     cached += 1
                 # Dependency-dependent results never enter the single-file cache.
                 items = items + index.check(path, prior_imports.get(path))
-                if path in index.references:
-                    r["checkedImports"][path] = {
-                        k: ok or prior_imports.get(path, {}).get(k, False)
-                        for k, ok in index.references[path].items()
-                    }
-                elif path in index.incomplete and path in prior_imports:
+                if path in index.incomplete and path in prior_imports:
+                    # A repeated audit of the same unsupported code is still
+                    # incomplete. Keep the last verified baseline until recovery.
                     r["checkedImports"][path] = prior_imports[path]
+                elif path in index.references:
+                    r["checkedImports"][path] = index.references[path]
                 if path in index.incomplete:
                     r["coverage"][path] = (
                         "Python checks incomplete · masked, unparsed or unresolved code"
