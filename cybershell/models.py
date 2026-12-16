@@ -55,7 +55,11 @@ class Connection(Strict):
     effort: str = Field(default="low", pattern=EFFORT_ID)
 
 
+Threshold = Literal["Low", "Medium", "High", "Critical"]
+
+
 class Settings(Connection):
+    blockAt: Threshold = "High"
     secondary: Connection | None = None
     calls: int = Field(default=7, ge=1, le=24)
     parallel: int = Field(default=2, ge=1, le=4)

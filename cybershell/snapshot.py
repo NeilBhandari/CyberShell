@@ -13,6 +13,10 @@ from .dependencies import unpinned
 from .languages import TYPES as TYPES
 from .scope import check_link, filtered, traversal_error
 
+# Keep comparisons of masked lines local to this process. The key and the
+# per-line values are never part of the persisted project or exported evidence.
+_MASK_KEY = os.urandom(32)
+
 SKIP = {
     "node_modules",
     "vendor",
@@ -172,7 +176,7 @@ def scope_id(hashes):
     return digest(json.dumps(hashes, sort_keys=True))
 
 
-def snapshot(root, *, disk_hashes=None, include_untracked=False):
+def snapshot(root, *, disk_hashes=None, include_untracked=False, comparison=False):
     def entries():
         seen = 0
         for folder, dirs, names in os.walk(
@@ -200,13 +204,17 @@ def snapshot(root, *, disk_hashes=None, include_untracked=False):
         disk_hashes=disk_hashes,
         root=root,
         include_untracked=include_untracked,
+        comparison=comparison,
     )
 
 
-def scan_entries(entries, *, disk_hashes=None, root=None, include_untracked=False):
+def scan_entries(
+    entries, *, disk_hashes=None, root=None, include_untracked=False, comparison=False
+):
     stats = {}
     files, hashes = {}, {}
     masked_checks = {}
+    mask_matches = {}
     total = skipped = 0
     for rel, open_stream in filtered(entries, root, include_untracked, stats):
         p = Path(rel)
@@ -242,13 +250,27 @@ def scan_entries(entries, *, disk_hashes=None, root=None, include_untracked=Fals
             disk_hashes[rel] = hashlib.sha256(raw).hexdigest()
         hashes[rel] = digest(text)
         files[rel] = redact(text)
+        if comparison and "[REDACTED]" in files[rel]:
+            matches = {}
+            for index, (raw_line, shown) in enumerate(
+                zip(text.split("\n"), files[rel].split("\n")), 1
+            ):
+                if shown == "[REDACTED]":
+                    matches[index] = hashlib.blake2s(
+                        raw_line.encode(), key=_MASK_KEY
+                    ).hexdigest()
+                    if len(matches) >= 51:
+                        break
+            mask_matches[rel] = matches
         if (
             languages.coverage(rel) != "Masking only"
             and "[REDACTED]" in files[rel]
             and name != "requirements.txt"
         ):
             try:
-                masked_checks[rel] = analyze(rel, text, raw_local=True)
+                masked_checks[rel] = analyze(
+                    rel, text, raw_local=True, comparison=comparison
+                )
             except languages.ParserFailure:
                 masked_checks[rel] = None
     if not files:
@@ -258,6 +280,7 @@ def scan_entries(entries, *, disk_hashes=None, root=None, include_untracked=Fals
     summary = {
         "files": len(files),
         "maskedChecks": masked_checks,
+        **({"maskMatches": mask_matches} if comparison else {}),
         "skipped": skipped + stats["excluded"],
         **stats,
         "languages": dict(Counter(languages.language(p) for p in files).most_common()),
@@ -273,7 +296,7 @@ def scan_entries(entries, *, disk_hashes=None, root=None, include_untracked=Fals
     return files, hashes, summary
 
 
-def analyze(path, source, *, raw_local=False):
+def analyze(path, source, *, raw_local=False, comparison=False):
     issues = []
 
     def add(
@@ -293,7 +316,11 @@ def analyze(path, source, *, raw_local=False):
                 fix=fix,
                 origin="Local checks",
                 status=status,
-                **({"ruleContext": context} if context and not raw_local else {}),
+                **(
+                    {"ruleContext": context}
+                    if context and (not raw_local or comparison)
+                    else {}
+                ),
             )
         )
 
@@ -383,7 +410,7 @@ def analyze(path, source, *, raw_local=False):
                 "Check the syntax or use a JSONC-aware parser.",
             )
     if raw_local or "[REDACTED]" not in source:
-        languages.check(path, source, add)
+        languages.check(path, source, add, comparison)
     for item in issues:
         if languages.parser_for(path) and item["title"].endswith(" syntax error"):
             item["status"] = "Needs review"
@@ -401,10 +428,10 @@ def analyze(path, source, *, raw_local=False):
     return issues[:51]
 
 
-def checked(path, source, masked):
+def checked(path, source, masked, *, comparison=False):
     try:
         if masked.get(path, []) is not None:
-            found = analyze(path, source) + masked.get(path, [])
+            found = analyze(path, source, comparison=comparison) + masked.get(path, [])
             return found, not any(i["title"] == "SQL syntax error" for i in found)
     except languages.ParserFailure:
         pass

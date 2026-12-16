@@ -86,7 +86,7 @@ NAMES = {
     "Jenkinsfile": ("groovy", "Groovy"),
 }
 SCRIPT = code_checks.SCRIPT
-VERSION = "v4.1"
+VERSION = "v4.2"
 
 
 def language(path):
@@ -179,9 +179,9 @@ class ParserFailure(ValueError):
     pass
 
 
-def check(path, source, add):
+def check(path, source, add, comparison=False):
     try:
-        _parse(path, source, add)
+        _parse(path, source, add, comparison)
     except (
         ImportError,
         LookupError,
@@ -193,7 +193,7 @@ def check(path, source, add):
         raise ParserFailure("Could not complete the local parser.") from exc
 
 
-def _parse(path, source, add):
+def _parse(path, source, add, comparison=False):
     grammar = parser_for(path)
     if language(path) == "JSON":
         grammar = "json"
@@ -239,7 +239,7 @@ def _parse(path, source, add):
         )
         return
     if grammar in {"html", "vue", "svelte", "astro"}:
-        embedded(root, data, add)
+        embedded(root, data, add, comparison)
         return
     if grammar not in code_checks.SUPPORTED and grammar not in {"json", "yaml"}:
         return
@@ -247,7 +247,9 @@ def _parse(path, source, add):
         if grammar in code_checks.SUPPORTED:
             rule = code_checks.check(grammar, obj)
             if rule:
-                rule.report(add, obj.start_point.row + 1, code_checks.context(obj))
+                rule.report(
+                    add, obj.start_point.row + 1, code_checks.context(obj, comparison)
+                )
             if grammar not in SCRIPT:
                 continue
         if obj.type not in {"object", "block_mapping", "flow_mapping"}:
@@ -287,7 +289,7 @@ def _parse(path, source, add):
             seen.add(key)
 
 
-def embedded(root, data, add):
+def embedded(root, data, add, comparison=False):
     """Use parser-delimited blocks, never execute script bodies or fetch src links."""
     for node in nodes(root):
         if node.type != "raw_text" or not node.parent:
@@ -323,5 +325,8 @@ def embedded(root, data, add):
                 add(line + offset, *details)
 
             _parse(
-                "inline." + ext, data[node.start_byte : node.end_byte].decode(), at_line
+                "inline." + ext,
+                data[node.start_byte : node.end_byte].decode(),
+                at_line,
+                comparison,
             )

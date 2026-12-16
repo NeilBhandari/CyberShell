@@ -66,8 +66,8 @@ DECIMAL = Rule(
 )
 TRUNCATION = Rule(
     "Integer division before floating-point conversion",
-    "Two integer literals with a nonzero remainder are divided to initialize a floating-point value.",
-    "The fractional part is discarded before the result is stored.",
+    "Two integers are divided before the result is converted to a floating-point value.",
+    "Any fractional part is lost before the value is stored or returned.",
     "Make one operand floating-point before dividing if a fraction is intended.",
     "Storing the answer as a decimal cannot restore the lost fraction.",
 )

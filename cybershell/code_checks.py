@@ -19,10 +19,25 @@ TYPES = {
 }
 
 
-def context(node):
+def expression_tokens(node):
+    # Ignore inter-token whitespace and comments without altering string literals.
+    stack = [node]
+    tokens = []
+    while stack:
+        part = stack.pop()
+        if part.is_extra:
+            continue
+        if part.child_count:
+            stack.extend(reversed(part.children))
+        else:
+            tokens.append(part.text)
+    return b"\x00".join(tokens)
+
+
+def context(node, comparison=False):
     # Bind a decision to the expression and its named containers, even if
     # several methods have identical lines. Keep source out of the finding.
-    parts = [node.text]
+    parts = [expression_tokens(node) if comparison else node.text]
     for _ in range(64):
         node = node.parent
         if not node:
@@ -43,7 +58,11 @@ def context(node):
                 "declarator"
             )
             if name:
-                parts.append(name.text)
+                parts.append(expression_tokens(name) if comparison else name.text)
+            if comparison and node.type == "method_declaration":
+                params = node.child_by_field_name("parameters")
+                if params:
+                    parts.append(expression_tokens(params))
     return sha256(b"\0".join(parts)).hexdigest()
 
 
@@ -96,6 +115,8 @@ def integer(node):
     sign, literal = signed(node)
     if literal.type in {"number_literal", "decimal_integer_literal", "integer_literal"}:
         value = token(literal).rstrip(b"lLuU")
+        if literal.type == "decimal_integer_literal":
+            value = value.replace(b"_", b"")
         if re.fullmatch(rb"0|[1-9][0-9]{0,8}", value):
             return sign * int(value)
     return None
@@ -114,23 +135,95 @@ def js_number(node):
     return None
 
 
-def arithmetic(node, op, left, right):
+JAVA_INTS = {b"int", b"long", b"byte", b"short", b"char"}
+
+
+def java_integral(node, statement, method):
+    """Only resolve explicit scalar locals in the same block and method parameters."""
+    _, name = signed(node)
+    key = token(name)
+    if not key or name.type != "identifier":
+        return False
+    previous = statement.prev_named_sibling
+    for _ in range(96):
+        if previous is None:
+            break
+        if previous.type == "local_variable_declaration":
+            for var in previous.children_by_field_name("declarator"):
+                if token(var.child_by_field_name("name")) == key:
+                    return (
+                        not var.child_by_field_name("dimensions")
+                        and token(previous.child_by_field_name("type")) in JAVA_INTS
+                    )
+        previous = previous.prev_named_sibling
+    params = method and method.child_by_field_name("parameters")
+    if params:
+        for param in children(params):
+            if (
+                param.type == "formal_parameter"
+                and token(param.child_by_field_name("name")) == key
+            ):
+                return (
+                    not param.child_by_field_name("dimensions")
+                    and token(param.child_by_field_name("type")) in JAVA_INTS
+                )
+    return False
+
+
+def java_method(node):
+    for _ in range(48):
+        node = node.parent
+        if not node or node.type in {
+            "lambda_expression",
+            "class_body",
+            "constructor_declaration",
+        }:
+            return
+        if node.type == "method_declaration":
+            return node
+
+
+def arithmetic(grammar, node, op, left, right):
     a, b = integer(left), integer(right)
-    if a is None or b is None:
-        return
     if b == 0:
-        return rules.INTEGER_ZERO
+        if a is not None:
+            return rules.INTEGER_ZERO
+        return
+    if op != b"/" or b in (1, -1) or (a is not None and b is not None and a % b == 0):
+        return
     parent = node.parent
     while parent and parent.type == "parenthesized_expression":
         parent = parent.parent
+    if not parent:
+        return
+    method = java_method(parent) if grammar == "java" else None
+    if grammar == "java" and parent.type == "cast_expression":
+        target = parent
+        statement = parent
+        for _ in range(48):
+            if not statement.parent or statement.parent.type in {"block", "class_body"}:
+                break
+            statement = statement.parent
+    elif parent.type in {"variable_declarator", "init_declarator"}:
+        statement = target = parent.parent
+    elif parent.type == "return_statement" and method:
+        statement, target = parent, method
+    else:
+        return
+    if not target or token(target.child_by_field_name("type")) not in {
+        b"float",
+        b"double",
+        b"decimal",
+    }:
+        return
+    if a is not None and b is not None:
+        return rules.TRUNCATION
     if (
-        op == b"/"
-        and a % b
-        and parent
-        and parent.type in {"variable_declarator", "init_declarator"}
-        and parent.parent
-        and token(parent.parent.child_by_field_name("type"))
-        in {b"double", b"float", b"decimal"}
+        grammar == "java"
+        and method
+        and a != 0
+        and (a is not None or java_integral(left, statement, method))
+        and (b is not None or java_integral(right, statement, method))
     ):
         return rules.TRUNCATION
 
@@ -246,7 +339,7 @@ def check(grammar, node):
             return
         if op in {b"/", b"%"}:
             if grammar not in SCRIPT:
-                return arithmetic(node, op, left, right)
+                return arithmetic(grammar, node, op, left, right)
         elif grammar in SCRIPT:
             return script_equality(op, left, right)
         elif (

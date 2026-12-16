@@ -242,6 +242,12 @@ export function FixAction({ r, f }: { r: Run; f: Finding }) {
               }
             />
           </label>
+          {project?.authenticated && (
+            <p className="warning">
+              GitHub CLI import. Confirm you can share this code and the
+              proposed fix with the selected models.
+            </p>
+          )}
           <div className="review-summary">
             <strong>
               Repair and self-review · {s.secondary ? 3 : 2} calls
@@ -543,7 +549,11 @@ export function ExportButton({ project: p }: { project: Project }) {
   const exportPath =
     base +
     "export?" +
-    new URLSearchParams({ head: p.head || "", revision: p.revision || "" });
+    new URLSearchParams({
+      head: p.head || "",
+      revision: p.revision || "",
+      ...(opened?.authenticated ? { authenticated: "true" } : {}),
+    });
   async function zip() {
     const res = await fetch(
       "/api/" + exportPath + (preview ? "&scope=" + preview.scope : ""),
@@ -581,7 +591,10 @@ export function ExportButton({ project: p }: { project: Project }) {
       </button>
       {open && (
         <Modal title="Export repository" close={close}>
-          {!opened || opened.id !== p.id || !sameSource(opened, p) ? (
+          {!opened ||
+          opened.id !== p.id ||
+          !!opened.authenticated !== !!p.authenticated ||
+          !sameSource(opened, p) ? (
             <p className="warning">
               The source changed. Close and reopen Export to review the current
               copy.
@@ -592,7 +605,8 @@ export function ExportButton({ project: p }: { project: Project }) {
                 <h3>{p.name}</h3>
                 <small>
                   {p.revision
-                    ? "GitHub · " + p.revision.slice(0, 10)
+                    ? (p.authenticated ? "GitHub CLI · " : "GitHub · ") +
+                      p.revision.slice(0, 10)
                     : p.sample
                       ? "Sample repository"
                       : "Local repository"}
@@ -641,7 +655,10 @@ export function ExportButton({ project: p }: { project: Project }) {
                 Includes approved edits. Skips Git history, generated folders,
                 most hidden files and likely secrets. Review contents before
                 sharing.
-                {p.github && " Downloads the pinned snapshot from GitHub."}
+                {p.github &&
+                  (p.authenticated
+                    ? " Downloads the pinned commit using your active GitHub CLI login."
+                    : " Downloads the pinned snapshot from GitHub.")}
               </small>
               {notice && (
                 <small className="connection-ok" role="status">

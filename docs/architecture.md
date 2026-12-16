@@ -7,7 +7,7 @@ flowchart LR
   API --> Engine[Python scheduler]
   Engine <--> DB
   Repo[Local folder] --> Snapshot[Bounded snapshot]
-  GitHub[Public GitHub archive] --> Snapshot
+  GitHub[Public or authenticated GitHub archive] --> Snapshot
   Snapshot -->|Filtered GitHub snapshot| DB
   CLI --> Model[ChatGPT or local model server]
   Snapshot --> Engine
@@ -56,6 +56,12 @@ Each model invocation has an ephemeral thread. SQLite holds plan decisions, file
 
 At startup a queued or running audit becomes paused. Resume rebuilds the snapshot, checks hashes and replays completed node outputs without spending another invocation on them. An interrupted invocation may already have consumed usage. The app reserves an attempt before dispatch. Failed tasks need remaining allowance or a user-approved extension. A full 24-attempt budget and fixed benchmark budgets cannot be extended. Cancellation stops subsequent work and signals active subprocesses. Local filesystem calls and CLI preflight checks may finish first.
 
+## Import and review options
+
+`POST /api/projects/github` uses anonymous access unless the request includes `authenticated: true`. Authenticated imports and ZIP downloads run GitHub CLI with the active profile. Send `authenticated=true` in the export query for those projects, including previews. A stale access mode returns 409 before the download.
+
+The `blockAt` setting controls the default severity threshold for public pull request checks. `POST /api/pulls` accepts a single-review override. Comparison output records `blockAt`, `blocking` and `warnings` alongside the existing groups. The offline CLI reads its own `--fail-on` argument.
+
 ## Approvals and source versions
 
 Clients read the following opaque values from `GET /api/state`. A 409 means the client should refresh and let the operator review the change before trying again.
@@ -75,7 +81,7 @@ The connection check uses a server session identifier, counters for credential a
 
 - `scope.py` combines tracked paths, optional non-ignored untracked files and nested Git-style repository exclusions. It runs read-only Git index enumeration with hooks and filesystem monitors disabled. Local changes, audit intake and ZIP export share these exclusions.
 - `snapshot.py` filters and masks source. Local parsers can inspect original Python and JSON transiently to keep masked lines from suppressing unrelated diagnostics. Masked-file diagnostics omit raw identifiers and parser messages. It caps input at 1,000 eligible files, about 8 MB total, 200 KB per file and 20,000 directory entries. Bounded summaries omit many files. A specialist sees up to 15 snippets, 6,000 characters each and 18,000 characters total, plus role-specific metadata. Local rules retain up to 50 observations per file and 200 per run. The first 24 findings are eligible for independent review. Verifiers receive excerpts centered on cited lines, with absolute line ranges. Unseen evidence and missing or duplicate verdicts trigger a partial report.
-- `github.py` validates a public owner and repository name, reads a bounded archive and feeds regular files through the same filtering and masking pipeline as local imports. Reimporting selects the latest commit. Source links from past audits resolve their stored revision.
+- `github.py` validates a GitHub owner and repository name, reads a bounded archive and feeds regular files through the same filtering and masking pipeline as local imports. Reimporting selects the latest commit. Source links from past audits resolve their stored revision.
 - `catalog.py` requests paginated Codex model metadata over temporary stdio sessions. The live catalog gates model selection and effort at dispatch. Missing IDs for ChatGPT and API providers can be tested with a fixed prompt. Successful manual combinations are kept in SQLite by provider, ID and effort. Live entries override them. It never starts an agent turn. `cloud.py` handles provider-specific catalogs and sends supported effort parameters.
 - `vault.py` stores provider credentials only on explicit request, using current-user DPAPI on Windows or an allowlisted desktop credential backend. API responses contain storage status only.
 - `policy.py` checks model permissions at dispatch, reduces input to the role’s scope, filters sensitive and instruction-like text, and validates responses before the engine consumes them.

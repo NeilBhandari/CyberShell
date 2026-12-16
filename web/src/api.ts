@@ -39,7 +39,10 @@ export function destination(c: Connection) {
         : " (local server)")
   );
 }
+export const thresholds = ["Low", "Medium", "High", "Critical"] as const;
+export type Threshold = (typeof thresholds)[number];
 export type Settings = {
+  blockAt: Threshold;
   secondary?: Connection | null;
   provider: Provider;
   model: string;
@@ -85,6 +88,7 @@ export type Project = {
   backup?: string;
   pendingLocal?: string;
   github?: boolean;
+  authenticated?: boolean;
   revision?: string;
   imported?: number;
   includeUntracked?: boolean;
@@ -257,6 +261,7 @@ export type Run = {
   };
 };
 export type State = {
+  version: string;
   configVersion: string;
   benchmarkVersion: string;
   settingsVersion: string;

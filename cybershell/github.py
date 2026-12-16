@@ -1,14 +1,20 @@
-"""Public GitHub snapshots. Never check out a working tree or extract an archive."""
+"""Public and opt-in authenticated GitHub snapshots. No checkout or extraction."""
 
 import io
+import os
 import re
+import shutil
 import stat
+import subprocess
+import tempfile
+import threading
 import time
 import zipfile
 import zlib
 
 import httpx
 
+from .installations import clean_env
 from .snapshot import scan_entries
 
 LIMIT = 16 * 1024 * 1024
@@ -22,7 +28,7 @@ def slug(url):
     )
     if not match:
         raise ValueError(
-            "Use a public HTTPS link like https://github.com/owner/repo without a branch, token or query."
+            "Use an HTTPS link like https://github.com/owner/repo without a branch, token or query."
         )
     owner, name = match.groups()
     if name.lower().endswith(".git"):
@@ -46,7 +52,7 @@ def download(repo, ref="HEAD"):
         ) as res:
             if res.status_code == 404:
                 raise ValueError(
-                    "Repository unavailable. Check the URL. For a private project, import a local checkout."
+                    "Repository unavailable. Check the URL. For a private project, choose GitHub CLI access or a local checkout."
                 )
             if (
                 res.status_code != 200
@@ -68,6 +74,65 @@ def download(repo, ref="HEAD"):
             "Unable to reach GitHub. Check the network and try again."
         ) from exc
     return body
+
+
+def cli_env():
+    env = {**clean_env(), "GH_PROMPT_DISABLED": "1", "GH_NO_UPDATE_NOTIFIER": "1"}
+    for name in ("GH_CONFIG_DIR", "XDG_CONFIG_HOME"):
+        if os.environ.get(name):
+            env[name] = os.path.abspath(os.environ[name])
+    return env
+
+
+def authenticated_download(repo, revision=None):
+    """Let gh handle authentication and GitHub's short-lived archive redirect."""
+    if slug("https://github.com/" + repo) != repo or (
+        revision is not None and not re.fullmatch(r"[0-9a-f]{40}", revision)
+    ):
+        raise ValueError("Invalid GitHub repository or commit.")
+    cli = shutil.which("gh")
+    if not cli:
+        raise ValueError(
+            "Install GitHub CLI (gh), run gh auth login and restart CyberShell."
+        )
+    route = f"repos/{repo}/zipball" + (f"/{revision}" if revision else "")
+    env = cli_env()
+    try:
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            subprocess.Popen(
+                [cli, "api", "--hostname", "github.com", "--method", "GET", route],
+                cwd=tmp,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+            ) as process,
+        ):
+            timer = threading.Timer(45, process.kill)
+            timer.start()
+            try:
+                data = process.stdout.read(LIMIT + 1)
+                if len(data) > LIMIT:
+                    raise ValueError(
+                        "GitHub archive exceeds 16 MiB. Import a smaller local subfolder."
+                    )
+                if process.wait(timeout=5) == 0 and data:
+                    return io.BytesIO(data)
+            finally:
+                timer.cancel()
+                if process.poll() is None:
+                    process.kill()
+    except (OSError, subprocess.SubprocessError):
+        pass
+    raise ValueError(
+        "GitHub CLI could not download the repository. Check gh auth status, the URL and your read access."
+    )
+
+
+def fetch_authenticated(url):
+    repo = slug(url)
+    return unpack(repo, authenticated_download(repo))
 
 
 def entries(archive):
@@ -119,19 +184,19 @@ def fetch(url):
 def at(repo, revision):
     if not re.fullmatch("[0-9a-f]{40}", revision):
         raise ValueError("Expected a full commit ID.")
-    _, sha, source = unpack(repo, download(repo, revision))
+    _, sha, source = unpack(repo, download(repo, revision), comparison=True)
     if sha != revision:
         raise ValueError("Downloaded revision does not match the pull request.")
     return source
 
 
-def unpack(repo, data):
+def unpack(repo, data, *, comparison=False):
     try:
         with zipfile.ZipFile(data) as archive:
             sha = archive.comment.decode("ascii", errors="replace")
             if not re.fullmatch("[0-9a-f]{40,64}", sha):
                 raise ValueError("GitHub did not supply a commit ID.")
-            return repo, sha, scan_entries(entries(archive))
+            return repo, sha, scan_entries(entries(archive), comparison=comparison)
     except (
         zipfile.BadZipFile,
         zlib.error,

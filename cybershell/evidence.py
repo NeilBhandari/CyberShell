@@ -152,6 +152,13 @@ def bundle(data):
         "## Tools",
         *[f"- {k} · {v}" for k, v in data["tools"].items()],
     ]
+    if "blockAt" in data:
+        label = "New findings" if data["kind"] == "comparison" else "Findings"
+        lines[2] = f"Result · **{data.get('decision', data['state'])}**"
+        lines[3:3] = [
+            "",
+            f"{label} · {data['blockAt']} or above blocks this check · {data['blocking']} blocking · {data['warnings']} below threshold",
+        ]
     views = [data] if data["kind"] == "audit" else [data["base"], data["head"]]
     if len(views) == 2:
         lines.extend(

@@ -249,7 +249,7 @@ export function Benchmarks({
               day: "numeric",
             })}{" "}
             · {selected.reduce((n, [, p]) => n + p.labels.length, 0)} labeled
-            lines · One trial per approach and repository
+            lines · Rules v4.1 · One trial per approach and repository
           </small>
         </div>
         <div className="inline wrap">

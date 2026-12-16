@@ -1,5 +1,6 @@
 import {
   PullReview,
+  ThresholdChoice,
   ProjectChecks,
   SavedTests,
   ScopeFiles,
@@ -118,6 +119,7 @@ function App() {
     [scopeError, scopeFail] = useState(""),
     [includeUntracked, setExtras] = useState(false),
     [github, remote] = useState(false),
+    [authenticated, setAuthenticated] = useState(false),
     [recheck, ping] = useState(0),
     [path, setPath] = useState("");
   useEffect(() => {
@@ -230,6 +232,7 @@ function App() {
     fail("");
     if (name === "Import repository") {
       remote(false);
+      setAuthenticated(false);
       setExtras(false);
       setPath("");
     }
@@ -721,7 +724,7 @@ function App() {
         <aside>
           <div className="brand" onClick={() => go("Overview")}>
             <img src="/mark.svg" />
-            <span>CyberShell</span>
+            <span title={"CyberShell " + data.version}>CyberShell</span>
           </div>
           <nav>
             <small>Workspace</small>
@@ -802,7 +805,9 @@ function App() {
                     ? (source.sample
                         ? "Sample repository"
                         : source.github
-                          ? "GitHub · " + viewedRevision?.slice(0, 8)
+                          ? (source.authenticated
+                              ? "GitHub CLI · "
+                              : "GitHub · ") + viewedRevision?.slice(0, 8)
                           : "Local repository") + " · Source code"
                     : detail
                       ? "Audit " +
@@ -846,7 +851,7 @@ function App() {
                 </div>
               ) : page === "Repositories" ? (
                 <div className="inline wrap">
-                  <PullReview />
+                  <PullReview defaultThreshold={settings.blockAt} />
                   <button
                     className="primary"
                     onClick={() => open("Import repository")}
@@ -1004,7 +1009,8 @@ function App() {
                       {p.sample && <span className="tag">Sample</span>}
                       {p.github && (
                         <span className="tag">
-                          GitHub · {p.revision?.slice(0, 8)}
+                          {p.authenticated ? "GitHub CLI" : "GitHub"} ·{" "}
+                          {p.revision?.slice(0, 8)}
                         </span>
                       )}
                     </div>
@@ -1167,6 +1173,7 @@ function App() {
                   {fields()}
                 </ConnectionPanel>
                 <Activity version={data.settingsVersion} />
+                <small>CyberShell v{data.version} · MIT license</small>
                 <Storage />
                 <CliVersions refresh={() => ping((v) => v + 1)} />
                 <SecondReviewer
@@ -1217,6 +1224,18 @@ function App() {
                       finish.
                     </p>
                   </details>
+                </section>
+                <section className="card pad stack">
+                  <h3>Pull request checks</h3>
+                  <ThresholdChoice
+                    value={draft.blockAt}
+                    onChange={(blockAt) => edit({ ...draft, blockAt })}
+                  />
+                  <small>
+                    Only new findings can block a PR. All findings stay visible.
+                    You can override this for a single review. Use{" "}
+                    <code>--fail-on</code> for CI.
+                  </small>
                 </section>
                 <section className="card pad stack">
                   <h3>Execution budgets</h3>
@@ -1456,6 +1475,13 @@ function App() {
                 ) : (
                   <small>Checking eligible files…</small>
                 )}
+                {mode !== "Quick" && current?.authenticated && (
+                  <p className="warning">
+                    GitHub CLI import. Confirm you can share code from this
+                    repository with the selected models. Choose Quick to keep
+                    this review local.
+                  </p>
+                )}
                 {mode !== "Quick" && (
                   <ModelDestinations settings={settings} mode={mode} />
                 )}
@@ -1499,6 +1525,7 @@ function App() {
                     onClick={() => {
                       if (github) {
                         remote(false);
+                        setAuthenticated(false);
                         setPath("");
                         agree(false);
                       }
@@ -1523,7 +1550,11 @@ function App() {
                   </button>
                 </div>
                 <label>
-                  {github ? "Public repository URL" : "Absolute folder path"}
+                  {github
+                    ? authenticated
+                      ? "Repository URL"
+                      : "Public repository URL"
+                    : "Absolute folder path"}
                   <input
                     autoFocus
                     disabled={busy}
@@ -1541,9 +1572,25 @@ function App() {
                     }}
                   />
                 </label>
+                {github && (
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={authenticated}
+                      disabled={busy}
+                      onChange={(e) => {
+                        setAuthenticated(e.target.checked);
+                        agree(false);
+                      }}
+                    />
+                    Use GitHub CLI for private repositories
+                  </label>
+                )}
                 <small>
                   {github
-                    ? "Import the latest default-branch snapshot. Reimport the URL to update it. Public projects only, up to 16 MiB compressed. For private repositories, use a local checkout."
+                    ? authenticated
+                      ? "Sign in with gh auth login first. Your active GitHub account downloads the default branch and any later ZIP exports. CyberShell stores the filtered snapshot locally. No model runs on import."
+                      : "Download the latest public default branch without signing in. Reimport to update it. The compressed limit is 16 MiB."
                     : "Paste the full path of a folder on this computer. CyberShell saves the path and reads the current files on each audit."}
                 </small>
                 {!github && (
@@ -1582,7 +1629,7 @@ function App() {
                         github ? "projects/github" : "projects",
                         {
                           ...(github
-                            ? { url: path }
+                            ? { url: path, authenticated }
                             : { path, includeUntracked }),
                           authorized: true,
                         },

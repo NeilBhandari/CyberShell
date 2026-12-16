@@ -1,5 +1,7 @@
 # CyberShell
 
+[Download v0.1.0-beta for Windows, macOS or Linux](https://github.com/NeilBhandari/CyberShell/releases/download/v0.1.0-beta/CyberShell-Release.zip) · [Setup](#run-locally) · [Release notes](https://github.com/NeilBhandari/CyberShell/releases/tag/v0.1.0-beta) · [MIT license](LICENSE)
+
 I wanted to be able to drop in a repo, see what I broke, and fix it before I push. I also wanted to know exactly what the AI was changing in my code.
 
 That’s why I built CyberShell. Open a local folder or paste a GitHub URL. You can jump straight to the line it flagged, read a short explanation, and hit **Fix it now**. The fix goes into a separate copy first. You get to see the diff and the results of the follow-up review before you decide what to keep.
@@ -38,7 +40,9 @@ If you want a compiler to check your code too, **New audit** has options for Jav
 
 ## How well does it work?
 
-I ran the same three sample projects through the local checks, a single Luna agent and the multi-agent workflow. I counted a hit only when the file and line matched a label.
+The local checker in this beta found **9 of 15** labeled lines across the three samples. It now catches the Java division in Ledger. I haven’t rerun the paid comparisons since that change.
+
+For the original comparison below, I ran the same three sample projects through the v4.1 local checks, a single Luna agent and the multi-agent workflow. I counted a hit only when the file and line matched a label.
 
 | Approach | Lines found | Other lines flagged | Model calls |
 | --- | ---: | ---: | ---: |
@@ -46,7 +50,7 @@ I ran the same three sample projects through the local checks, a single Luna age
 | Luna alone | 7 of 15 | 4 | 3 |
 | Multi-agent | 9 of 15 | 2 | 12 |
 
-The multi-agent run found one more labeled line than local checks. That took 12 calls. On Ledger, the two model approaches found four lines each and disagreed about which four. You can inspect those misses under **Benchmarks → Ground truth**.
+In that run the multi-agent workflow found one more labeled line than local checks. That took 12 calls. On Ledger, the two model approaches found four lines each and disagreed about which four. You can inspect those misses under **Benchmarks → Ground truth**.
 
 These are single runs on small examples. Codex was asked for GPT-6 Luna at low effort and did not return model IDs. See the [method](docs/evaluation.md), [report](docs/evaluation-results.md) and [recorded measurements](docs/evaluation-results.json).
 
@@ -98,7 +102,8 @@ Select **Repositories → View code** to explore the included `orbit-api` sample
 **Repositories → Import repository** offers two sources. Browsing and importing make no model calls.
 
 - **Local folder** accepts an absolute path, including a quoted Windows path. The app keeps a reference to the folder and reads the current files. Use this option for private repositories you have already checked out.
-- **GitHub URL** accepts public links such as `https://github.com/octocat/Spoon-Knife` with an optional `.git` suffix. Paste a repository root URL without a token, branch or query string. CyberShell downloads the default branch archive, records its commit and stores a filtered, masked snapshot in the local database. Reimport the URL to update it. Past audit links retain their original commit. Attached reports need to be imported again after an update.
+- **GitHub URL** accepts links such as `https://github.com/octocat/Spoon-Knife` with an optional `.git` suffix. Paste a repository root URL without a token, branch or query string. CyberShell downloads the default branch archive, records its commit and stores a filtered, masked snapshot in the local database. Reimport the URL to update it. Past audit links retain their original commit. Attached reports need to be imported again after an update.
+- **Private repositories** use your existing [GitHub CLI](https://cli.github.com/) login. Run `gh auth login` for github.com, check the active account with `gh auth status`, then select **Use GitHub CLI for private repositories** before confirming the import. Leave it unchecked for anonymous public access. Keep tokens out of the URL. ZIP export uses the same access mode to fetch the pinned commit. You can browse and run Quick against the saved snapshot offline. Check your permission to share code before using models.
 
 ### Choose what leaves the repository
 
@@ -144,7 +149,7 @@ Use **Repositories → Export** to download a source ZIP. Exports omit Git histo
 
 For approved edits, **Save patch** downloads a cumulative diff. Run the commands from **Copy Git commands** at the root of a matching clean checkout. If you imported a subfolder, both individual and cumulative patches include the path from the Git root. Check the staged diff and run project tests before committing. For local imports this preserves the original history and files that ZIP export skips.
 
-For a public GitHub import with write access, install [GitHub CLI](https://cli.github.com/), run `gh auth login` and restart CyberShell. Inspect the changes and type the displayed owner/repository to publish. CyberShell verifies original file contents, creates a [tree](https://docs.github.com/en/rest/git/trees) and [commit](https://docs.github.com/en/rest/git/commits) based on the imported commit and requests a [new branch](https://docs.github.com/en/rest/git/refs) named `cybershell/<copy-id>`. Publishing may trigger repository workflows. Open the returned comparison to review or create a pull request yourself. There is no automatic merge, force push or deployment.
+For a GitHub import with write access, install [GitHub CLI](https://cli.github.com/), run `gh auth login` and restart CyberShell. Inspect the changes and type the displayed owner/repository to publish. CyberShell verifies original file contents, creates a [tree](https://docs.github.com/en/rest/git/trees) and [commit](https://docs.github.com/en/rest/git/commits) based on the imported commit and requests a [new branch](https://docs.github.com/en/rest/git/refs) named `cybershell/<copy-id>`. Publishing may trigger repository workflows. Open the returned comparison to review or create a pull request yourself. There is no automatic merge, force push or deployment.
 
 Save your edits before choosing **Restore original source** in Export. This detaches the copy, clears imported advisories and allows GitHub reimport. Historical reviews remain in the local database.
 
@@ -244,7 +249,7 @@ An issue has a repository-specific identity in addition to each audit’s findin
 
 Open **Repositories → Review a PR** and paste a public GitHub PR URL. I usually start with **New** to see what changed, then look at **Persistent** for anything that was already there. **Resolved** lists findings that disappeared on files we could recheck. Missing files go under **Unconfirmed** when they had findings.
 
-This is a read-only Quick review of the common ancestor and the proposed commit. It never runs PR code. New High or Critical findings block the check. Missing coverage can make the result inconclusive. To share it, open **Preview public comment**, read the summary, type the destination and click **Post public comment**. Posting needs GitHub CLI access. CyberShell checks the revisions again and leaves the merge to you.
+This is a read-only Quick review of the common ancestor and the proposed commit. It never runs PR code. By default, new High or Critical findings block the check. Choose a different minimum severity under **Settings → Pull request checks** or override it for a single PR. A pass can include lower-severity warnings. Missing coverage can make the result inconclusive. To share it, open **Preview public comment**, read the summary, type the destination and click **Post public comment**. Posting needs GitHub CLI access. CyberShell checks the revisions again and leaves the merge to you.
 
 ### Save a test or share the results
 
@@ -274,6 +279,10 @@ npm test
 ```
 
 The browser suite starts its own temporary server on port 8718. Set `CHROME_CHANNEL=chrome` to use an installed Chrome. Use `npm run dev` in `web` for hot reload with the backend running on port 8717. GitHub Actions runs the offline application tests and browser checks without ChatGPT credentials.
+
+## License
+
+CyberShell uses the [MIT license](LICENSE). The prepared interface includes [third-party libraries and fonts](THIRD_PARTY_NOTICES.md).
 
 ## Scope
 

@@ -24,6 +24,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import Field
 
 from . import (
+    __version__,
     activity,
     cloud,
     compare,
@@ -60,6 +61,7 @@ from .models import (
     Provider,
     Settings,
     Strict,
+    Threshold,
 )
 from .runtime import (
     Blocked,
@@ -104,6 +106,7 @@ class Import(Strict):
 
 
 class PRReview(Strict):
+    blockAt: Threshold | None = None
     url: str = Field(max_length=250)
     authorized: Approval
 
@@ -114,6 +117,7 @@ class PostReview(Strict):
 
 
 class GitHubImport(Strict):
+    authenticated: bool = False
     url: str = Field(min_length=1, max_length=256)
     authorized: Approval
 
@@ -451,6 +455,7 @@ def application(path=None):
 
     app = FastAPI(
         title="CyberShell",
+        version=__version__,
         lifespan=lifespan,
         docs_url=None,
         redoc_url=None,
@@ -691,6 +696,7 @@ def application(path=None):
             if compact
             else [public(r, records) for r in runs],
             settings=config,
+            version=__version__,
             settingsVersion=approval,
             configVersion=version(config),
             benchmarkVersion=benchmark_approval,
@@ -939,7 +945,11 @@ def application(path=None):
     @app.post("/api/projects/github")
     def add_github(req: GitHubImport):
         try:
-            name, sha, source = github.fetch(req.url)
+            name, sha, source = (
+                github.fetch_authenticated(req.url)
+                if req.authenticated
+                else github.fetch(req.url)
+            )
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
         with lock:
@@ -953,6 +963,7 @@ def application(path=None):
             )
             if (
                 old
+                and bool(old.get("authenticated")) == req.authenticated
                 and old["revision"] == sha
                 and old.get("filtered")
                 and old.get("parserVersion") == languages.VERSION
@@ -977,6 +988,7 @@ def application(path=None):
                 name=name,
                 path="https://github.com/" + name,
                 github=True,
+                authenticated=req.authenticated,
                 filtered=True,
                 parserVersion=languages.VERSION,
                 sample=False,
@@ -1151,12 +1163,14 @@ def application(path=None):
         head: str = "",
         revision: str = "",
         preview: bool = False,
+        authenticated: bool = False,
         scope: str = "",
     ):
         project = lookup("project", key)
         if (
             project.get("pendingLocal")
             or head != project.get("head", "")
+            or authenticated != bool(project.get("authenticated"))
             or revision != project.get("revision", "")
         ):
             raise HTTPException(409, "The source changed. Reopen Export.")
@@ -1458,7 +1472,7 @@ def application(path=None):
         if not comparing.acquire(blocking=False):
             raise HTTPException(409, "Another review is still running.")
         try:
-            result = compare.review(req.url)
+            result = compare.review(req.url, req.blockAt or db().settings().blockAt)
             with lock:
                 if len(previews) >= 4:
                     previews.pop(next(iter(previews)))

@@ -37,7 +37,7 @@ def fallback(run, item):
     )[:20]
 
 
-def identify(run, files):
+def identify(run, files, *, comparison=False):
     """Ignore line shifts. For ambiguous matches, prefer a new decision to a false dismissal."""
     groups = []
     symbols = {}
@@ -62,7 +62,7 @@ def identify(run, files):
         anchor = run["hashes"].get(path) if masked else code
         if item.get("origin") == "Local checks" and item["title"] in EXPLANATIONS:
             anchor = (
-                (code, item["ruleContext"])
+                (None if comparison else code, item["ruleContext"])
                 if item.get("ruleContext") and not masked
                 else run["hashes"].get(path)
             )
@@ -71,6 +71,13 @@ def identify(run, files):
                 (code, [n for first, last, n in symbols[path] if first <= line <= last])
                 if path in symbols and not masked
                 else run["hashes"].get(path)
+            )
+        if comparison and item["title"] == "Sensitive-looking assignment redacted":
+            anchor = (
+                run["architecture"]
+                .get("maskMatches", {})
+                .get(path, {})
+                .get(line, anchor)
             )
         key = digest(
             json.dumps(

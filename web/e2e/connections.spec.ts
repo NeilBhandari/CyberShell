@@ -43,5 +43,5 @@ test("GitHub tab requires independent consent and validates URLs", async ({
     .fill("https://example.org/org/repo");
   await page.getByLabel(/I have permission/).check();
   await button("Import and configure").click();
-  await expect(page.getByText(/Use a public HTTPS link/)).toBeVisible();
+  await expect(page.getByText(/Use an HTTPS link/)).toBeVisible();
 });

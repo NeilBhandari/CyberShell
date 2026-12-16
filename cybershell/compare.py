@@ -19,7 +19,7 @@ def quick(source, revision=None):
     masked = summary.get("maskedChecks", {})
     for path, src in sorted(files.items()):
         checks[path] = languages.coverage(path)
-        items, ok = checked(path, src, masked)
+        items, ok = checked(path, src, masked, comparison=True)
         if not ok:
             truncated = True
             checks[path] = languages.incomplete(items)
@@ -41,11 +41,20 @@ def quick(source, revision=None):
         tests=[],
         tools=evidence.versions(),
     )
-    issues.identify(run, files)
+    issues.identify(run, files, comparison=True)
     return evidence.audit(run, {})
 
 
-def compare(before, after):
+SEVERITIES = ("Low", "Medium", "High", "Critical")
+
+
+def gate(findings, threshold):
+    levels = SEVERITIES[SEVERITIES.index(threshold) :]
+    blocking = sum(item["severity"] in levels for item in findings)
+    return dict(blockAt=threshold, blocking=blocking, warnings=len(findings) - blocking)
+
+
+def compare(before, after, threshold="High"):
     old, new = ({f["id"]: f for f in x["findings"]} for x in (before, after))
     paths = {f["path"] for f in after["files"]}
     groups = {"new": [], "persistent": [], "resolved": [], "unconfirmed": []}
@@ -77,7 +86,7 @@ def compare(before, after):
         reasons.append("At least one check or prior finding is unconfirmed.")
     if after["skipped"] > before["skipped"]:
         reasons.append("More files were skipped in the proposed revision.")
-    blocked = any(new[k]["severity"] in ("High", "Critical") for k in groups["new"])
+    decision = gate([new[k] for k in groups["new"]], threshold)
     return dict(
         kind="comparison",
         schema=1,
@@ -87,7 +96,12 @@ def compare(before, after):
         groups=groups,
         limitations=reasons,
         changedChecked=checked,
-        state="Blocked" if blocked else "Inconclusive" if reasons else "Passed",
+        **decision,
+        state="Blocked"
+        if decision["blocking"]
+        else "Inconclusive"
+        if reasons
+        else "Passed",
     )
 
 
@@ -128,7 +142,7 @@ def revisions(repo, number):
     raise ValueError("Choose an open public pull request with available commits.")
 
 
-def review(url):
+def review(url, threshold="High"):
     m = re.fullmatch(
         r"(https://github\.com/[^/]+/[^/]+)/pull/([1-9][0-9]{0,8})/?", url.strip()
     )
@@ -146,10 +160,12 @@ def review(url):
     except (KeyError, TypeError) as exc:
         raise ValueError("GitHub did not return the common ancestor.") from exc
     result = compare(
-        quick(github.at(repo, common), common), quick(github.at(repo, head), head)
+        quick(github.at(repo, common), common),
+        quick(github.at(repo, head), head),
+        threshold,
     )
     counts = " · ".join(f"{len(v)} {k}" for k, v in result["groups"].items())
-    post = f"CyberShell Quick · **{result['state']}**\n\n{counts}\n\nCompared {common} to {head}. Only eligible files checked. No project tests or AI reviews ran. New High or Critical findings block this check."
+    post = f"CyberShell Quick · **{result['state']}**\n\n{counts}\n\nCompared {common} to {head}. Only eligible files checked. No project tests or AI reviews ran. New findings at {threshold} or above block this check. {result['blocking']} blocking, {result['warnings']} below threshold."
     if result["limitations"]:
         post += "\n\n" + " ".join(result["limitations"])
     result.update(repo=repo, number=number, target=base, comment=post)

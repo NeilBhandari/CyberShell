@@ -13,7 +13,6 @@ from pathlib import Path
 
 from . import github
 from .engine import unified
-from .runtime import clean_env
 from .scope import check_link, checkout_prefix, filtered, traversal_error
 from .snapshot import SKIP, linked, project_source, redact, repository
 
@@ -47,7 +46,12 @@ def local_entries(root):
 
 def archive_entries(project, stats):
     sha = project["revision"]
-    with zipfile.ZipFile(github.download(project["name"], sha)) as archive:
+    fetch = (
+        github.authenticated_download
+        if project.get("authenticated")
+        else github.download
+    )
+    with zipfile.ZipFile(fetch(project["name"], sha)) as archive:
         if archive.comment != sha.encode():
             raise ValueError("Commit mismatch. Export stopped.")
         executable = {
@@ -229,7 +233,7 @@ def gh(repo, route, data=None, *, git_api=True):
                 args,
                 input=json.dumps(data).encode() if data else None,
                 cwd=tmp,
-                env={**clean_env(), "GH_PROMPT_DISABLED": "1"},
+                env=github.cli_env(),
                 capture_output=True,
                 timeout=35,
             )

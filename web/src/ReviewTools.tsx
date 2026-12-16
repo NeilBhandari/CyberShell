@@ -7,7 +7,14 @@ import {
   BookmarkPlus,
   Trash2,
 } from "lucide-react";
-import { api, type Run, type Scope, type SavedTest } from "./api";
+import {
+  api,
+  thresholds,
+  type Threshold,
+  type Run,
+  type Scope,
+  type SavedTest,
+} from "./api";
 import { Modal } from "./components";
 import { useDialog } from "./Actions";
 import "./reviews.css";
@@ -27,6 +34,9 @@ type Snapshot = {
   skipped: number;
 };
 type Comparison = {
+  blockAt: Threshold;
+  blocking: number;
+  warnings: number;
   state: string;
   repo: string;
   number: string;
@@ -110,7 +120,37 @@ export function Evidence({ run }: { run: Run }) {
   );
 }
 
-export function PullReview() {
+export function ThresholdChoice({
+  value,
+  onChange,
+  disabled = false,
+}: {
+  value: Threshold;
+  onChange: (value: Threshold) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <label>
+      Block on new findings at or above
+      <select
+        value={value}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value as Threshold)}
+      >
+        {thresholds.map((t) => (
+          <option key={t}>{t}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+export function PullReview({
+  defaultThreshold,
+}: {
+  defaultThreshold: Threshold;
+}) {
+  const [threshold, choose] = useState(defaultThreshold);
   const { open, show, busy, error, act, close } = useDialog();
   const [url, edit] = useState(""),
     [result, set] = useState<Comparison>(),
@@ -124,7 +164,12 @@ export function PullReview() {
   );
   return (
     <>
-      <button onClick={() => show(true)}>
+      <button
+        onClick={() => {
+          if (!result) choose(defaultThreshold);
+          show(true);
+        }}
+      >
         <GitPullRequest />
         Review a PR
       </button>
@@ -143,6 +188,11 @@ export function PullReview() {
                     onChange={(e) => edit(e.target.value)}
                   />
                 </label>
+                <ThresholdChoice
+                  value={threshold}
+                  onChange={choose}
+                  disabled={busy}
+                />
                 <small>
                   Quick checks compare the common ancestor and proposed commit.
                   CyberShell downloads both public snapshots. No code runs, no
@@ -156,6 +206,7 @@ export function PullReview() {
                       set(
                         await api<Comparison>("pulls", {
                           url: url.trim(),
+                          blockAt: threshold,
                           authorized: true,
                         }),
                       );
@@ -174,6 +225,9 @@ export function PullReview() {
                   <strong>{ref}</strong>
                   <span className={"gate gate-" + result.state}>
                     {result.state}
+                    {result.state === "Passed" && result.warnings > 0
+                      ? " with warnings"
+                      : ""}
                   </span>
                 </div>
                 <div className="revisions">
@@ -186,8 +240,9 @@ export function PullReview() {
                   </code>
                 </div>
                 <small>
-                  New High or Critical findings block this check. Unconfirmed
-                  items need review. No tests ran.
+                  New findings at {result.blockAt ?? threshold} or above block
+                  this check. {result.blocking} blocking · {result.warnings}{" "}
+                  below threshold. Unconfirmed items need review. No tests ran.
                 </small>
                 {result.limitations?.map((note) => (
                   <p className="warning" key={note}>
@@ -247,7 +302,13 @@ export function PullReview() {
                       Evidence ZIP
                     </a>
                   )}
-                  <button disabled={busy} onClick={() => set(undefined)}>
+                  <button
+                    disabled={busy}
+                    onClick={() => {
+                      choose(defaultThreshold);
+                      set(undefined);
+                    }}
+                  >
                     New comparison
                   </button>
                 </div>

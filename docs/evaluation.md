@@ -2,6 +2,8 @@
 
 [Read the generated report](evaluation-results.md) · [Download the measurements](evaluation-results.json)
 
+**Beta update.** The recorded comparison used v4.1 of the local rules. A fresh Quick run with v4.2 found 4 of 5 in Orbit API, 0 of 5 in Ticket Desk and 5 of 5 in Ledger. The new hit was the integer division in `Invoice.java`. That case informed the new rule, so this result is a regression check. The two recorded model runs are unchanged.
+
 I wanted to know whether the extra calls found enough to justify running multiple agents. On these three projects the multi-agent workflow found 9 of 15 labeled lines. Local checks found 8, and the single agent found 7. The multi-agent run used 12 calls and 138,104 reported tokens across all three projects. The single agent used 3 calls and 35,192 reported tokens.
 
 One trial per project is a small sample. Model output changes from run to run. The CLI was asked for GPT-6 Luna at low effort and did not report model identity. The [older Orbit comparison](comparison.json) used an earlier CLI and stays separate.
