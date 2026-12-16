@@ -111,7 +111,11 @@ Open the chat bubble in the bottom right of any page. Try **What should I fix fi
 
 **Latest findings** uses the same active findings as the sidebar. You can also choose one finished audit or **No audit data**. Use **Preview** to see the attachment before sending. Counts include all active findings. To keep requests small, chat includes up to 24 finding summaries in severity order and the 12 newest report summaries. These can include repository names, relative paths, line numbers and recommendations. CyberShell leaves out source files, evidence, patch contents and review notes.
 
-Each message uses the saved primary model once, outside the audit budget and Usage totals. ChatGPT allowance or API charges may apply. Stopping a reply can't undo a request the provider already received. Chat is read-only. It can explain existing results but can't run an audit, edit a file or approve a patch.
+Select **Browse findings** to search every active item in the selected scope, including those outside the model's summary limit. Try `show F1`, `open F2`, `fix F1` or `show high severity findings`. These shortcuts work locally. Expand a card to see the original evidence, impact, recommendation and explanation. **Open in Findings** links to that exact audit and finding even when several reports share the same title.
+
+**Fix it now** uses the usual repair dialog. You can edit the engineer notes, review the models and confirm larger changes before starting. A single-target repair request can fill the notes with your question. Dependency versions still require explicit input. Repairs include self-review and you approve each patch separately. **New audit** opens the normal setup screen so you can choose what to check.
+
+Questions sent to the model use the saved primary connection once, outside the audit budget and Usage totals. ChatGPT allowance or API charges may apply. Stopping a reply can't undo a request the provider already received. Suggested actions never submit an audit, start a repair or approve a change on their own.
 
 Messages stay in memory in this tab. Follow-ups include up to four previous exchanges. Changing the context or saved connection, refreshing the page, or choosing **New chat** clears the conversation. Activity records the provider and outcome. Your provider may retain messages, so leave out secrets.
 

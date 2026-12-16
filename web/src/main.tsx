@@ -74,6 +74,7 @@ import { roles, Badge, Icon, Modal, Severity } from "./components";
 import { UsageSummary } from "./UsageSummary";
 import { Attention, pending, type StreamStatus } from "./Monitor";
 import { Findings, AuditView } from "./AuditView";
+import { FindingCard } from "./FindingCard";
 import "./workspace.css";
 import { WorkspaceChat } from "./WorkspaceChat";
 const nav: Record<string, LucideIcon> = {
@@ -102,6 +103,9 @@ function preference(key: string) {
   } catch {
     return null;
   }
+}
+function findingRoute(view: string) {
+  return /^Findings\/([a-f0-9]{12})\/([a-f0-9]+)$/.exec(view);
 }
 function App() {
   const [dark, setDark] = useState(() => preference("theme") !== "light");
@@ -212,6 +216,8 @@ function App() {
     const parameters = new URLSearchParams({ compact: "true" });
     if (/^[a-f0-9]{12}$/.test(view.split("/")[0]))
       parameters.set("focus", view.split("/")[0]);
+    const target = findingRoute(view);
+    if (target) parameters.set("focus", target[1]);
     if (view.startsWith("History/"))
       parameters.set(
         "history",
@@ -307,6 +313,7 @@ function App() {
       setRoute(next);
       if (
         next === "Findings" ||
+        findingRoute(next) ||
         next.startsWith("History/") ||
         /^[a-f0-9]{12}$/.test(next.split("/")[0])
       )
@@ -432,6 +439,11 @@ function App() {
   const { runs, projects, settings } = data,
     profiles = settings.profiles;
   const detail = runs.find((r) => r.id === route.split("/")[0]);
+  const target = findingRoute(route);
+  const selectedRun = target ? runs.find((r) => r.id === target[1]) : undefined;
+  const selectedFinding = selectedRun?.findings.find(
+    (f) => f.id === target?.[2],
+  );
   const source = projects.find(
     (p) => route.split("?")[0] === "Repositories/" + p.id,
   );
@@ -1015,7 +1027,9 @@ function App() {
                 ) : (
                   <button
                     className="primary"
-                    onClick={() => newAudit(detail?.project)}
+                    onClick={() =>
+                      newAudit(detail?.project ?? selectedRun?.project)
+                    }
                   >
                     <Plus />
                     New audit
@@ -1177,7 +1191,47 @@ function App() {
                 {historyPage("Audits")}
               </>
             ) : page === "Findings" ? (
-              route.startsWith("History/") ? (
+              target ? (
+                <>
+                  <div className="row wrap">
+                    <small>
+                      {selectedRun
+                        ? selectedRun.name +
+                          " · " +
+                          selectedRun.mode +
+                          " audit · " +
+                          date(selectedRun.started)
+                        : "Saved finding"}
+                    </small>
+                    <div className="inline wrap">
+                      {selectedRun && (
+                        <button onClick={() => go(selectedRun.id)}>
+                          Open audit
+                        </button>
+                      )}
+                      <button onClick={() => go("Findings")}>
+                        Show latest findings
+                      </button>
+                    </div>
+                  </div>
+                  <div className="stack finding-list">
+                    {selectedRun?.brief && !selectedFinding ? (
+                      <p role="status">Loading finding…</p>
+                    ) : selectedRun && selectedFinding ? (
+                      <FindingCard
+                        key={route}
+                        r={selectedRun}
+                        f={selectedFinding}
+                        expanded
+                      />
+                    ) : (
+                      <p className="warning">
+                        This finding is no longer available.
+                      </p>
+                    )}
+                  </div>
+                </>
+              ) : route.startsWith("History/") ? (
                 <>
                   <div className="row wrap">
                     <small>
@@ -1397,6 +1451,7 @@ function App() {
         </div>
         <WorkspaceChat
           key={data.settingsVersion}
+          newAudit={newAudit}
           data={data}
           go={go}
           refresh={refresh}

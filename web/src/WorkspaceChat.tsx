@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUp,
   ArrowUpRight,
   ChevronDown,
-  ChevronRight,
+  ScanLine,
+  ShieldAlert,
   Eye,
   FileText,
   Layers,
@@ -25,14 +26,25 @@ import {
   pretty,
   providerNames,
   type State,
+  type Run,
 } from "./api";
+import {
+  ChatResults,
+  indexFindings,
+  shortcut,
+  findingPath,
+  type Target,
+  type Message,
+  type Reply,
+} from "./ChatFindings";
 import "./chat.css";
+import "./chat-findings.css";
 
 type Finding = {
   ref: string;
   title: string;
   path: string;
-  line: number;
+  line: number | null;
   severity: string;
   status: string;
   repository: string;
@@ -58,17 +70,18 @@ type Context = {
   }[];
   findings: Finding[];
 };
-type Preview = { contextVersion: string; context: Context | null };
-type Reply = {
-  answer: string;
-  references: { ref: string; audit: string; id: string }[];
+type Preview = {
+  contextVersion: string;
+  context: Context | null;
+  targets: Target[];
+  report?: Run;
 };
-type Message = Reply & { question: string };
 type Props = {
   data: State;
   go: (route: string) => void;
   refresh: () => Promise<void>;
   offline: boolean;
+  newAudit: (project?: string) => void;
 };
 
 const counts = (fields: Record<string, number>) =>
@@ -125,7 +138,8 @@ function PreviewDetails({
                 {f.ref} · {f.severity} · {f.title}
               </summary>
               <p>
-                {f.repository} · {f.path}:{f.line} · {f.status}
+                {f.repository} · {f.path}
+                {f.line ? ":" + f.line : " · Line unconfirmed"} · {f.status}
                 {f.sourceChanged ? " · Source changed" : ""}
               </p>
               {f.explanation && <p>{f.explanation}</p>}
@@ -143,7 +157,7 @@ function PreviewDetails({
   );
 }
 
-export function WorkspaceChat({ data, go, refresh, offline }: Props) {
+export function WorkspaceChat({ data, go, refresh, offline, newAudit }: Props) {
   const [open, setOpen] = useState(false);
   const [unread, setUnread] = useState(false);
   const [scope, setScope] = useState("latest");
@@ -172,6 +186,16 @@ export function WorkspaceChat({ data, go, refresh, offline }: Props) {
   );
   const context = preview?.context;
   const history = messages.slice(-4);
+  const index = useMemo(
+    () =>
+      indexFindings(
+        preview?.report ? [...runs, preview.report] : runs,
+        preview?.targets ?? [],
+      ),
+    [preview, runs],
+  );
+  const local =
+    scope === "none" ? undefined : shortcut(draft, index, messages.at(-1));
   const model = pretty(settings.model);
   const general = scope === "none";
   const canSend = !!(
@@ -211,7 +235,16 @@ export function WorkspaceChat({ data, go, refresh, offline }: Props) {
       undefined,
       controller.signal,
     )
-      .then((next) => {
+      .then(async (next) => {
+        // Compact history may omit findings and the source digest for an older run.
+        if (data.runs.some((r) => r.id === scope && r.brief)) {
+          const focused = await api<State>(
+            "state?compact=true&focus=" + encodeURIComponent(scope),
+            undefined,
+            controller.signal,
+          );
+          next.report = focused.runs.find((r) => r.id === scope);
+        }
         if (controller.signal.aborted) return;
         if (version.current && version.current !== next.contextVersion) {
           setMessages([]);
@@ -243,10 +276,25 @@ export function WorkspaceChat({ data, go, refresh, offline }: Props) {
     if (!open || !log.current) return;
     const el = log.current;
     el.scrollTop = details ? 0 : el.scrollHeight;
-    if (!details && !pending && messages.length)
-      el.querySelector<HTMLElement>(
-        ".chat-turn:last-child .chat-answer",
-      )?.scrollIntoView({ block: "nearest" });
+    if (!details && !pending && messages.length) {
+      const latest = el.querySelector<HTMLElement>(".chat-turn:last-child");
+      if (
+        latest &&
+        latest.getBoundingClientRect().top < el.getBoundingClientRect().top
+      ) {
+        const start =
+          (messages.at(-1)?.action === "fix" &&
+            latest.querySelector<HTMLElement>("details[open] .fix-row")) ||
+          latest.querySelector<HTMLElement>(".chat-answer") ||
+          latest;
+        el.scrollTop +=
+          start.getBoundingClientRect().top -
+          el.getBoundingClientRect().top -
+          (start.classList.contains("fix-row")
+            ? Math.max(8, (el.clientHeight - start.offsetHeight) / 2)
+            : 10);
+      }
+    }
   }, [open, details, pending, messages]);
 
   // Keep the composer above a phone's on-screen keyboard.
@@ -284,6 +332,22 @@ export function WorkspaceChat({ data, go, refresh, offline }: Props) {
     close();
     go(path);
   }
+  function audit(project?: string) {
+    const current = audits.find((r) => r.id === scope);
+    close();
+    newAudit(project ?? current?.project);
+  }
+  function showLocal(question: string, reply: Reply) {
+    setMessages((prev) => [...prev, { question, ...reply }]);
+    setDetails(false);
+    setError("");
+    setNotice("");
+    if (
+      reply.references.length === 1 &&
+      /^(please )?(open|go to) /i.test(question)
+    )
+      navigate(findingPath(reply.references[0]));
+  }
   function reset(next = scope) {
     setMessages([]);
     setDraft("");
@@ -300,6 +364,11 @@ export function WorkspaceChat({ data, go, refresh, offline }: Props) {
   async function send() {
     if (!canSend || !preview || request.current) return;
     const question = draft.trim();
+    if (local) {
+      setDraft("");
+      showLocal(question, local);
+      return;
+    }
     const controller = new AbortController();
     request.current = controller;
     setPending(question);
@@ -313,9 +382,12 @@ export function WorkspaceChat({ data, go, refresh, offline }: Props) {
         {
           scope,
           question,
-          history: history.map(({ question, answer }) => ({
+          history: history.map(({ question, answer, references }) => ({
             question,
             answer,
+            ...(references.length
+              ? { references: references.slice(0, 24).map((t) => t.ref) }
+              : {}),
           })),
           contextVersion: preview.contextVersion,
           settingsVersion: data.settingsVersion,
@@ -352,7 +424,11 @@ export function WorkspaceChat({ data, go, refresh, offline }: Props) {
       ref={widget}
       className="chat-widget"
       onKeyDown={(e) => {
-        if (open && e.key === "Escape") {
+        if (
+          open &&
+          e.key === "Escape" &&
+          !(e.target as Element).closest("dialog")
+        ) {
           e.stopPropagation();
           if (details) setDetails(false);
           else close();
@@ -480,7 +556,7 @@ export function WorkspaceChat({ data, go, refresh, offline }: Props) {
                     ? "Ask a general question without attaching audit data."
                     : context?.auditCount === 0
                       ? "No finished audits yet. You can still ask a general question."
-                      : "Ask about findings, get a summary, or plan your next fix."}
+                      : "Ask about findings or plan a fix. Try “show F1” or “fix F2” for a local shortcut."}
                 </p>
                 {prompts.map((text, i) => {
                   const Glyph = [FileText, ListChecks, Layers][i];
@@ -502,40 +578,23 @@ export function WorkspaceChat({ data, go, refresh, offline }: Props) {
               </div>
             ) : (
               <div role="log" aria-label="Conversation">
-                {messages.map(({ question, answer, references }, i) => (
+                {messages.map((message, i) => (
                   <div className="chat-turn" key={i}>
-                    <div className="chat-question">{question}</div>
+                    <div className="chat-question">{message.question}</div>
                     <div className="chat-answer">
                       <div className="chat-author">
                         <Sparkles />
-                        {model}
+                        {message.local ? "CyberShell · Local" : model}
                       </div>
-                      {answer}
+                      {message.answer}
                     </div>
-                    {!!references.length && (
-                      <div className="chat-links">
-                        {references.map((link) => {
-                          const f = context?.findings.find(
-                            (f) => f.ref === link.ref,
-                          );
-                          return (
-                            f && (
-                              <button
-                                key={link.ref}
-                                onClick={() =>
-                                  navigate(link.audit + "/finding/" + link.id)
-                                }
-                                title={f.path + ":" + f.line}
-                              >
-                                <b>{f.ref}</b>
-                                <span>{f.title}</span>
-                                <ChevronRight />
-                              </button>
-                            )
-                          );
-                        })}
-                      </div>
-                    )}
+                    <ChatResults
+                      reply={message}
+                      index={index}
+                      navigate={navigate}
+                      close={close}
+                      audit={audit}
+                    />
                   </div>
                 ))}
                 {pending && (
@@ -576,6 +635,26 @@ export function WorkspaceChat({ data, go, refresh, offline }: Props) {
             </div>
           )}
           <div className="chat-foot">
+            {!general && !details && !pending && (
+              <div className="chat-tools">
+                <button
+                  disabled={!preview || offline || !!contextError}
+                  onClick={() =>
+                    showLocal(
+                      "Show findings",
+                      shortcut("Show findings", index)!,
+                    )
+                  }
+                >
+                  <ShieldAlert />
+                  Browse findings
+                </button>
+                <button disabled={offline} onClick={() => audit()}>
+                  <ScanLine />
+                  New audit
+                </button>
+              </div>
+            )}
             <div className="chat-compose">
               <textarea
                 rows={1}
@@ -623,16 +702,20 @@ export function WorkspaceChat({ data, go, refresh, offline }: Props) {
             </div>
             <div className="chat-meta">
               <span>
-                {paid(settings.provider)
-                  ? "API charges may apply"
-                  : settings.provider === "chatgpt"
-                    ? "Uses ChatGPT allowance"
-                    : "Local model"}
+                {local
+                  ? "Local shortcut"
+                  : paid(settings.provider)
+                    ? "API charges may apply"
+                    : settings.provider === "chatgpt"
+                      ? "Uses ChatGPT allowance"
+                      : "Local model"}
               </span>
               <span>
                 {draft.length > 1700
                   ? draft.length + "/2000"
-                  : "One call per message"}
+                  : local
+                    ? "No model call"
+                    : "One call per question"}
               </span>
             </div>
           </div>

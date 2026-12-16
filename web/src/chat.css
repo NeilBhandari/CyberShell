@@ -59,9 +59,9 @@ body:has(dialog[open]) .chat-widget {
   flex-direction: column;
   width: min(404px, calc(100vw - var(--chat-edge) * 2));
   height: min(
-    584px,
+    var(--chat-panel-height, 584px),
     calc(
-      var(--chat-height, 100dvh) - 62px - var(--chat-edge) * 2 -
+      var(--chat-height, 100dvh) - 62px - var(--chat-edge) - 78px -
         env(safe-area-inset-bottom) - env(safe-area-inset-top)
     )
   );
@@ -206,6 +206,7 @@ body:has(dialog[open]) .chat-widget {
   outline-offset: 1px;
 }
 .chat-preview {
+  flex: none;
   padding: 0 6px;
   font-size: 12px;
 }
@@ -242,8 +243,7 @@ body:has(dialog[open]) .chat-widget {
   margin: 6px 0 20px;
   max-width: 290px;
 }
-.chat-prompt,
-.chat-links button {
+.chat-prompt {
   justify-content: flex-start;
   width: 100%;
   padding: 12px;
@@ -258,23 +258,19 @@ body:has(dialog[open]) .chat-widget {
   font-weight: 490;
   line-height: 1.4;
 }
-.chat-prompt svg:first-child,
-.chat-links b {
+.chat-prompt svg:first-child {
   color: var(--accent);
 }
-.chat-prompt span,
-.chat-links span {
+.chat-prompt span {
   flex: 1;
   min-width: 0;
 }
-.chat-prompt svg:last-child,
-.chat-links svg {
+.chat-prompt svg:last-child {
   color: var(--muted);
   width: 15px;
   height: 15px;
 }
-.chat-prompt:hover,
-.chat-links button:hover {
+.chat-prompt:hover {
   color: var(--ink);
   background: var(--subtle);
   border-color: var(--highlight);
@@ -366,13 +362,6 @@ body:has(dialog[open]) .chat-widget {
   white-space: pre-wrap;
   color: var(--text);
 }
-.chat-links button {
-  font-size: 12px;
-  padding: 8px 10px;
-}
-.chat-links b {
-  font-size: 11px;
-}
 .chat-details {
   font-size: 13px;
   line-height: 1.55;
@@ -419,7 +408,7 @@ body:has(dialog[open]) .chat-widget {
   }
   .chat-panel {
     height: min(
-      620px,
+      var(--chat-panel-height, 620px),
       calc(
         var(--chat-height, 100dvh) - var(--chat-edge) * 2 -
           env(safe-area-inset-bottom) - env(safe-area-inset-top)

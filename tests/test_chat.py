@@ -143,6 +143,7 @@ def test_one_call_to_saved_primary_and_local_links(client, monkeypatch, provider
         assert "private guidance" not in prompt
         calls.append(json.loads(prompt.split("INPUT JSON\n")[1]))
         return {
+            "action": "answer",
             "answer": "Review this first.\ntoken=do-not-leak",
             "references": ["F1", "F1", "F200", "https://example.org"],
         }, {}
@@ -180,7 +181,11 @@ def test_general_question_with_no_audit(client, monkeypatch):
     def reply(self, model, effort, prompt, *args):
         assert "orbit-api" not in prompt
         assert json.loads(prompt.split("INPUT JSON\n")[1])["audit"] is None
-        return {"answer": "Here is an example.", "references": ["F1"]}, {}
+        return {
+            "action": "answer",
+            "answer": "Here is an example.",
+            "references": ["F1"],
+        }, {}
 
     monkeypatch.setattr(runtime.Codex, "request", reply)
     body = question(client, "none")
@@ -233,7 +238,7 @@ def test_failures_never_retry_and_release_slot(client, monkeypatch):
             raise RuntimeError("private response")
         if len(calls) == 2:
             raise runtime.Blocked("Model unavailable.")
-        return dict(answer=" ", references=[]), {}
+        return dict(action="answer", answer=" ", references=[]), {}
 
     monkeypatch.setattr(runtime.Codex, "request", failed)
     body = question(client)
@@ -251,7 +256,7 @@ def test_one_inflight_message_and_shutdown(client, monkeypatch):
         started.set()
         for _ in range(100):
             if stop():
-                return dict(answer="late", references=[]), {}
+                return dict(action="answer", answer="late", references=[]), {}
             threading.Event().wait(0.02)
         pytest.fail("Chat did not stop")
 
@@ -313,3 +318,74 @@ def test_disconnect_reaches_provider_through_middleware(client, monkeypatch):
     asyncio.run(disconnect())
     assert stopped.is_set()
     assert client.app.state.db.activity.recent()["entries"][0]["outcome"] == "Failed"
+
+
+@pytest.mark.parametrize("intent", ["findings", "fix", "audit"])
+def test_workflow_suggestions_are_bound_to_the_preview_and_never_execute(
+    client, monkeypatch, intent
+):
+    store = client.app.state.db
+    before = store.all("run")
+    raw = before[0]
+    raw["findings"][0]["evidence"] = "local evidence only"
+    store.put("run", raw["id"], raw)
+    preview = client.get("/api/chat/context").json()
+    assert "local evidence only" not in str(preview)
+    body = question(client)
+    body["history"][0]["references"] = ["F1", "F99999"]
+
+    def suggest(self, model, effort, prompt, schema, settings, stop):
+        assert "local evidence only" not in prompt
+        assert raw["id"] not in prompt
+        data = json.loads(prompt.split("INPUT JSON\n")[1])
+        assert data["history"][0]["references"] == ["F1"]
+        assert "targets" not in data["audit"]
+        return {
+            "action": intent,
+            "answer": "Review these options.",
+            "references": ["F99999", "F1", "F1"],
+        }, {}
+
+    monkeypatch.setattr(runtime.Codex, "request", suggest)
+    response = client.post("/api/chat", json=body)
+    assert response.status_code == 200
+    assert response.json()["references"] == [preview["targets"][0]]
+    assert response.json()["action"] == intent
+    assert store.all("run") == before
+
+
+def test_provider_cannot_select_local_only_references_or_invent_commands(
+    client, monkeypatch
+):
+    db = client.app.state.db
+    run = db.all("run")[0]
+    run["findings"] = [dict(run["findings"][0], id=f"{i:010x}") for i in range(30)]
+    db.put("run", run["id"], run)
+    preview = client.get("/api/chat/context").json()
+    assert len(preview["targets"]) == 30
+    assert len(preview["context"]["findings"]) == 24
+    body = question(client)
+
+    def outside(*args):
+        return {
+            "action": "fix",
+            "answer": "Look into this.",
+            "references": ["F25", "F30", "../bad"],
+        }, {}
+
+    monkeypatch.setattr(runtime.Codex, "request", outside)
+    result = client.post("/api/chat", json=body).json()
+    assert result["references"] == [] and result["action"] == "answer"
+
+    def invalid(*args):
+        return {
+            "action": "apply",
+            "answer": "Bad",
+            "references": ["F1"],
+            "url": "arbitrary",
+        }, {}
+
+    monkeypatch.setattr(runtime.Codex, "request", invalid)
+    assert client.post("/api/chat", json=body).status_code == 502
+    assert db.all("run") == [run]
+    assert client.get("/api/chat/context?scope=none").json()["targets"] == []

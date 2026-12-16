@@ -1,4 +1,5 @@
 import { createContext, useContext, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Wrench,
   TriangleAlert,
@@ -62,7 +63,17 @@ export function useDialog() {
   };
 }
 
-export function FixAction({ r, f }: { r: Run; f: Finding }) {
+export function FixAction({
+  r,
+  f,
+  onStarted,
+  initialNotes,
+}: {
+  r: Run;
+  f: Finding;
+  onStarted?: () => void;
+  initialNotes?: string;
+}) {
   const { data, refresh, docker, webDocker, javaDocker, go } =
     useContext(Workspace);
   const webSuite = r.webCheck && r.webCheck !== "off";
@@ -74,7 +85,9 @@ export function FixAction({ r, f }: { r: Run; f: Finding }) {
       : docker;
   const { settings: s } = data;
   const { open, show, busy, error, act, close } = useDialog();
-  const [notes, setNotes] = useState(""),
+  const [notes, setNotes] = useState(
+      f.dependency || f.role === "Dependency" ? "" : (initialNotes ?? ""),
+    ),
     [ack, accept] = useState(false),
     [tests, test] = useState(false),
     [version, setVersion] = useState("");
@@ -200,119 +213,122 @@ export function FixAction({ r, f }: { r: Run; f: Finding }) {
           </button>
         )}
       </div>
-      {open && (
-        <Modal title="Fix it now" close={close}>
-          <div>
-            <h3>{f.title}</h3>
-            <small>
-              {r.name} / {f.path}:{f.line} · #{f.id}
-            </small>
-          </div>
-          {large && (
-            <label className="check warning">
+      {open &&
+        createPortal(
+          <Modal title="Fix it now" close={close}>
+            <div>
+              <h3>{f.title}</h3>
+              <small>
+                {r.name} / {f.path}:{f.line} · #{f.id}
+              </small>
+            </div>
+            {large && (
+              <label className="check warning">
+                <input
+                  type="checkbox"
+                  checked={ack}
+                  onChange={(e) => accept(e.target.checked)}
+                />
+                I understand this is a large fix. {f.caution}
+              </label>
+            )}
+            <label>
+              {f.dependency || f.role === "Dependency"
+                ? "Reviewed version"
+                : "Engineer notes · Optional"}
+              <textarea
+                rows={3}
+                value={notes}
+                maxLength={1000}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder={
+                  f.dependency || f.role === "Dependency"
+                    ? "Enter the exact approved version, e.g. 2.4.1"
+                    : "What behavior should the agent preserve?"
+                }
+              />
+            </label>
+            {project?.authenticated && (
+              <p className="warning">
+                GitHub CLI import. Confirm you can share this code and the
+                proposed fix with the selected models.
+              </p>
+            )}
+            <div className="review-summary">
+              <strong>
+                Repair and self-review · {s.secondary ? 3 : 2} calls
+              </strong>
+              <small>
+                {destination({
+                  ...s,
+                  model: s.profiles.Remediation.model || s.model,
+                  effort: s.profiles.Remediation.effort || s.effort,
+                })}
+              </small>
+              {s.secondary && (
+                <small>Second opinion · {destination(s.secondary)}</small>
+              )}
+            </div>
+            <label className="check">
               <input
                 type="checkbox"
-                checked={ack}
-                onChange={(e) => accept(e.target.checked)}
+                checked={tests}
+                disabled={!available || !!r.tests.length}
+                onChange={(e) => test(e.target.checked)}
               />
-              I understand this is a large fix. {f.caution}
+              {webSuite || r.javaCheck
+                ? "Repeat project checks before and after in Docker"
+                : "Run pytest before and after in Docker"}
+              {r.tests.length > 0 && " · Required to repeat the original tests"}
+              {r.generatedTests &&
+                " · Includes any generated tests approved for this audit"}
+              {!available && " · Image unavailable"}
             </label>
-          )}
-          <label>
-            {f.dependency || f.role === "Dependency"
-              ? "Reviewed version"
-              : "Engineer notes · Optional"}
-            <textarea
-              rows={3}
-              value={notes}
-              maxLength={1000}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder={
-                f.dependency || f.role === "Dependency"
-                  ? "Enter the exact approved version, e.g. 2.4.1"
-                  : "What behavior should the agent preserve?"
-              }
-            />
-          </label>
-          {project?.authenticated && (
-            <p className="warning">
-              GitHub CLI import. Confirm you can share this code and the
-              proposed fix with the selected models.
-            </p>
-          )}
-          <div className="review-summary">
-            <strong>
-              Repair and self-review · {s.secondary ? 3 : 2} calls
-            </strong>
             <small>
-              {destination({
-                ...s,
-                model: s.profiles.Remediation.model || s.model,
-                effort: s.profiles.Remediation.effort || s.effort,
-              })}
+              Starting sends the finding, notes, prior fix feedback, code
+              excerpts, diff and check results to the models above. You approve
+              the reviewed change before it enters the working copy.
             </small>
-            {s.secondary && (
-              <small>Second opinion · {destination(s.secondary)}</small>
+            {version !== data.settingsVersion && (
+              <p className="warning">
+                Connection or settings changed. Reopen this fix to confirm the
+                current models.
+              </p>
             )}
-          </div>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={tests}
-              disabled={!available || !!r.tests.length}
-              onChange={(e) => test(e.target.checked)}
-            />
-            {webSuite || r.javaCheck
-              ? "Repeat project checks before and after in Docker"
-              : "Run pytest before and after in Docker"}
-            {r.tests.length > 0 && " · Required to repeat the original tests"}
-            {r.generatedTests &&
-              " · Includes any generated tests approved for this audit"}
-            {!available && " · Image unavailable"}
-          </label>
-          <small>
-            Starting sends the finding, notes, prior fix feedback, code
-            excerpts, diff and check results to the models above. You approve
-            the reviewed change before it enters the working copy.
-          </small>
-          {version !== data.settingsVersion && (
-            <p className="warning">
-              Connection or settings changed. Reopen this fix to confirm the
-              current models.
-            </p>
-          )}
-          {error && <p className="warning">{error}</p>}
-          <button
-            className="primary"
-            disabled={
-              busy ||
-              version !== data.settingsVersion ||
-              (large && !ack) ||
-              (tests && !available) ||
-              ((f.dependency || f.role === "Dependency") && !notes.trim())
-            }
-            onClick={() =>
-              act(async () => {
-                const result = await api<{ id: string }>(
-                  "audits/" + r.id + "/fix/" + f.id,
-                  {
-                    consent: true,
-                    acknowledged: ack,
-                    notes,
-                    tests,
-                    settingsVersion: version,
-                  },
-                ).finally(refresh);
-                show(false);
-                go(result.id);
-              })
-            }
-          >
-            <Wrench />
-            Start fix and review
-          </button>
-        </Modal>
-      )}
+            {error && <p className="warning">{error}</p>}
+            <button
+              className="primary"
+              disabled={
+                busy ||
+                version !== data.settingsVersion ||
+                (large && !ack) ||
+                (tests && !available) ||
+                ((f.dependency || f.role === "Dependency") && !notes.trim())
+              }
+              onClick={() =>
+                act(async () => {
+                  const result = await api<{ id: string }>(
+                    "audits/" + r.id + "/fix/" + f.id,
+                    {
+                      consent: true,
+                      acknowledged: ack,
+                      notes,
+                      tests,
+                      settingsVersion: version,
+                    },
+                  ).finally(refresh);
+                  show(false);
+                  onStarted?.();
+                  go(result.id);
+                })
+              }
+            >
+              <Wrench />
+              Start fix and review
+            </button>
+          </Modal>,
+          document.body,
+        )}
     </>
   );
 }
