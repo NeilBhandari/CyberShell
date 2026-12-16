@@ -106,7 +106,11 @@ def status(doc, now=None):
 
 
 def key_for(run, item):
-    return item.get("issueKey") or fallback(run, item)
+    key = item.get("issueKey") or fallback(run, item)
+    # Benchmark reports must never inherit an assignee, reason or dismissal.
+    if run.get("benchmark") and not key.startswith("benchmark-"):
+        return "benchmark-" + key
+    return key
 
 
 def present(run, item, records):

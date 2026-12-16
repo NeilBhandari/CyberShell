@@ -10,8 +10,8 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import evidence, issues, languages, policy, retained
-from .models import ROOT, SAMPLE, SPECIALISTS, Audit, Settings
+from . import evaluation, evidence, issues, languages, policy, retained
+from .models import SPECIALISTS, Audit, Settings
 from .runtime import Blocked, Codex
 from .snapshot import (
     MANIFESTS,
@@ -77,8 +77,10 @@ def create(store, req: Audit, *, persist=True):
     if not project:
         raise ValueError("Choose a repository.")
     if req.benchmark and (
-        Path(project["path"]) != SAMPLE
-        or req.mode == "Deep"
+        project["path"] != evaluation.fixture(req.project)["path"]
+        or req.mode not in evaluation.MODES
+        or req.calls is not None
+        or req.generatedTests
         or req.incremental
         or req.tests
         or req.savedTests
@@ -297,25 +299,6 @@ def reconcile(run, previous):
             counts["unconfirmed"] += 1
 
 
-def score(run, files):
-    labels = json.loads((ROOT / "benchmarks/labels.json").read_text())
-    target = {(p, n) for p, lines in labels.items() for n in lines}
-    predicted = {
-        (i["path"], i["line"]) for i in run["findings"] if i["status"] != "Rejected"
-    }
-    tp = len(target & predicted)
-    fp = len(predicted - target)
-    n = sum(len(s.splitlines()) for s in files.values())
-    return {
-        "precision": tp / len(predicted) if predicted else None,
-        "recall": tp / len(target),
-        "falsePositive": fp / (n - len(target)) if n > len(target) else None,
-        "hits": tp,
-        "false": fp,
-        "targets": len(target),
-    }
-
-
 class Engine:
     def __init__(self, db, run, cancel=None, runtime=None):
         self.db, self.r = db, run
@@ -387,9 +370,7 @@ class Engine:
         except Blocked:
             record(action, "Denied", role=role, run=self.r["id"])
             raise
-        if prepared != context and role != "Security":
-            record("filtered", "Withheld", role=role, run=self.r["id"])
-            self.event(role + " · withheld sensitive or instruction-like text")
+        withheld = prepared != context and role != "Security"
         context = prepared
         config = self.cfg
         if secondary:
@@ -435,6 +416,9 @@ class Engine:
                         }
                     }
                 self.r["calls"] += 1
+                if withheld:
+                    record("filtered", "Withheld", role=role, run=self.r["id"])
+                    self.event(role + " · withheld sensitive or instruction-like text")
                 self.event(name + " started · " + task["model"])
             started = time.monotonic()
             try:
@@ -571,12 +555,14 @@ class Engine:
 
     def pipeline(self):
         r = self.r
-        project = self.db.get("project", r["project"])
+        project = (
+            evaluation.fixture(r["project"])
+            if r["benchmark"]
+            else self.db.get("project", r["project"])
+        )
         task = self.node("Inventory", [])
         self.begin_task(task)
         self.event("Indexing project files")
-        if r["benchmark"]:
-            project.pop("head", None)
         if r.get("head") != project.get("head"):
             raise Blocked("Working copy changed. Start a new audit.")
         if (
@@ -589,6 +575,8 @@ class Engine:
         files, hashes, summary = project_source(
             self.db, project, disk_hashes=disk_hashes
         )
+        if r["benchmark"]:
+            evaluation.pinned(r["project"], hashes)
         if r.get("sourceScope") and r["sourceScope"] != scope_id(hashes):
             raise Blocked(
                 "Eligible files changed after preview. Reopen the audit and check the scope."
@@ -687,11 +675,12 @@ class Engine:
                         "Reimport this snapshot to check masked files with the new parsers."
                     )
                     key = digest("masked:" + key)
-                items = self.db.get("cache", key)
+                items = None if r["benchmark"] else self.db.get("cache", key)
                 if items is None:
                     items, ok = checked(path, src, masked)
                     if ok:
-                        self.db.put("cache", key, items)
+                        if not r["benchmark"]:
+                            self.db.put("cache", key, items)
                     else:
                         r["coverage"][path] = languages.incomplete(items)
                         self.limit(
@@ -835,7 +824,7 @@ class Engine:
         issues.identify(r, full)
         reconcile(r, prev)
         if r["benchmark"]:
-            r["metrics"] = score(r, files)
+            r["metrics"] = evaluation.score(r, files)
         self.node("Report", last)["state"] = "Completed"
 
     def test(self, name, files, last):

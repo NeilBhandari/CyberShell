@@ -53,13 +53,12 @@ import {
   date,
   duration,
   pretty,
-  tokens,
-  pct,
   type State,
   type Settings,
   type Run,
   type Health,
 } from "./api";
+import { Benchmarks } from "./Benchmarks";
 import { Art } from "./Art";
 import { Storage } from "./Storage";
 import "./styles.css";
@@ -86,13 +85,13 @@ const descriptions: Record<string, string> = {
   Findings: "Review active findings from the latest audit of each repository.",
   Agents: "Customize the instructions and model for each role.",
   Settings: "Connect models and set execution limits for future audits.",
-  Benchmarks: "Compare detection on the same four-file sample repository.",
+  Benchmarks: "Compare detection accuracy and usage on the same sample code.",
   Usage: "Track measured model usage and execution budgets.",
 };
 function App() {
   const [data, set] = useState<State>(),
     [health, setHealth] = useState<Health>(),
-    [comparison, setComparison] = useState<Run[]>([]);
+    [benchmarkProject, selectBenchmark] = useState("sample");
   const [route, setRoute] = useState(location.hash.slice(1) || "Overview"),
     [modal, show] = useState(""),
     [error, fail] = useState(""),
@@ -219,9 +218,6 @@ function App() {
   useEffect(() => {
     refresh();
 
-    api<Run[]>("comparison")
-      .then(setComparison)
-      .catch((e) => fail(e.message));
     const hash = () => {
       const next = location.hash.slice(1) || "Overview";
       setRoute(next);
@@ -393,7 +389,12 @@ function App() {
       const result = await api<{ id: string }>(
         "audits",
         bench
-          ? { project: "sample", mode: bench, benchmark: true, consent: true }
+          ? {
+              project: benchmarkProject,
+              mode: bench,
+              benchmark: true,
+              consent: bench !== "Quick",
+            }
           : {
               project,
               mode,
@@ -731,7 +732,10 @@ function App() {
                         " · " +
                         (detail.revision
                           ? "GitHub · " + detail.revision.slice(0, 8)
-                          : detail.project === "sample"
+                          : detail.benchmark ||
+                              projects.some(
+                                (p) => p.id === detail.project && p.sample,
+                              )
                             ? "Sample repository"
                             : "Local repository")
                       : descriptions[page]}
@@ -1139,71 +1143,7 @@ function App() {
                 <UsageSummary runs={runs} />
               </>
             ) : (
-              <>
-                <section className="card table">
-                  <div className="row">
-                    <h3>Orbit API · exact line matching</h3>
-                    <span className="tag">5 labels</span>
-                  </div>
-                  <div className="scroll">
-                    <table>
-                      <thead>
-                        <tr>
-                          {[
-                            "Approach",
-                            "Source",
-                            "Precision",
-                            "Recall",
-                            "FP rate",
-                            "Time",
-                            "Attempts",
-                            "Tokens",
-                          ].map((h) => (
-                            <th key={h}>{h}</th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {[
-                          ...runs.filter(
-                            (r) => r.benchmark && r.state === "Completed",
-                          ),
-                          ...comparison,
-                        ].map((r, i) => (
-                          <tr
-                            key={i}
-                            onClick={() =>
-                              r.id ? go(r.id) : open("Recorded " + r.mode)
-                            }
-                          >
-                            <td>
-                              {r.mode === "Solo"
-                                ? "Luna alone"
-                                : r.mode === "Quick"
-                                  ? "Local checks"
-                                  : "Multi-agent"}
-                            </td>
-                            <td>{r.id ? "Your run" : "Recorded"}</td>
-                            <td>{pct(r.metrics.precision)}</td>
-                            <td>{pct(r.metrics.recall)}</td>
-                            <td>{pct(r.metrics.falsePositive)}</td>
-                            <td>{duration(r)}</td>
-                            <td>{r.calls}</td>
-                            <td>{tokens(r)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                  <p className="pad">
-                    Recorded runs used the bundled sample. Each non-rejected
-                    file and line pair counts once. A nearby line is a miss,
-                    even when the description is correct. The false-positive
-                    denominator includes all unlabeled lines. This small fixture
-                    does not establish general accuracy.
-                  </p>
-                </section>
-              </>
+              <Benchmarks runs={runs} onSelect={selectBenchmark} />
             )}
           </main>
         </div>
@@ -1615,10 +1555,25 @@ function App() {
             ) : modal === "Run benchmark" ? (
               <>
                 <p>
-                  Run one approach on the bundled sample with fixed settings.
+                  Run one approach on the original sample with fixed settings.
                   Both agent modes use GPT-6 Luna at low effort through your
                   ChatGPT subscription, even when a local provider is selected.
                 </p>
+                <label>
+                  Benchmark repository
+                  <select
+                    value={benchmarkProject}
+                    onChange={(e) => selectBenchmark(e.target.value)}
+                  >
+                    {projects
+                      .filter((p) => p.sample)
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                  </select>
+                </label>
                 {["Quick", "Solo", "Standard"].map((m) => (
                   <button
                     key={m}
@@ -1634,17 +1589,6 @@ function App() {
                   </button>
                 ))}
               </>
-            ) : modal.startsWith("Recorded ") ? (
-              comparison
-                .find((r) => "Recorded " + r.mode === modal)
-                ?.findings.map((f) => (
-                  <div key={f.id}>
-                    {f.title}
-                    <small>
-                      {f.path}:{f.line} · {f.status}
-                    </small>
-                  </div>
-                ))
             ) : (
               roles[modal] && (
                 <>

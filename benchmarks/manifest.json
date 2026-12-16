@@ -1,0 +1,18 @@
+{
+  "ledger": {
+    "Invoice.java": "093c2a5297668f8c4a84596f2e43fdb471e55af85a6a3e153bda912b7d39fd81",
+    "amounts.js": "1471d15e33ae863e8672e0483762bb542b63116303745e4d1b7f5791b9e3cd72",
+    "ledger.sql": "ba63813a007375747e9fa8e109a620c1ccb5013b148ea81541cf6d48d31f4bb3"
+  },
+  "orbit-api": {
+    "basket.py": "7e1ec05cc3aec318d36d169eada2267011f429e2e397b9ad9f165cedfe78ecad",
+    "requirements.txt": "e5d9943702bb51c0b13a5891bf396d41a5b0d269f583ad57534e5021a32af50d",
+    "settings.py": "e65e93e75d9c9274fdb27fc9e5cc862bae560314c3d33750892d6c86dea98a85",
+    "test_basket.py": "75af7759918f266018d1384681e7d23fd0471f6c4fbc82fff07147e8b44cefa9"
+  },
+  "ticket-desk": {
+    "config.json": "3b3c99fdcf088f6b4d94c6a43cf264f731e1a24489e1e02c3e66f8c881d1e29d",
+    "requirements.txt": "9ad6dbfb3c1343bc2699cd0f00893d4b7072ecbc0670a5d061dad5fc0d771480",
+    "tickets.py": "2e693a4ce0a39a3bd9f67ed8f779f7f3e92131d84cdd343b63d6f1683fa11ac8"
+  }
+}

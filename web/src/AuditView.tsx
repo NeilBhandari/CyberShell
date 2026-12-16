@@ -273,7 +273,7 @@ export function AuditView({
               href={
                 "#Repositories/" +
                 r.project +
-                (r.revision || r.fix ? "?audit=" + r.id : "")
+                (r.revision || r.fix || r.benchmark ? "?audit=" + r.id : "")
               }
             >
               <Code2 />
@@ -355,6 +355,17 @@ export function AuditView({
             </div>
           ))}
         </div>
+        {r.benchmark && r.metrics?.targets > 0 && (
+          <div className="row wrap">
+            <strong>
+              {r.metrics.hits} of {r.metrics.targets} labeled lines matched ·{" "}
+              {r.metrics.false} off label
+            </strong>
+            <a className="link" href="#Benchmarks">
+              Compare approaches
+            </a>
+          </div>
+        )}
         {d &&
           (r.incremental ||
             !!d.persistent ||

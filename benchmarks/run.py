@@ -1,55 +1,53 @@
-"""Run from the repo root with python -m benchmarks.run [--with-codex]."""
+"""Run the fixed comparison. The default path is entirely offline."""
 
 import argparse
 import json
-from pathlib import Path
 
-from cybershell.engine import Engine, create
-from cybershell.models import SAMPLE, Audit
-from cybershell.store import Store
+from cybershell.evaluation import FIXTURES
+
+from .controls import controls
+from .report import assemble, markdown, write
+from .trials import measure
 
 
-def run(codex, output):
-    rows = []
-    for mode in ["Quick", "Solo", "Standard"] if codex else ["Quick"]:
-        db = Store(":memory:")
-        db.put("project", "sample", {"name": "orbit-api", "path": str(SAMPLE)})
-        request = Audit(project="sample", mode=mode, benchmark=True, consent=codex)
-        result = Engine(db, create(db, request)).execute()
-        row = {
-            k: result[k]
-            for k in (
-                "mode",
-                "state",
-                "error",
-                "duration",
-                "metrics",
-                "calls",
-                "usage",
-                "findings",
-                "tasks",
-                "strategy",
-                "hashes",
-            )
-        }
-        rows.append(row)
-        print(mode, result["state"], result["error"], row["metrics"], flush=True)
-        if output:
-            Path(output).write_text(
-                json.dumps(rows, indent=2, ensure_ascii=False), encoding="utf8"
-            )
-        if result["state"] != "Completed":
-            raise SystemExit(1)
-    return rows
+def run(codex=False, output=None, *, fixture=None, report_path=None):
+    checks = controls()
+    if not all(item["passed"] for item in checks["boundaries"]):
+        raise RuntimeError(
+            "A policy control failed. No evaluation trials were started."
+        )
+    repair, regression = checks["edits"]
+    if (
+        repair["comparison"] != "Passed"
+        or regression["comparison"] != "Failed"
+        or not regression["regressions"]
+    ):
+        raise RuntimeError(
+            "The SQL controls did not distinguish the fix from the regression."
+        )
+
+    def save(cohort):
+        result = assemble(cohort, checks)
+        write(output, json.dumps(result, indent=2, ensure_ascii=False) + "\n")
+        write(report_path, markdown(result))
+
+    cohort = measure(codex, fixture, save)
+    return assemble(cohort, checks)
 
 
 if __name__ == "__main__":
-    cli = argparse.ArgumentParser()
+    cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument(
         "--with-codex",
         action="store_true",
-        help="Use ChatGPT quota for the Solo and Standard comparison",
+        help="Authorize up to 8 ChatGPT calls per project, 24 for all three",
     )
-    cli.add_argument("--output")
+    cli.add_argument("--fixture", choices=list(FIXTURES.values()))
+    cli.add_argument("--output", help="Write JSON with measurements and hashes")
+    cli.add_argument("--markdown", help="Write the readable report")
     args = cli.parse_args()
-    run(args.with_codex, args.output)
+    data = run(
+        args.with_codex, args.output, fixture=args.fixture, report_path=args.markdown
+    )
+    if any(r["state"] != "Completed" for r in data["trials"]):
+        raise SystemExit(1)

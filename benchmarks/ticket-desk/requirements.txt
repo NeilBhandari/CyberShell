@@ -1,0 +1,2 @@
+# Offline example only. Fictional package. Do not install.
+fictional-ticket-format==1.0

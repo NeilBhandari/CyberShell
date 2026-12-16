@@ -1,0 +1,5 @@
+{
+  "environment": "production",
+  "show_internal_errors": true,
+  "locale": "en"
+}

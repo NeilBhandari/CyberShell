@@ -36,6 +36,22 @@ A SQL migration might be *supposed* to update every row. That’s why it shows u
 
 If you want a compiler to check your code too, **New audit** has options for Java and for JavaScript and TypeScript. You can also run pytest or Node tests. [See the Docker setup and SQL dialects](docs/checks.md).
 
+## How well does it work?
+
+I ran the same three sample projects through the local checks, a single Luna agent and the multi-agent workflow. I counted a hit only when the file and line matched a label.
+
+| Approach | Lines found | Other lines flagged | Model calls |
+| --- | ---: | ---: | ---: |
+| Local checks | 8 of 15 | 0 | 0 |
+| Luna alone | 7 of 15 | 4 | 3 |
+| Multi-agent | 9 of 15 | 2 | 12 |
+
+The multi-agent run found one more labeled line than local checks. That took 12 calls. On Ledger, the two model approaches found four lines each and disagreed about which four. You can inspect those misses under **Benchmarks → Ground truth**.
+
+These are single runs on small examples. Codex was asked for GPT-6 Luna at low effort and did not return model IDs. See the [method](docs/evaluation.md), [report](docs/evaluation-results.md) and [recorded measurements](docs/evaluation-results.json).
+
+![CyberShell benchmark dashboard comparing local checks, a single agent and multiple agents](docs/benchmarks.png)
+
 ## Run locally
 
 Use Python 3.12–3.14 and Node.js 22.12+ or 24. The development environment used Python 3.14, Node 24 and Codex CLI 0.162.1 and 0.177.4 on Windows. Quick audits work without a Codex login or Docker. The server checks the installed CLI's status and model catalog for the settings screen.
@@ -212,7 +228,9 @@ The initial limits are two parallel specialists, 120 seconds per agent or test t
 
 ### Review and retain findings
 
-Open **Findings → Show latest findings** and expand an issue. **Review finding** records decisions locally. Assign an owner, acknowledge the finding, dismiss it, accept the risk for a limited time or reopen it. Assignment is a local label and sends no messages. Dismissal and risk acceptance require a reason and expiry. They hide the issue from open counts until it expires or is reopened. The **Review status** filter still shows those issues. Deferred findings cannot be fixed or approved until reopened.
+**Findings** opens the same active results counted in the sidebar. It uses each repository’s latest finished audit. Open **Full history** to see earlier observations, rejected results, benchmark trials and fix reviews. One issue can appear in several audits.
+
+Expand an issue to review it. **Review finding** records decisions locally. Assign an owner, acknowledge the finding, dismiss it, accept the risk for a limited time or reopen it. Assignment is a local label and sends no messages. Dismissal and risk acceptance require a reason and expiry. They hide the issue from open counts until it expires or is reopened. The **Review status** filter still shows those issues. Deferred findings cannot be fixed or approved until reopened.
 
 An issue has a repository-specific identity in addition to each audit’s finding ID. An unchanged declaration can move down the file without losing its history. Changed code, ambiguous duplicates, renamed paths, and masked or unparseable content can require a new review. Human decisions stay separate from model prompts. Open a prior audit for its evidence and the current decision history. Reports show the current decision at export time.
 

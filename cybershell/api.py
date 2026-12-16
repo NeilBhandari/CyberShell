@@ -28,6 +28,7 @@ from . import (
     cloud,
     compare,
     delivery,
+    evaluation,
     evidence,
     github,
     installations,
@@ -241,6 +242,20 @@ def report(r):
         "",
         "## Findings",
     ]
+    if r.get("benchmark") and (m := r.get("metrics")):
+        lines[-1:] = [
+            "## Benchmark",
+            f"{m['hits']} of {m['targets']} labeled lines matched · {m['false']} off label.",
+            *(
+                [f"Input fingerprint `{m['fingerprint']}`"]
+                if m.get("fingerprint")
+                else []
+            ),
+            *[f"- Matched · `{p}:{n}`" for p, n in m.get("matched", [])],
+            *[f"- Off label · `{p}:{n}`" for p, n in m.get("offLabel", [])],
+            "",
+            "## Findings",
+        ]
     if r.get("fix"):
         info = r["fix"]
         lines.extend(
@@ -343,6 +358,9 @@ def application(path=None):
         vault.directory = Path(location).resolve().parent / ".credentials"
         db = Store(location)
         app.state.db = db
+        for key in evaluation.FIXTURES:
+            if key != "sample" and not db.get("project", key):
+                db.put("project", key, evaluation.fixture(key))
         if not db.get("project", "sample"):
             db.put(
                 "project",
@@ -567,7 +585,9 @@ def application(path=None):
             for p in db().all("project")
         ]
         return dict(
-            projects=projects,
+            projects=sorted(
+                projects, key=lambda p: p["id"] in ("sample-tickets", "sample-ledger")
+            ),
             runs=list(workspace_runs(runs, records, focus, history))
             if compact
             else [public(r, records) for r in runs],
@@ -1317,6 +1337,21 @@ def application(path=None):
             return {"posted": True}
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from exc
+
+    @app.get("/api/evaluation")
+    def recorded_evaluation():
+        return json.loads(
+            (ROOT / "docs/evaluation-results.json").read_text(encoding="utf8")
+        )
+
+    @app.get("/api/evaluation/report.md")
+    def evaluation_report():
+        return PlainTextResponse(
+            (ROOT / "docs/evaluation-results.md").read_text(encoding="utf8"),
+            headers={
+                "Content-Disposition": "attachment; filename=cybershell-evaluation.md"
+            },
+        )
 
     @app.get("/api/comparison")
     def comparison():

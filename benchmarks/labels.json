@@ -1,1 +1,83 @@
-{"basket.py":[3,10,18],"settings.py":[2],"requirements.txt":[1]}
+{
+  "orbit-api": [
+    [
+      "basket.py",
+      3,
+      "Shared mutable default"
+    ],
+    [
+      "basket.py",
+      10,
+      "Discount excludes the exact threshold"
+    ],
+    [
+      "basket.py",
+      18,
+      "Duplicate shipping key"
+    ],
+    [
+      "settings.py",
+      2,
+      "Dummy credential must be masked"
+    ],
+    [
+      "requirements.txt",
+      1,
+      "Requirement has no exact pin"
+    ]
+  ],
+  "ticket-desk": [
+    [
+      "tickets.py",
+      6,
+      "Closing a ticket does not check ownership"
+    ],
+    [
+      "tickets.py",
+      11,
+      "Zero seats accepted"
+    ],
+    [
+      "tickets.py",
+      18,
+      "Empty queue raises instead of returning None"
+    ],
+    [
+      "config.json",
+      3,
+      "Internal errors shown in production"
+    ],
+    [
+      "requirements.txt",
+      2,
+      "Version 1.0 matches the fictional advisory TICKET-001"
+    ]
+  ],
+  "ledger": [
+    [
+      "Invoice.java",
+      3,
+      "String compared by reference"
+    ],
+    [
+      "Invoice.java",
+      7,
+      "Integer division loses the fraction"
+    ],
+    [
+      "amounts.js",
+      3,
+      "NaN comparison never matches"
+    ],
+    [
+      "amounts.js",
+      8,
+      "Numeric array sorted as text"
+    ],
+    [
+      "ledger.sql",
+      3,
+      "Equality against NULL excludes unsettled entries"
+    ]
+  ]
+}
