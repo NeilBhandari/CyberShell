@@ -69,7 +69,7 @@ One trial per project is a small sample. Model output changes from run to run. T
 
 Open **Benchmarks** and select a repository. Expand **Ground truth** to inspect every matched and missed location. **Run benchmark** starts a fresh audit on the original bundled files. Its result appears under **Your benchmark runs**. The report and JSON buttons download the complete recorded comparison. Export a fresh run in its audit view.
 
-![Comparison dashboard](benchmarks.png)
+![Benchmark dashboard comparing recall, precision and model usage for local checks, Luna alone and the multi-agent review](benchmarks.png)
 
 ## Reproduce
 

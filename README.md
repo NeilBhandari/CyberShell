@@ -6,7 +6,7 @@ I wanted to be able to drop in a repo, see what I broke, and fix it before I pus
 
 That’s why I built CyberShell. Open a local folder or paste a GitHub URL. You can jump straight to the line it flagged, read a short explanation, and hit **Fix it now**. The fix goes into a separate copy first. You get to see the diff and the results of the follow-up review before you decide what to keep.
 
-![CyberShell overview with two completed sample audits, the Luna runtime and a severity chart](docs/overview.png)
+![CyberShell in dark mode with GPT-6 Luna, two completed sample audits and seven findings grouped by severity](docs/overview.png)
 
 [Example Deep audit](docs/example-report.md) · [Architecture and permissions](docs/architecture.md) · [Benchmark results](docs/evaluation.md) · [Security model](SECURITY.md)
 
@@ -17,6 +17,8 @@ On **Overview**, hover over a stat or tab to it to see the shield change shape. 
 Take the [sample repo](docs/example-report.md). It lists two prices for standard shipping, 500 and 800. Python quietly uses 800. CyberShell flagged the duplicate, and Luna suggested keeping 500.
 
 That’s the part I want to double-check. Was shipping supposed to cost 500 or 800? I can see why the code is wrong, but I’d still check the price before accepting that fix.
+
+![CyberShell chat explains why the second standard shipping price on line 18 of basket.py replaces the first](docs/chat.png)
 
 You can try the sample without an API key. I use Luna by default for AI reviews. You can switch models in **Settings** or add a second reviewer if you want another opinion.
 
@@ -46,7 +48,7 @@ I put together **120 small bugs across 10 languages** and a corrected version of
 
 I used some of these examples while writing the checks. Those numbers tell me if I broke something that used to work. I wouldn’t use them to predict what fraction of bugs CyberShell will find in your repo.
 
-![CyberShell showing results for 120 defects and their corrected examples](docs/accuracy.png)
+![Detection accuracy in light mode showing 107 of 120 defects caught and no alerts on the corrected examples](docs/accuracy.png)
 
 Open **Benchmarks → Detection accuracy** to rerun all 240 scans offline. Expand any of the 13 misses to see the code side by side. These tools are in the current source. The release link at the top still points to the earlier beta.
 
@@ -139,11 +141,11 @@ All three sources honor repository `.gitignore` and `.cybershellignore` patterns
 
 The GitHub importer accepts archives up to 16 MiB compressed and 80 MiB expanded, with at most 20,000 entries. The source limits described in [architecture](docs/architecture.md) also apply. Large projects can be checked out locally and imported by subfolder.
 
-![Read-only source browser showing the sample basket.py file](docs/source.png)
+![Read-only source browser with basket.py open in the orbit-api sample repository](docs/source.png)
 
 ## Fix a finding
 
-![CyberShell finding with a small fix and a link to the source](docs/finding.png)
+![Expanded finding for a shared default list in basket.py with the explanation, Fix it now button and a link to line 3](docs/finding.png)
 
 1. Open **Findings**, expand a current result and choose **Fix it now** below the explanation. Small fixes have a local check. High-impact, uncertain and dependency changes carry a large-fix warning. Acknowledge the warning and give the agent any constraints. Dependency changes require a reviewed version. Edit masked files locally.
 2. The agent proposes one change in the cited file. CyberShell stages it in an isolated copy, reruns local checks and asks the same model to review the diff in a fresh call. The optional secondary reviewer adds one call. You can enable Docker to compare compiler checks and tests before and after. If the audit ran tests, the fix repeats that suite. Newly generated tests are included only if you approved them for that audit. Every previous failure must pass and passing tests must remain green. A renamed, missing or newly skipped case prevents approval. The UI shows when no tests ran.
@@ -179,7 +181,7 @@ Save your edits before choosing **Restore original source** in Export. This deta
 
 ## Connect a model
 
-![Model connection settings with providers, available models and reasoning effort](docs/connections.png)
+![Model connection settings in light mode with six providers and GPT-6 Luna selected at low reasoning effort](docs/connections.png)
 
 Go to **Settings → Model connection**. Choose a provider, pick an available model and reasoning effort, then click **Test model**. The test uses a small synthetic prompt with no repository data and checks for a structured response. **Save changes** sets the connection for future audits. The Test button does not save settings. Discovery only confirms that a model is listed.
 
