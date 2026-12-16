@@ -46,6 +46,10 @@ The scheduler in `cybershell/engine.py` owns control flow. Only specialist choic
 
 ## Data and recovery
 
+The local launcher binds its loopback port before opening SQLite. A server must hold the operating system lock on the adjacent `.lock` file before it can recover interrupted jobs. The lock is released on exit, including a crash. The file can remain on disk. The UI polls a read-only health endpoint when visible. Reconnecting fetches workspace state and never repeats a write or a model request.
+
+On a normal stop the server signals cancellation, declines new jobs and ends event streams before waiting for active workers to checkpoint. It closes SQLite before releasing the lock. A running external call may already have incurred usage.
+
 The store serializes each audit checkpoint in one SQLite transaction. The settings, registry of projects, audit history and analysis cache use separate document kinds. A future PostgreSQL implementation can replace the methods on `Store`. Multi-worker deployments would additionally require database leases and concurrency control.
 
 Each model invocation has an ephemeral thread. SQLite holds plan decisions, file hashes, evidence and prior reviews. A compatible incremental audit compares hashes with a pinned baseline. It retains open observations on unchanged files, lists cleared local checks separately and avoids treating missing paths, rejected evidence or missing model opinions as resolutions. The overview uses the latest finished non-benchmark audit for each project, including partial and inconclusive outcomes. Replaying a paused task requires a matching context fingerprint. Test evidence is tied to the selected suites, source hashes and generated tests. Local rule versions invalidate cached checks when the implementation changes. Java, C-family and JS findings include a hash of the matched expression and enclosing named declarations. SQL observations include a hash of the tokenized statement’s source span. For masked inputs a file hash keeps decisions limited to that revision.

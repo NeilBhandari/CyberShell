@@ -54,40 +54,30 @@ These are single runs on small examples. Codex was asked for GPT-6 Luna at low e
 
 ## Run locally
 
-Use Python 3.12–3.14 and Node.js 22.12+ or 24. The development environment used Python 3.14, Node 24 and Codex CLI 0.162.1 and 0.177.4 on Windows. Quick audits work without a Codex login or Docker. The server checks the installed CLI's status and model catalog for the settings screen.
+You need **Python 3.12, 3.13 or 3.14** and an internet connection for the first install. Quick audits work without a model account or Docker.
 
-**Windows PowerShell** from the repository root
+| What you downloaded | What else you need |
+| --- | --- |
+| Prepared `CyberShell-Release.zip` | The interface is already built. |
+| Git clone or GitHub’s **Download ZIP** | Node.js 24 with npm (22.12+ also works) to build the interface. |
+
+Extract the whole folder somewhere writable. On **Windows**, double-click **Start CyberShell.cmd** inside it. From a terminal, run one command in the project folder.
 
 ```powershell
-.\start.ps1
+python start.py --open
 ```
 
-The script creates a virtual environment, installs dependencies, builds the web app and starts the server. If Docker is installed inside Ubuntu on WSL, you can launch with `.\start.ps1 -DockerWsl Ubuntu` instead. [Check your Docker setup](docs/checks.md#docker-in-wsl). To run without a PowerShell script, use the following commands.
+On **macOS, Linux or WSL**, use `python3 start.py --open`. Some Linux distributions package Python’s `venv` module separately. Prefer a native Linux path for a WSL installation. Use separate virtual environments for Windows and Linux.
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-npm.cmd --prefix web ci
-npm.cmd --prefix web run build
-.\.venv\Scripts\python.exe -m cybershell
-```
+The first launch sets up `.venv` and builds the web app if needed. Repeat launches reuse them. Leave the terminal open and visit [127.0.0.1:8717](http://127.0.0.1:8717). Press **Ctrl+C** to stop the server. Omit `--open` to skip opening a tab.
 
-**Linux or WSL2**
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-npm --prefix web ci
-npm --prefix web run build
-python -m cybershell
-```
-
-Open [127.0.0.1:8717](http://127.0.0.1:8717). For subsequent starts, use only the last command in the same environment. Keep one server process per database. Press Ctrl+C to stop it.
+- To verify an install, run `python start.py --setup-only`, then `python start.py --check`. The check verifies the local environment and web build and runs three Quick audits in temporary storage. It doesn’t use your audit database or call a model.
+- To use Docker inside Ubuntu from Windows, run `./start.ps1 -DockerWsl Ubuntu -Open`. [Check Docker in WSL](docs/checks.md#docker-in-wsl).
+- For startup errors, upgrades and release builds, see [installation and recovery](docs/install.md).
 
 ### Five-minute demo
 
-1. On first start CyberShell actually runs **Quick** on the included `orbit-api` sample. Select the row under Recent audits. Inspect the duplicate key under Findings and export the report.
+1. Open **Help & guide**. Browse the included `orbit-api` source, then reopen the guide and inspect a finding from the first **Quick** audit. Look at the evidence, impact, recommendation and explanation. Download the Markdown report. You can stop here without using a model.
 2. To use AI, install the official [Codex CLI](https://developers.openai.com/codex/cli/), run `codex login` using ChatGPT and check `codex login status`. Use the same OS environment as the server. Open **Settings → Refresh models**.
 3. Open **Agents → QA**. Add a focus such as “Compare discount thresholds to their docstrings.” Save it. Each role can inherit the default model or select another model in the account catalog.
 4. Choose **New audit → Standard**, review the source-sharing checkbox, then start. Inspect the task dependencies, generated tests, verification decisions and measured usage. Use **Deep** to request eligible QA patches. Approval unlocks export. No changes are applied.
@@ -262,11 +252,11 @@ This is a read-only Quick review of the common ancestor and the proposed commit.
 
 ### Development
 
-From an activated virtual environment, after building the web app
+Run `python start.py --setup-only` in a source checkout. Activate `.venv` and run the following checks. If using the prepared ZIP, run `npm --prefix web ci` first to install browser test dependencies.
 
 ```bash
 python -m pytest -q
-python -m ruff check cybershell tests benchmarks
+python -m ruff check cybershell tests runner benchmarks start.py release.py
 python -m benchmarks.run
 cd web
 npx playwright install chromium

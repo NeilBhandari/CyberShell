@@ -3,6 +3,42 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            python: "3.12"
+          - os: ubuntu-latest
+            python: "3.14"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: python release.py ../CyberShell-Release.zip
+      - run: python -m zipfile -e ../CyberShell-Release.zip "../Fresh install"
+      - name: Check packaged UI and offline restart
+        working-directory: ../Fresh install/CyberShell
+        run: |
+          python -c "import start, sys; sys.exit(0 if start.built() else 1)"
+          python start.py --setup-only
+          python start.py --check
+      - name: Repeat setup without package registries
+        working-directory: ../Fresh install/CyberShell
+        env:
+          PIP_NO_INDEX: "1"
+          npm_config_offline: "true"
+        run: python start.py --setup-only
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -18,7 +54,7 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: python -m pip install -r requirements.txt
-      - run: python -m ruff check cybershell tests benchmarks
+      - run: python -m ruff check cybershell tests runner benchmarks start.py release.py
       - run: python -m pytest -q
       - run: docker build -t cybershell-py:2 runner
       - run: python -m pytest -q tests/test_runner.py -k container
