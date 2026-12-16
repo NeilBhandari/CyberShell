@@ -35,7 +35,7 @@ MANIFESTS = {
     "package-lock.json",
 }
 SECRET = re.compile(
-    r"""(?i)(?:\b[\w-]*(?:secret|password|api[_-]?key|token|private[_-]?key|credential)[\w-]*["']?\s*[:=]\s*["']?[^\s"',;]{4,}|(?:sk-|gh[pousr]_|github_pat_|AKIA)[A-Za-z0-9_-]{10,}|Bearer\s+\S+|://[^/\s]+:[^/\s]+@)"""
+    r"""(?i)(?:\b[\w-]*(?:secret|password|api[_-]?key|token|private[_-]?key|credential)[\w-]*["']?\s*[:=]\s*["']?[^\s"',;]{4,}|(?:sk-|xai-|glpat-|xox[baprs]-|gh[pousr]_|github_pat_|AKIA|ASIA)[A-Za-z0-9_-]{10,}|\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}|Bearer\s+\S+|\bBasic\s+[a-z0-9_+/=.-]{6,}|://[^/\s]+:[^/\s]+@)"""
 )
 
 
@@ -49,6 +49,9 @@ BLOCK_SECRET = re.compile(
     + SENSITIVE
     + r"""[\w-]*["']?\s*[:=]\s*(?:<<-?\s*["']?(\w+)|(@["'])|(\x22{3}|\x27{3}|\x60)|([|>][-+]?))"""
 )
+
+
+PEM_START = re.compile(r"-----BEGIN ([A-Z0-9 ]*PRIVATE KEY)-----")
 
 
 def redact(text):
@@ -69,7 +72,12 @@ def redact(text):
             continue
         xml = XML_SECRET.search(line)
         block = BLOCK_SECRET.search(line)
-        if xml:
+        pem = PEM_START.search(line)
+        if pem:
+            closer = "-----END " + pem[1] + "-----"
+            if closer not in line[pem.end() :]:
+                end = closer
+        elif xml:
             closer = "</" + xml[1] + ">"
             if not xml[0].endswith("/>") and closer not in line[xml.end() :]:
                 end = closer
@@ -84,7 +92,7 @@ def redact(text):
                 end = block[3]
         result.append(
             "[REDACTED]"
-            if xml or block or ENV_SECRET.search(line) or SECRET.search(line)
+            if pem or xml or block or ENV_SECRET.search(line) or SECRET.search(line)
             else line
         )
     return "\n".join(result)
@@ -146,6 +154,17 @@ def project_source(store, project, *, disk_hashes=None, historical=False):
                 )
             files[path] = edit["text"]
             hashes[path] = digest(edit["text"])
+    # Archived source and working copies may have been stored under older rules.
+    if project.get("github") or project.get("head"):
+        for path, source in files.items():
+            if redact(path) != path:
+                raise ValueError(
+                    "A stored filename contains sensitive text. Refresh the import."
+                )
+            safe = redact(source)
+            if safe != source:
+                files[path] = safe
+                summary.get("maskedChecks", {}).pop(path, None)
     return files, hashes, summary
 
 
@@ -200,6 +219,7 @@ def scan_entries(entries, *, disk_hashes=None, root=None, include_untracked=Fals
                 and p.suffix.lower() not in TYPES
             )
             or not re.fullmatch(r"[\w ./@+-]{1,230}", rel)
+            or redact(rel) != rel
             or re.search(
                 r"(?i)(secrets?|credentials?|auth\.json|private.key|service.account)",
                 name,

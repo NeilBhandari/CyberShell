@@ -36,6 +36,7 @@ class Reviewer:
                 findings=[
                     dict(
                         title="Boundary",
+                        explanation="The exact discount threshold is skipped.",
                         path="basket.py",
                         line=10,
                         severity="Medium",
@@ -104,7 +105,7 @@ def test_preserve_reproducer(db, monkeypatch, correct, expected):
 
     monkeypatch.setattr(engine, "run_tests", isolated)
     model = Reviewer()
-    parent = audit(db, model, tests=True)
+    parent = audit(db, model, tests=True, generatedTests=True)
     assert model.seen["Verification"]["tests"][0]["state"] == "Failed"
     with pytest.raises(ValueError, match="Repeat"):
         repair(db, parent, model, "Boundary")
@@ -403,7 +404,7 @@ def test_lost_test_code(db, monkeypatch):
             return super().invoke(role, context, config, stop)
 
     monkeypatch.setattr(engine, "run_tests", lambda *a: evidence({"test_a": "passed"}))
-    result = audit(db, Long(), tests=True)
+    result = audit(db, Long(), tests=True, generatedTests=True)
     assert result["state"] == "Inconclusive" and "test code" in str(
         result["limitations"]
     )
@@ -435,7 +436,7 @@ def test_partial_retry_preserves_evidence(db, monkeypatch):
 
     monkeypatch.setattr(engine, "run_tests", test)
     model = Retry()
-    run = audit(db, model, mode="Deep", tests=True, calls=3)
+    run = audit(db, model, mode="Deep", tests=True, generatedTests=True, calls=3)
     assert run["state"] == "Paused"
     run["settings"]["calls"] += 3
     final = engine.Engine(db, run, runtime=model).execute()

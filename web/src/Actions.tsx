@@ -239,6 +239,8 @@ export function FixAction({ r, f }: { r: Run; f: Finding }) {
               ? "Repeat project checks before and after in Docker"
               : "Run pytest before and after in Docker"}
             {r.tests.length > 0 && " · Required to repeat the original tests"}
+            {r.generatedTests &&
+              " · Includes any generated tests approved for this audit"}
             {!available && " · Image unavailable"}
           </label>
           <small>

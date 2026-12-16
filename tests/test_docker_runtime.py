@@ -13,6 +13,8 @@ from cybershell import tools
 def windows(monkeypatch, tmp_path):
     monkeypatch.setattr(docker, "WINDOWS", True)
     monkeypatch.setenv("SystemRoot", str(tmp_path))
+    monkeypatch.setenv("ProgramFiles", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     monkeypatch.delenv("CYBERSHELL_DOCKER_WSL", raising=False)
     monkeypatch.setattr(docker.shutil, "which", lambda name: None)
     exe = tmp_path / "System32" / "wsl.exe"
@@ -59,6 +61,10 @@ def test_wsl_detection_and_readiness(windows, monkeypatch):
         tail = args[len(prefix) :]
         if tail[0] == "--version":
             return result("Docker version 28")
+        if tail[0] == "context":
+            return result("unix:///var/run/docker.sock")
+        assert tail[:2] == ("--host", "unix:///var/run/docker.sock")
+        tail = tail[2:]
         if tail[0] == "version":
             return result("linux\n")
         assert tail[:2] == ("image", "inspect")
@@ -74,6 +80,8 @@ def test_engine_unavailable_separate_from_missing_images(monkeypatch):
     monkeypatch.setattr(docker, "command", lambda: (["docker"], "Local"))
 
     def stopped(*cmd):
+        if "context" in cmd:
+            return result("unix:///var/run/docker.sock")
         return result("Docker version 28") if "--version" in cmd else result("", 1)
 
     assert "unreachable" in docker.probe(stopped)["dockerStatus"]
@@ -99,9 +107,10 @@ def test_wsl_runs_and_cancels_in_selected_distribution(windows, monkeypatch):
         def kill(self):
             pass
 
-        def wait(self):
+        def wait(self, timeout):
             pass
 
+    monkeypatch.setattr(docker, "pin_local", lambda prefix, check: prefix)
     monkeypatch.setattr(tools.subprocess, "Popen", Process)
     monkeypatch.setattr(tools.subprocess, "run", lambda cmd, **kw: calls.append(cmd))
     with pytest.raises(InterruptedError):

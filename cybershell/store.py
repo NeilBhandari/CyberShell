@@ -4,6 +4,7 @@ import json
 import sqlite3
 import threading
 
+from .activity import Activity
 from .models import Settings
 
 
@@ -14,6 +15,7 @@ class Store:
         self.db.execute(
             "CREATE TABLE IF NOT EXISTS docs (kind TEXT,id TEXT,data TEXT, PRIMARY KEY(kind,id))"
         )
+        self.activity = Activity(self)
         for run in self.all("run"):
             if run["state"] in ("Running", "Queued"):
                 run.update(
@@ -23,6 +25,9 @@ class Store:
                     if task["state"] in ("Running", "Waiting"):
                         task["state"] = "Paused"
                 self.put("run", run["id"], run)
+                self.activity.record(
+                    "repair" if run.get("fix") else "run", "Paused", run=run["id"]
+                )
 
     def put(self, kind, key, value):
         with self.lock, self.db:

@@ -2,23 +2,22 @@
 
 import ast
 import time
-from typing import Literal
 
 from pydantic import Field
 
 from .issues import FINISHED
-from .models import Strict
+from .models import Approval, Strict
 from .snapshot import digest, redact
 
 
 class Save(Strict):
-    approved: Literal[True]
+    approved: Approval
     input: str = Field(min_length=1, max_length=300)
     expected: str = Field(min_length=1, max_length=300)
 
 
 class Remove(Strict):
-    confirm: Literal[True]
+    confirm: Approval
 
 
 def saved(db, project):
@@ -53,9 +52,16 @@ def keep(db, run, req):
     suites = saved(db, run["project"])
     if len(suites) >= 12 or any(v["id"] == key for v in suites):
         raise ValueError("Already saved or at the limit of 12 test files.")
+    verified = [
+        t
+        for t in run["tests"][:1]
+        if run.get("generatedTests") is True
+        and t.get("generatedDigest") == digest(source)
+        and t["state"] in {"Passed", "Failed"}
+    ]
     outcomes = [
         c["outcome"]
-        for t in run["tests"][:1]
+        for t in verified
         for c in t.get("cases", {}).values()
         if c["name"].startswith("test_cybershell_generated.py::")
     ]
@@ -65,7 +71,7 @@ def keep(db, run, req):
         approvedAt=time.time(),
         expectedCases=sorted(
             case_key(c)
-            for t in run["tests"][:1]
+            for t in verified
             for c in t.get("cases", {}).values()
             if c["name"].startswith("test_cybershell_generated.py::")
         ),

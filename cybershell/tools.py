@@ -6,6 +6,8 @@ import re
 import subprocess
 import tarfile
 import tempfile
+import threading
+import time
 import uuid
 
 from . import docker_runtime, javac
@@ -66,6 +68,56 @@ def trivy(data, files):
     return findings[:100]
 
 
+MAX_OUTPUT = 1_048_576
+WALL_SECONDS = 90
+
+
+def _exchange(proc, payload, stop):
+    """Drain both pipes concurrently. Never buffer more than one extra byte."""
+    deadline = time.monotonic() + WALL_SECONDS
+    output = []
+    done = threading.Event()
+    failed = threading.Event()
+
+    def write():
+        try:
+            with proc.stdin as stream:
+                stream.write(payload)
+        except BrokenPipeError:
+            # Docker can quit early when an image is absent.
+            pass
+        except OSError:
+            failed.set()
+
+    def read():
+        try:
+            with proc.stdout as stream:
+                output.append(stream.read(MAX_OUTPUT + 1))
+        except OSError:
+            failed.set()
+        finally:
+            done.set()
+
+    writer = threading.Thread(target=write, daemon=True)
+    reader = threading.Thread(target=read, daemon=True)
+    writer.start()
+    reader.start()
+    while True:
+        if stop():
+            raise InterruptedError("Test timeout or cancellation")
+        if time.monotonic() >= deadline:
+            raise TimeoutError("Docker exceeded the wall time limit.")
+        if not done.wait(0.1):
+            continue
+        if failed.is_set() or not output:
+            raise OSError("Docker communication failed.")
+        if len(output[0]) > MAX_OUTPUT:
+            raise OverflowError("Docker output exceeded 1 MiB.")
+        if proc.poll() is not None and not writer.is_alive():
+            return output[0]
+        time.sleep(0.02)
+
+
 def run_tests(files, generated, stop, *, web="off", java=False):
     isolated = java or web != "off"
     if isolated and generated or java and web != "off":
@@ -74,7 +126,7 @@ def run_tests(files, generated, stop, *, web="off", java=False):
         "javaDocker" if java else "webDocker" if isolated else "docker"
     ]
     try:
-        prefix, _ = docker_runtime.command()
+        prefix, _ = docker_runtime.local_command()
     except ValueError as exc:
         return {"state": "Unavailable", "summary": str(exc)}
     name = "cybershell-" + uuid.uuid4().hex
@@ -112,8 +164,26 @@ def run_tests(files, generated, stop, *, web="off", java=False):
                     summary="Generated test filename conflicts with a project test.",
                 )
             sources["test_cybershell_generated.py"] = generated
+        if len(sources) > 1013:
+            return dict(state="Inconclusive", summary="Runner file count exceeded.")
+        total = 0
         for path, source in sources.items():
+            if not re.fullmatch(r"[\w ./@+-]{1,230}", path) or any(
+                part in {"", ".", ".."} or part.startswith(".")
+                for part in path.split("/")
+            ):
+                return dict(state="Inconclusive", summary="Invalid runner file path.")
+            if "[REDACTED]" in source.splitlines() or redact(source) != source:
+                return dict(
+                    state="Inconclusive",
+                    summary="Runner inputs contain masked or sensitive text.",
+                )
             data = source.encode()
+            total += len(data)
+            if len(data) > 200_000 or total > 8_388_608:
+                return dict(
+                    state="Inconclusive", summary="Runner input exceeds the size limit."
+                )
             info = tarfile.TarInfo(path)
             info.size = len(data)
             tar.addfile(info, io.BytesIO(data))
@@ -131,7 +201,10 @@ def run_tests(files, generated, stop, *, web="off", java=False):
         "--security-opt=no-new-privileges",
         "--user=65534:65534",
         "--memory=640m" if isolated else "--memory=384m",
+        "--memory-swap=640m" if isolated else "--memory-swap=384m",
         "--cpus=1",
+        "--ulimit",
+        "nofile=512:512",
         "--pids-limit=64",
         "--ulimit",
         "fsize=1048576:1048576",
@@ -142,35 +215,47 @@ def run_tests(files, generated, stop, *, web="off", java=False):
         *([web] if web != "off" else []),
     ]
     with tempfile.TemporaryDirectory() as tmp:
-        proc = subprocess.Popen(
-            cmd,
-            cwd=tmp,
-            env=clean_env(),
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-        )
+        env = {k: v for k, v in clean_env().items() if k.upper() != "CODEX_HOME"}
         try:
-            payload = archive.getvalue()
-            while True:
-                if stop():
-                    raise InterruptedError("Test timeout or cancellation")
-                try:
-                    output, _ = proc.communicate(payload, timeout=0.5)
-                    break
-                except subprocess.TimeoutExpired:
-                    payload = None
+            proc = subprocess.Popen(
+                cmd,
+                cwd=tmp,
+                env=env,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+            )
+        except OSError:
+            return dict(
+                state="Unavailable", summary="Unable to start the Docker client."
+            )
+        finished = False
+        try:
+            if stop():
+                raise InterruptedError("Test timeout or cancellation")
+            output = _exchange(proc, archive.getvalue(), stop)
+            finished = True
+        except InterruptedError:
+            raise
+        except (OverflowError, TimeoutError) as exc:
+            return dict(state="Inconclusive", summary=str(exc))
+        except OSError:
+            return dict(state="Inconclusive", summary="Docker communication failed.")
         finally:
-            if proc.poll() is None:
-                proc.kill()
-                proc.wait()
-                subprocess.run(
-                    [*prefix, "rm", "-f", name],
-                    env=clean_env(),
-                    cwd=tmp,
-                    capture_output=True,
-                    timeout=10,
-                )
+            if not finished:
+                try:
+                    if proc.poll() is None:
+                        proc.kill()
+                        proc.wait(timeout=5)
+                finally:
+                    subprocess.run(
+                        [*prefix, "rm", "-f", name],
+                        env=env,
+                        cwd=tmp,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=10,
+                    )
     if isolated:
         if proc.returncode == 125:
             return dict(
@@ -189,7 +274,11 @@ def run_tests(files, generated, stop, *, web="off", java=False):
 
 
 def parse_tests(output, exit_code, generated=False):
-    log, _, payload = output.decode(errors="replace").rpartition("\nCYBERSHELL_CASES\n")
+    log, _, payload = (
+        output.decode(errors="replace")
+        .replace("\r\n", "\n")
+        .rpartition("\nCYBERSHELL_CASES\n")
+    )
     summary = redact(log[-1800:])
     try:
         items = json.loads(payload)

@@ -499,6 +499,13 @@ export function AuditView({
                   Save Python
                 </button>
               </div>
+              {r.generatedTests !== undefined && (
+                <small>
+                  {r.generatedTests
+                    ? "Execution authorized for this audit and its fix checks."
+                    : "Review only · CyberShell withheld these tests from Docker."}
+                </small>
+              )}
               <pre>{r.generated}</pre>
               <KeepTest run={r} />
             </section>

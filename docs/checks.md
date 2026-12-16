@@ -118,7 +118,17 @@ Open **Settings → Docker runners** to see the selected environment, engine sta
 
 ## Optional runners
 
-Build just the images you want from the root of a trusted CyberShell checkout. Every runner is opt-in.
+If you use [Docker Desktop on Windows](https://docs.docker.com/desktop/setup/install/windows-install/), start the Linux engine first. CyberShell looks for the Docker CLI on PATH and in the standard per-user and all-users installation folders. An explicit WSL selection takes precedence. Select a trusted local Docker context. Remote and TCP endpoints are refused.
+
+To build and verify all three images, activate the Python environment with the project requirements installed. From the root of your trusted CyberShell checkout run
+
+```bash
+python -m cybershell.setup_runners
+```
+
+This command sends only each recipe and the files it needs to the builder. The build can download base images and dependencies. It replaces the three local CyberShell image tags and runs the fixed Python, Java and web integration tests. No imported repository is involved. For Windows with Docker inside Ubuntu, set `$env:CYBERSHELL_DOCKER_WSL = "Ubuntu"` in the same PowerShell session first.
+
+To build individual images, choose the commands you need.
 
 ```bash
 docker build -t cybershell-py:2 runner
@@ -134,7 +144,7 @@ Refresh Settings and open **New audit**. Select the checks you need. The app nev
 
 **Node project tests** runs `node:test` files ending in `.test` or `.spec` plus `.js`, `.mjs`, `.cjs`, `.ts`, `.mts` or `.cts`. Use explicit imports and TypeScript that Node can strip. The image does not install packages from the project. Test identities include the path, parent suites and case name. Empty suites, only-skipped files and lost cases cannot prove that a fix worked. Jest, Vitest and Playwright projects still need their own test environments.
 
-**pytest** includes eligible Python source, newly generated cases and the saved tests you select. Saved files have separate names and never enter the selected repository. Approval covers the full displayed file. Input and expected result are human notes. A prior failing baseline is labeled separately from unverified code. Reruns check recorded case identities, including parameter hashes. Backup the database if you want to preserve these records.
+**pytest** includes eligible Python source and the saved tests you select. Masked Python files prevent the suite from running. The bundled orbit-api sample contains a masked file, so use the setup command above for a live check. Standard and Deep audits have a separate option to run newly generated pytest code before you see it. That option starts off and resets when you change repositories or modes. You can still review a draft and save it for a future run. A fix repeats the same authorized suite. Saved files have separate names and never enter the selected repository. Approval covers the full displayed file. Input and expected result are human notes. A prior failing baseline is labeled separately from unverified code. Reruns check recorded case identities, including parameter hashes. Backup the database if you want to preserve these records.
 
 ## CI
 

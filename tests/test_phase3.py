@@ -248,8 +248,10 @@ def test_reproducer_is_separate_and_must_run(client, monkeypatch):
     db = client.app.state.db
     run = db.all("run")[0]
     run["generated"] = "def test_limit(): assert 1+2==3"
+    run["generatedTests"] = True
     run["tests"] = [
         dict(
+            generatedDigest=digest(run["generated"]),
             state="Failed",
             cases={
                 "1": dict(

@@ -2,7 +2,6 @@
 
 import difflib
 from collections import Counter
-from typing import Literal
 
 from pydantic import Field
 
@@ -10,7 +9,7 @@ from . import issues, languages
 from .dependencies import pin_error, version_allowed
 from .engine import Engine, create, project_checks
 from .explanations import explanation
-from .models import Audit, Strict
+from .models import Approval, Audit, Strict
 from .runtime import Blocked
 from .snapshot import MANIFESTS, analyze, digest, project_source, redact
 from .tools import compare_tests
@@ -18,7 +17,7 @@ from .tools import compare_tests
 
 class FixRequest(Strict):
     settingsVersion: str
-    consent: Literal[True]
+    consent: Approval
     acknowledged: bool = False
     notes: str = Field(default="", max_length=1000)
     tests: bool = False
@@ -119,6 +118,13 @@ def start_fix(store, parent, issue, req):
         None,
     )
     run["settings"]["retries"] = 0
+    if (
+        "generatedTests" not in parent
+        and parent.get("generated")
+        and parent.get("tests")
+    ):
+        raise ValueError("Repeat the audit to review generated test permissions first.")
+    run["generatedTests"] = bool(req.tests and parent.get("generatedTests") is True)
     run["generated"] = parent.get("generated", "")
     run["retained"] = parent.get("retained", [])
     run["savedTests"] = parent.get("savedTests", [])

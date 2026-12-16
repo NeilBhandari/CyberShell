@@ -12,6 +12,7 @@ import httpx
 from . import catalog, cloud, docker_runtime, installations
 from .installations import clean_env
 from .models import MODEL_ID, ROLES, SCHEMAS, SKILLS, Review, SelfReview
+from .snapshot import redact
 
 
 class Blocked(Exception):
@@ -316,6 +317,12 @@ class Codex:
 
     def invoke(self, role, context, settings, stop):
         model, effort = settings.selection(role)
+        if any(
+            redact(s) != s for s in (model, effort, settings.profiles[role].guidance)
+        ):
+            raise Blocked(
+                "Remove possible credentials from the role settings before using this connection."
+            )
         deadline = time.monotonic() + settings.timeout
         connection = (
             cloud.resolve(service(settings.provider), inspect_storage=False)

@@ -97,6 +97,7 @@ class ControlledRuntime:
                 raise runtime.Blocked("Usage limit reached")
             issue = dict(
                 title="Question about price",
+                explanation="Check whether the amount is already in cents.",
                 path="cart.py",
                 line=2,
                 evidence="return cents",
@@ -104,7 +105,7 @@ class ControlledRuntime:
                 impact="Review needed",
                 fix="Review contract",
             )
-            return {"findings": [issue, {**issue, "line": 1000}]}, {}
+            return {"findings": [issue, {**issue, "line": 1000}], "pytest_code": ""}, {}
         assert role == "Verification"
         return {
             "decisions": [
@@ -216,6 +217,7 @@ def test_incremental_resume_does_not_switch_baseline(workspace, tmp_path):
 def test_isolation_has_no_host_fallback(monkeypatch):
     monkeypatch.delenv("CYBERSHELL_DOCKER_WSL", raising=False)
     monkeypatch.setattr(tools.docker_runtime.shutil, "which", lambda _: None)
+    monkeypatch.setattr(tools.docker_runtime, "desktop_cli", lambda: None)
     monkeypatch.setattr(
         tools.subprocess, "Popen", lambda *a, **kw: pytest.fail("Host process started")
     )

@@ -1,5 +1,6 @@
 """No model, Docker daemon, or repository scripts are needed for these policy tests."""
 
+import io
 import subprocess
 
 from cybershell import engine, tools
@@ -39,7 +40,12 @@ class PatchRuntime:
 def test_failed_regression_blocks_export(monkeypatch):
     db = Store(":memory:")
     db.put("project", "sample", dict(name="sample", path=str(SAMPLE)))
-    job = create(db, Audit(project="sample", consent=True, mode="Deep", tests=True))
+    job = create(
+        db,
+        Audit(
+            project="sample", consent=True, mode="Deep", tests=True, generatedTests=True
+        ),
+    )
 
     def isolated(files, generated, stop):
         assert "test_price" in generated
@@ -63,7 +69,9 @@ def test_failed_regression_blocks_export(monkeypatch):
 
 
 def test_docker_contract(monkeypatch):
-    monkeypatch.setattr(tools.docker_runtime, "command", lambda: (["docker"], "Local"))
+    monkeypatch.setattr(
+        tools.docker_runtime, "local_command", lambda: (["docker"], "Local")
+    )
 
     class FakeContainer:
         returncode = 0
@@ -80,14 +88,21 @@ def test_docker_contract(monkeypatch):
             )
             assert kwargs["stdin"] == subprocess.PIPE
 
-        def communicate(self, payload, timeout):
-            assert b"test_cybershell_generated.py" in payload
-            return (
-                b'1 passed in 0.4s\nCYBERSHELL_CASES\n{"test_cybershell_generated.py::test_example":"passed"}',
-                None,
+            assert "--memory-swap=384m" in cmd and "nofile=512:512" in cmd
+            assert "CODEX_HOME" not in kwargs["env"]
+
+            class Input(io.BytesIO):
+                def write(self, payload):
+                    self.received = payload
+                    return super().write(payload)
+
+            self.stdin = Input()
+            self.stdout = io.BytesIO(
+                b'1 passed in 0.4s\nCYBERSHELL_CASES\n{"test_cybershell_generated.py::test_example":"passed"}'
             )
 
         def poll(self):
+            assert b"test_cybershell_generated.py" in self.stdin.received
             return self.returncode
 
     monkeypatch.setattr(tools.subprocess, "Popen", FakeContainer)

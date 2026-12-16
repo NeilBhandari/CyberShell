@@ -10,7 +10,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import evidence, issues, languages, retained
+from . import evidence, issues, languages, policy, retained
 from .models import ROOT, SAMPLE, SPECIALISTS, Audit, Settings
 from .runtime import Blocked, Codex
 from .snapshot import (
@@ -47,11 +47,15 @@ def create(store, req: Audit, *, persist=True):
         raise ValueError("Benchmarks use the unchanged sample and fixed settings.")
     if req.mode != "Quick" and not req.consent:
         raise ValueError("Confirm sending bounded context to Codex.")
+    if req.generatedTests and (not req.tests or req.mode == "Quick"):
+        raise ValueError("Generated tests require a model review and isolated pytest.")
     if req.savedTests and not req.tests:
         raise ValueError("Saved tests require isolated pytest.")
     config = Settings() if req.benchmark else store.settings()
     if req.calls and not req.benchmark:
         config.calls = req.calls
+    if req.mode == "Solo" and not config.profiles["QA"].enabled:
+        raise ValueError("Enable QA before starting a solo audit.")
     if req.mode == "Solo":
         config.calls = 1
     run = dict(
@@ -138,7 +142,8 @@ def patches(findings, changes, files):
             or source.count(old) != 1
             or len(old) + len(new) > 5000
             or languages.suppresses_checks(path, new)
-            or redact(new) != new
+            or "[REDACTED]" in new
+            or redact(source.replace(old, new, 1)) != source.replace(old, new, 1)
         ):
             continue
         start = source[: source.index(old)].count("\n") + 1
@@ -310,6 +315,17 @@ class Engine:
             return task
 
     def invoke(self, name, role, parents, context, secondary=False):
+        action = "secondary" if secondary else "agent"
+        record = self.db.activity.record
+        try:
+            prepared = policy.prepare(self.r, self.cfg, role, context, secondary)
+        except Blocked:
+            record(action, "Denied", role=role, run=self.r["id"])
+            raise
+        if prepared != context and role != "Security":
+            record("filtered", "Withheld", role=role, run=self.r["id"])
+            self.event(role + " · withheld sensitive or instruction-like text")
+        context = prepared
         config = self.cfg
         if secondary:
             config = self.cfg.model_copy(
@@ -324,7 +340,7 @@ class Engine:
                     raise Blocked(
                         "Evidence changed since the previous model call. Start a fresh audit."
                     )
-                return self.r["results"][name]
+                return policy.response(role, context, self.r["results"][name])
             task["contextDigest"] = fingerprint
             task.update(model=config.selection(role)[0], provider=config.provider)
         for attempt in range(1 + self.cfg.retries):
@@ -363,6 +379,13 @@ class Engine:
                 self.event(name + " started · " + task["model"])
             started = time.monotonic()
             try:
+                record(
+                    action,
+                    "Started",
+                    role=role,
+                    provider=config.provider,
+                    run=self.r["id"],
+                )
                 result, usage = self.runtime.invoke(
                     role,
                     context,
@@ -374,6 +397,14 @@ class Engine:
                     ),
                 )
                 self.check()
+                result = policy.response(role, context, result)
+                record(
+                    action,
+                    "Completed",
+                    role=role,
+                    provider=config.provider,
+                    run=self.r["id"],
+                )
                 with self.lock:
                     self.r["usage"].append(
                         {
@@ -392,6 +423,13 @@ class Engine:
                     self.event(name + " completed")
                 return result
             except Exception as exc:
+                record(
+                    action,
+                    "Cancelled" if self.cancel.is_set() else "Failed",
+                    role=role,
+                    provider=config.provider,
+                    run=self.r["id"],
+                )
                 with self.lock:
                     task.update(
                         state="Paused", seconds=round(time.monotonic() - started, 2)
@@ -412,6 +450,8 @@ class Engine:
         self.start = time.monotonic()
         self.elapsed = r["duration"]
         r.update(state="Running", error="", limitations=[], inconclusive=False)
+        kind = "repair" if r.get("fix") else "run"
+        self.db.activity.record(kind, "Started", run=r["id"])
         self.event("Audit started" if not r["tasks"] else "Audit resumed")
         try:
             self.pipeline()
@@ -445,6 +485,7 @@ class Engine:
                 if t["state"] in ("Running", "Waiting"):
                     t["state"] = r["state"]
             self.event(r["state"] + " " + r["error"])
+        self.db.activity.record(kind, r["state"], run=r["id"])
         return r
 
     def pipeline(self):
@@ -661,6 +702,9 @@ class Engine:
             ]
             sources, ranges = context_windows(files, "Remediation", eligible[:12])
             eligible = [i for i in eligible[:12] if visible(i, ranges)]
+            eligible_paths = {f["path"] for f in eligible}
+            sources = {p: s for p, s in sources.items() if p in eligible_paths}
+            ranges = {p: s for p, s in ranges.items() if p in eligible_paths}
             if sources and eligible:
                 out = self.invoke(
                     "Remediation",
@@ -709,11 +753,14 @@ class Engine:
     def test(self, name, files, last):
         java = self.r.get("javaCheck", False)
         web = self.r.get("webCheck", "off")
+        if not self.r["executeTests"]:
+            raise Blocked("Docker checks were not approved for this run.")
+        generated = self.r["generated"] if self.r.get("generatedTests") is True else ""
         files = retained.inject(files, self.r.get("retained", []))
         evidence = digest(
             json.dumps(
                 [
-                    self.r["generated"],
+                    generated,
                     {
                         p: digest(s)
                         for p, s in files.items()
@@ -749,22 +796,49 @@ class Engine:
         def stop():
             return self.cancel.is_set() or time.monotonic() - start > self.cfg.timeout
 
+        def isolated(kind, code="", **options):
+            record = self.db.activity.record
+            record(kind, "Started", run=self.r["id"])
+            try:
+                result = run_tests(files, code, stop, **options)
+            except Exception:
+                record(
+                    kind,
+                    "Cancelled" if self.cancel.is_set() else "Failed",
+                    run=self.r["id"],
+                )
+                raise
+            record(kind, result["state"], run=self.r["id"])
+            return result
+
         outputs = []
         if self.r.get("executePython", True):
-            py = run_tests(files, self.r["generated"], stop)
+            if self.r["generated"]:
+                self.db.activity.record(
+                    "generated",
+                    "Allowed" if generated else "Withheld",
+                    run=self.r["id"],
+                )
+            py = isolated("python", generated)
             outputs.append(retained.validate(py, self.r.get("retained", [])))
         if java:
-            result = run_tests(files, "", stop, java=True)
+            result = isolated("java", java=True)
             self.r.setdefault("tools", {}).update(result.get("versions", {}))
             outputs.append(result)
         if web != "off":
-            result = run_tests(files, "", stop, web=web)
+            result = isolated("web", web=web)
             self.r.setdefault("tools", {}).update(result.get("versions", {}))
             outputs.append(result)
         output = combined(outputs)
         if output["state"] in ("Unavailable", "Inconclusive"):
             self.limit(name + " lacks test evidence.", inconclusive=True)
         t.update(state=output["state"], seconds=round(time.monotonic() - start, 2))
+        if (
+            generated
+            and self.r.get("executePython", True)
+            and output["state"] in {"Passed", "Failed"}
+        ):
+            output["generatedDigest"] = digest(generated)
         self.r["tests"].append({"name": name, "suiteDigest": evidence, **output})
         self.event(name + " · " + output["state"])
         return output
@@ -858,6 +932,8 @@ class Engine:
                 files,
                 windows[role],
             )
+        if r["generated"] and not r.get("generatedTests"):
+            self.event("Generated tests saved for review · execution withheld")
         last = roles or parents
         if r["executeTests"] and (
             project_checks(r) or any(p.endswith(".py") for p in full)
@@ -869,6 +945,9 @@ class Engine:
                 files, "Verification", r["findings"][:24]
             )
             findings = [f for f in r["findings"][:24] if visible(f, ranges)]
+            paths = {f["path"] for f in findings}
+            snippets = {p: s for p, s in snippets.items() if p in paths}
+            ranges = {p: s for p, s in ranges.items() if p in paths}
             evidence = [
                 dict(
                     state=t["state"],
@@ -987,41 +1066,40 @@ class Engine:
                 ),
             )
         code = result.get("pytest_code", "")
-        if (
-            role in ("QA", "Performance")
-            and code
-            and (len(code) > 6000 or "[REDACTED]" in code)
-        ):
-            self.limit(
-                role + " produced oversized or masked test code. It was withheld.",
-                inconclusive=self.r["executeTests"],
+        if role not in ("QA", "Performance") or not code:
+            return
+
+        def discard(reason):
+            self.db.activity.record(
+                "generated", "Withheld", run=self.r["id"], role=role
             )
-        elif role in ("QA", "Performance") and code:
-            try:
-                tree = ast.parse(code)
-                names = {
-                    node.name
-                    for node in tree.body
-                    if isinstance(
-                        node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
-                    )
-                }
-                if names.intersection(
-                    getattr(node, "name", None)
-                    for node in ast.parse(self.r["generated"]).body
-                ):
-                    self.limit(
-                        role + " generated duplicate test definitions.",
-                        inconclusive=self.r["executeTests"],
-                    )
-                else:
-                    self.r["generated"] += "\n" + code
-            except SyntaxError:
-                self.limit(
-                    role + " produced invalid test code.",
-                    inconclusive=self.r["executeTests"],
+            message = role + " produced " + reason + ". It was withheld."
+            if self.r.get("generatedTests"):
+                self.limit(message, inconclusive=True)
+            self.event(message)
+
+        if len(code) > 6000 or "[REDACTED]" in code or policy.filtered(code) != code:
+            discard("oversized, instruction-like or masked test code")
+            return
+        try:
+            tree = ast.parse(code)
+            names = [
+                node.name
+                for node in tree.body
+                if isinstance(
+                    node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
                 )
-                self.event(role + " generated invalid Python · discarded")
+            ]
+            prior = {
+                getattr(node, "name", None)
+                for node in ast.parse(self.r["generated"]).body
+            }
+            if len(set(names)) != len(names) or prior.intersection(names):
+                discard("duplicate test definitions")
+            else:
+                self.r["generated"] += "\n" + code
+        except (SyntaxError, ValueError, RecursionError, OverflowError):
+            discard("invalid test code")
 
 
 def sanitize(value):

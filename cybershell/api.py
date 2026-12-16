@@ -12,7 +12,8 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import (
     JSONResponse,
     PlainTextResponse,
@@ -23,6 +24,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import Field
 
 from . import (
+    activity,
     cloud,
     compare,
     delivery,
@@ -32,6 +34,7 @@ from . import (
     issues,
     languages,
     local_changes,
+    policy,
     retained,
     storage,
     vault,
@@ -40,7 +43,17 @@ from .engine import Engine, create, identifier
 from .explanations import explanation
 from .fixes import FixEngine, FixRequest, is_dependency, promote, size, start_fix
 from .languages import language
-from .models import ROOT, SAMPLE, Audit, Cloud, Connection, Provider, Settings, Strict
+from .models import (
+    ROOT,
+    SAMPLE,
+    Approval,
+    Audit,
+    Cloud,
+    Connection,
+    Provider,
+    Settings,
+    Strict,
+)
 from .runtime import (
     Blocked,
     Codex,
@@ -50,7 +63,7 @@ from .runtime import (
     status,
     validate,
 )
-from .snapshot import digest, project_source, repository, scope_id, snapshot
+from .snapshot import digest, project_source, redact, repository, scope_id, snapshot
 from .store import Store
 from .tools import trivy
 
@@ -58,12 +71,12 @@ from .tools import trivy
 class ApplyLocal(Strict):
     head: str = Field(min_length=1, max_length=64)
     review: str = Field(pattern="^[a-f0-9]{64}$")
-    confirm: Literal[True]
+    confirm: Approval
 
 
 class UndoLocal(Strict):
     backup: str = Field(min_length=1, max_length=64)
-    confirm: Literal[True]
+    confirm: Approval
 
 
 class CliChoice(Strict):
@@ -78,22 +91,22 @@ class ModelTest(Connection):
 class Import(Strict):
     includeUntracked: bool = False
     path: str = Field(min_length=1, max_length=1000)
-    authorized: Literal[True]
+    authorized: Approval
 
 
 class PRReview(Strict):
     url: str = Field(max_length=250)
-    authorized: Literal[True]
+    authorized: Approval
 
 
 class PostReview(Strict):
     confirm: str = Field(max_length=160)
-    approved: Literal[True]
+    approved: Approval
 
 
 class GitHubImport(Strict):
     url: str = Field(min_length=1, max_length=256)
-    authorized: Literal[True]
+    authorized: Approval
 
 
 class Decision(Strict):
@@ -165,6 +178,7 @@ def workspace_runs(runs, records, focus="", history=-1):
                 "javaCheck",
                 "webCheck",
                 "executePython",
+                "generatedTests",
                 "metrics",
                 "usage",
             )
@@ -351,6 +365,32 @@ def application(path=None):
     def db():
         return app.state.db
 
+    @app.exception_handler(RequestValidationError)
+    async def invalid_input(request, exc):
+        # FastAPI's default response can echo sensitive input values.
+        return JSONResponse(
+            {"detail": "Invalid request. Check the selected fields and approvals."}, 422
+        )
+
+    def log_request(request, status):
+        endpoint = getattr(request.scope.get("endpoint"), "__name__", "")
+        if endpoint not in activity.ACTIONS:
+            return
+        action = getattr(request.state, "activity", endpoint)
+        args = request.path_params
+        run = getattr(request.state, "audit", "")
+        if not run and request.url.path.startswith("/api/audits/") and status < 400:
+            run = args.get("key", "")
+        outcome = (
+            "Failed" if status >= 500 else "Denied" if status >= 400 else "Completed"
+        )
+        db().activity.record(
+            action,
+            outcome,
+            run=run,
+            provider=getattr(request.state, "provider", args.get("provider", "")),
+        )
+
     @app.middleware("http")
     async def local(request: Request, call_next):
         host = request.headers.get("host", "")
@@ -367,7 +407,12 @@ def application(path=None):
                 or int(request.headers["content-length"]) > 2_000_000
             ):
                 return JSONResponse({"detail": "Request too large"}, 413)
-        response = await call_next(request)
+        try:
+            response = await call_next(request)
+        except Exception:
+            log_request(request, 500)
+            raise
+        log_request(request, response.status_code)
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
         )
@@ -467,6 +512,25 @@ def application(path=None):
                     else "Cannot read the original source.",
                 ) from exc
 
+    @app.get("/api/activity")
+    def recent_activity(
+        before: int = Query(default=0, ge=0, le=2**63 - 1),
+        limit: int = Query(default=25, ge=1, le=activity.LIMIT),
+    ):
+        settings = db().settings()
+        return {
+            **db().activity.recent(before, limit),
+            "roles": [
+                dict(
+                    role=role,
+                    enabled=settings.profiles[role].enabled,
+                    reads=reads,
+                    output=output,
+                )
+                for role, (reads, output) in policy.PERMISSIONS.items()
+            ],
+        }
+
     @app.get("/api/storage")
     def inventory():
         return storage.summary(db())
@@ -528,6 +592,13 @@ def application(path=None):
                         "forget",
                     }:
                         raise ValueError()
+                    request.state.activity = (
+                        "key_forget"
+                        if body.get("forget")
+                        else "key_save"
+                        if body.get("persist")
+                        else "key_session"
+                    )
                     cloud.set_key(
                         provider,
                         body["key"],
@@ -589,7 +660,10 @@ def application(path=None):
         return model_options(status(provider, cli=selected_cli(provider, db())), db())
 
     @app.post("/api/runtime/test")
-    def test_model(req: ModelTest):
+    def test_model(req: ModelTest, request: Request):
+        request.state.provider = req.provider
+        if any(redact(s) != s for s in (req.model, req.effort)):
+            raise HTTPException(400, "Use the API key field for credentials.")
         config = Settings(**req.model_dump(exclude={"manual"}))
         with lock:
             generation = credential_versions.get(req.provider, 0)
@@ -639,6 +713,16 @@ def application(path=None):
 
     @app.post("/api/settings")
     def save(value: Settings):
+        fields = [value.model, value.effort]
+        if value.secondary:
+            fields.extend([value.secondary.model, value.secondary.effort])
+        for profile in value.profiles.values():
+            fields.extend([profile.guidance, profile.model, profile.effort])
+        if any(redact(s) != s for s in fields):
+            raise HTTPException(
+                400,
+                "Remove possible credentials from model settings. Use the API key field.",
+            )
         previous = db().settings()
         if value.secondary and value.secondary != previous.secondary:
             try:
@@ -774,6 +858,10 @@ def application(path=None):
             files, hashes, summary = project_source(db(), lookup("project", key))
             return dict(
                 paths=sorted(files),
+                maskedPython=any(
+                    p.endswith(".py") and "[REDACTED]" in s.splitlines()
+                    for p, s in files.items()
+                ),
                 saved=[
                     {k: v for k, v in s.items() if k != "source"}
                     for s in retained.saved(db(), key)
@@ -970,14 +1058,16 @@ def application(path=None):
                 ) from exc
 
     @app.post("/api/audits/{key}/fix/{issue}")
-    def fix(key: str, issue: str, req: FixRequest):
+    def fix(key: str, issue: str, req: FixRequest, request: Request):
         with lock:
             if active or req.settingsVersion != version(db().settings()):
                 raise HTTPException(
                     409, "Wait for active work or refresh your settings."
                 )
             try:
-                return launch(start_fix(db(), lookup("run", key), issue, req))
+                run = start_fix(db(), lookup("run", key), issue, req)
+                request.state.audit = run["id"]
+                return launch(run)
             except (ValueError, OSError) as exc:
                 raise HTTPException(
                     409,
@@ -987,7 +1077,7 @@ def application(path=None):
                 ) from exc
 
     @app.post("/api/audits")
-    def start(req: Audit):
+    def start(req: Audit, request: Request):
         with lock:
             if active:
                 raise HTTPException(409, "Wait for the active audit or cancel it.")
@@ -1017,7 +1107,9 @@ def application(path=None):
                         "The provider, settings or repository changed. Reload and review the audit again.",
                     )
             try:
-                return launch(create(db(), req))
+                run = create(db(), req)
+                request.state.audit = run["id"]
+                return launch(run)
             except ValueError as exc:
                 raise HTTPException(400, str(exc)) from exc
 
@@ -1056,7 +1148,10 @@ def application(path=None):
         return {"id": key}
 
     @app.post("/api/audits/{key}/patch/{issue}")
-    def decide(key: str, issue: str, decision: Decision):
+    def decide(key: str, issue: str, decision: Decision, request: Request):
+        request.state.activity = (
+            "approve_patch" if decision.state == "Approved" else "reject_patch"
+        )
         with lock:
             r = lookup("run", key)
             patch = next((p for p in r["patches"] if p["id"] == issue), None)

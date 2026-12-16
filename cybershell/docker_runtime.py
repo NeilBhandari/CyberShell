@@ -4,7 +4,10 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
+
+from .installations import clean_env
 
 IMAGES = {
     "docker": "cybershell-py:2",
@@ -13,6 +16,21 @@ IMAGES = {
 }
 DISTRO = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
 WINDOWS = os.name == "nt"
+
+
+def desktop_cli():
+    """New Desktop installations may not be on the running server's PATH yet."""
+    if WINDOWS:
+        for var, folder in (
+            ("USERPROFILE", "AppData/Local/Programs/DockerDesktop"),
+            ("ProgramFiles", "Docker/Docker"),
+        ):
+            root = os.environ.get(var)
+            if root and Path(root).is_absolute():
+                binary = Path(root) / folder / "resources/bin/docker.exe"
+                if binary.is_file():
+                    return str(binary)
+    return None
 
 
 def command():
@@ -32,7 +50,7 @@ def command():
             "--exec",
             "docker",
         ], "WSL · " + distro
-    native = shutil.which("docker")
+    native = shutil.which("docker") or desktop_cli()
     if not native:
         if WINDOWS:
             raise ValueError(
@@ -40,6 +58,43 @@ def command():
             )
         raise ValueError("Docker CLI not found on the server PATH.")
     return [native], "Windows" if WINDOWS else "Local"
+
+
+def pin_local(prefix, check):
+    """Validate the selected endpoint, then pin that exact socket on each CLI call."""
+    inspect = check(
+        *prefix, "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"
+    )
+    address = inspect.stdout.strip()
+    if inspect.returncode or not re.fullmatch(
+        r"(?:unix:///(?!/)[^\\\x00-\x1f]+|npipe:////\./pipe/[a-zA-Z0-9_.-]+)", address
+    ):
+        raise ValueError(
+            "Select a local Docker context with a Unix socket or a Windows named pipe."
+        )
+    return [*prefix, "--host", address]
+
+
+def local_command():
+    prefix, label = command()
+    with tempfile.TemporaryDirectory() as tmp:
+
+        def check(*args):
+            return subprocess.run(
+                args,
+                cwd=tmp,
+                env=clean_env(),
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                encoding="utf8",
+                errors="replace",
+                timeout=10,
+            )
+
+        try:
+            return pin_local(prefix, check), label
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise ValueError("Could not check the selected Docker context.") from exc
 
 
 def probe(check):
@@ -56,6 +111,7 @@ def probe(check):
                 + ". Check access and the selected installation."
             )
             return state
+        prefix = pin_local(prefix, check)
         server = check(*prefix, "version", "--format", "{{.Server.Os}}")
         if server.returncode:
             state["dockerStatus"] = (

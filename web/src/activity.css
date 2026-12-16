@@ -1,0 +1,71 @@
+.activity h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.activity h3 svg {
+  color: var(--accent);
+  width: 19px;
+}
+.activity button[aria-expanded="true"] {
+  color: #d0bfff;
+  background: #2a233f;
+  border-color: #594584;
+}
+.activity-list {
+  font-size: 13px;
+}
+.activity-list[aria-live] {
+  max-height: 390px;
+  overflow: auto;
+}
+.activity-line,
+.permission-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 112px;
+  gap: 12px;
+  align-items: center;
+  border-top: 1px solid var(--border);
+  padding: 13px 6px;
+  overflow-wrap: anywhere;
+}
+.permission-line {
+  grid-template-columns: 1fr 1.55fr 1.75fr;
+}
+.permission-line .tag {
+  margin-left: 6px;
+}
+.activity-line small {
+  display: block;
+  margin-top: 3px;
+}
+.activity-line time {
+  font-size: 12px;
+  color: var(--muted);
+}
+.activity-line .badge {
+  justify-self: end;
+}
+.activity-line .Denied,
+.activity-line .Withheld {
+  color: #f4bc75;
+}
+.activity-line .Allowed {
+  color: #58dab1;
+}
+@media (max-width: 850px) {
+  .permission-line {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .activity-line {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+  .activity-line time {
+    grid-area: 2 / 1 / 3 / 3;
+  }
+  .activity-line .badge {
+    grid-area: 1 / 2;
+  }
+}

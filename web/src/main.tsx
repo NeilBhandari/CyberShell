@@ -7,6 +7,7 @@ import {
 import { ModelFields, UsageModels, listed } from "./ModelFields";
 import { Workspace, ExportButton } from "./Actions";
 import { destination, paid } from "./api";
+import { Activity } from "./Activity";
 import { CliVersions } from "./CliVersions";
 import { ConnectionPanel, SecondReviewer } from "./ConnectionPanel";
 import { providerNames } from "./api";
@@ -104,6 +105,7 @@ function App() {
     [budget, limit] = useState(7),
     [incremental, inc] = useState(false),
     [tests, test] = useState(false),
+    [generatedTests, allowGenerated] = useState(false),
     [javaCheck, setJava] = useState(false),
     [webCheck, setWeb] = useState("off"),
     [savedTests, setSaved] = useState<string[]>([]),
@@ -116,6 +118,7 @@ function App() {
     [path, setPath] = useState("");
   useEffect(() => {
     agree(false);
+    allowGenerated(false);
   }, [
     data?.settingsVersion,
     data?.projects.find((p) => p.id === project)?.head,
@@ -123,6 +126,7 @@ function App() {
   ]);
   useEffect(() => {
     setScope(undefined);
+    allowGenerated(false);
     setSaved([]);
     setWeb("off");
     setJava(false);
@@ -373,6 +377,7 @@ function App() {
               calls: budget,
               incremental,
               tests,
+              generatedTests: tests && mode !== "Quick" && generatedTests,
               savedTests: tests ? savedTests : [],
               webCheck,
               javaCheck,
@@ -1021,6 +1026,7 @@ function App() {
                 >
                   {fields()}
                 </ConnectionPanel>
+                <Activity version={data.settingsVersion} />
                 <Storage />
                 <CliVersions refresh={() => ping((v) => v + 1)} />
                 <SecondReviewer
@@ -1033,6 +1039,9 @@ function App() {
                 <section className="card pad stack">
                   <div className="row wrap">
                     <h3>Docker runners</h3>
+                    <button onClick={() => ping((v) => v + 1)}>
+                      Recheck Docker
+                    </button>
                     {health?.dockerTarget && (
                       <small>{health.dockerTarget}</small>
                     )}
@@ -1054,6 +1063,20 @@ function App() {
                       </small>
                     </div>
                   )}
+                  <details className="scope-panel">
+                    <summary>Set up and test all three runners</summary>
+                    <p>
+                      Start a local Linux engine in Docker Desktop or your
+                      chosen WSL distribution. From the CyberShell folder with
+                      its Python environment active, run
+                    </p>
+                    <code>python -m cybershell.setup_runners</code>
+                    <p>
+                      This downloads build dependencies, builds the images and
+                      runs three small examples. Recheck Docker when the tests
+                      finish.
+                    </p>
+                  </details>
                 </section>
                 <section className="card pad stack">
                   <h3>Execution budgets</h3>
@@ -1263,6 +1286,7 @@ function App() {
                       className={m === mode ? "selected" : ""}
                       onClick={() => {
                         select(m);
+                        allowGenerated(false);
                         agree(false);
                       }}
                     >
@@ -1307,10 +1331,11 @@ function App() {
                 <label className="check">
                   <input
                     type="checkbox"
-                    disabled={!health?.docker}
+                    disabled={!health?.docker || scope?.maskedPython}
                     checked={tests}
                     onChange={(e) => {
                       test(e.target.checked);
+                      allowGenerated(false);
                       setSaved([]);
                       agree(false);
                     }}
@@ -1320,6 +1345,32 @@ function App() {
                     ? ""
                     : "· Image unavailable"}
                 </label>
+                {scope?.maskedPython && (
+                  <small>
+                    Pytest is unavailable because a Python file contains masked
+                    lines. Choose a scope without masked Python files to run it.
+                  </small>
+                )}
+                {tests && mode !== "Quick" && (
+                  <div className="scope-panel generated-approval">
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={generatedTests}
+                        onChange={(e) => {
+                          allowGenerated(e.target.checked);
+                          agree(false);
+                        }}
+                      />
+                      Also run newly generated tests in Docker
+                    </label>
+                    <small>
+                      {generatedTests
+                        ? "Applies to this audit and its fix checks. The model’s pytest code will run before you see it."
+                        : "You can inspect generated tests in the report and save them for a later run."}
+                    </small>
+                  </div>
+                )}
                 {health?.dockerStatus && !health.dockerConnected && (
                   <small>{health.dockerStatus}</small>
                 )}
@@ -1376,8 +1427,12 @@ function App() {
                     )}
                     {tests && (
                       <p>
-                        Docker receives all eligible Python files and generated
-                        tests, including on incremental runs.
+                        Docker receives eligible Python files and selected saved
+                        tests
+                        {generatedTests && mode !== "Quick"
+                          ? ", plus newly generated tests"
+                          : ""}
+                        , including on incremental runs.
                       </p>
                     )}
                     <ScopeFiles key={scope.scope} scope={scope} />
@@ -1412,6 +1467,7 @@ function App() {
                     !!running ||
                     !current ||
                     !scope ||
+                    (tests && scope.maskedPython) ||
                     (mode !== "Quick" &&
                       (!consent || (!!settings.secondary && budget < 3)))
                   }

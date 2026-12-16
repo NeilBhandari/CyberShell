@@ -132,6 +132,7 @@ export type SavedTest = {
   approvedAt: number;
 };
 export type Scope = {
+  maskedPython?: boolean;
   ruleMenu?: Record<string, { paths: string[]; rules: string[] }>;
   saved?: Omit<SavedTest, "source">[];
   coverage?: Record<string, string>;
@@ -152,6 +153,7 @@ export type Run = {
   webCheck?: string;
   javaCheck?: boolean;
   executePython?: boolean;
+  generatedTests?: boolean;
   openCount?: number;
   id: string;
   name: string;

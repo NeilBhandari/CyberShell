@@ -1,7 +1,7 @@
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
 ROOT = Path(__file__).resolve().parent.parent
 LUNA = "gpt-6-luna"
@@ -20,7 +20,16 @@ SKILLS = ROOT / "skills"
 
 
 class Strict(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+def explicit(value):
+    if value is not True:
+        raise ValueError("Explicit approval is required.")
+    return value
+
+
+Approval = Annotated[Literal[True], BeforeValidator(explicit)]
 
 
 Cloud = Literal["anthropic", "openrouter", "xai"]
@@ -79,6 +88,7 @@ class Audit(Strict):
     incremental: bool = False
     calls: int | None = Field(default=None, ge=1, le=24)
     tests: bool = False
+    generatedTests: bool = False
     savedTests: list[str] = Field(default_factory=list, max_length=12)
     javaCheck: bool = False
     webCheck: Literal["off", "types", "tests", "both"] = "off"
