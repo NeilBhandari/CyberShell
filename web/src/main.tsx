@@ -83,7 +83,7 @@ const descriptions: Record<string, string> = {
   Overview: "Monitor your repositories, audits, and agent activity.",
   Repositories: "Browse source code, run audits, and import Trivy reports.",
   Audits: "Review past runs or follow an audit in progress.",
-  Findings: "Explore observations from every audit, including rejected claims.",
+  Findings: "Review active findings from the latest audit of each repository.",
   Agents: "Customize the instructions and model for each role.",
   Settings: "Connect models and set execution limits for future audits.",
   Benchmarks: "Compare detection on the same four-file sample repository.",
@@ -154,7 +154,7 @@ function App() {
     const parameters = new URLSearchParams({ compact: "true" });
     if (/^[a-f0-9]{12}$/.test(view.split("/")[0]))
       parameters.set("focus", view.split("/")[0]);
-    if (view === "Findings" || view.startsWith("History/"))
+    if (view.startsWith("History/"))
       parameters.set(
         "history",
         String(Math.max(0, parseInt(view.split("/")[1]) || 0)),
@@ -513,7 +513,7 @@ function App() {
               go(
                 pageNumber === 1
                   ? view === "History"
-                    ? "Findings"
+                    ? "History/0"
                     : view
                   : view + "/" + (pageNumber - 1),
               )
@@ -817,13 +817,7 @@ function App() {
                       className="card stat"
                       key={label}
                       onClick={() =>
-                        go(
-                          label === "Verified"
-                            ? "Findings/Verified"
-                            : label === "Latest findings"
-                              ? "Findings/Latest"
-                              : target,
-                        )
+                        go(label === "Verified" ? "Findings/Verified" : target)
                       }
                     >
                       <div>
@@ -948,46 +942,37 @@ function App() {
                 {historyPage("Audits")}
               </>
             ) : page === "Findings" ? (
-              route.startsWith("Findings/") ? (
+              route.startsWith("History/") ? (
                 <>
-                  <div className="row">
-                    <small>
-                      Latest finished audit per repository ·{" "}
-                      {route.endsWith("Verified")
-                        ? "Verified only"
-                        : "Includes deferred decisions"}
-                    </small>
-                    <button onClick={() => go("Findings")}>Full history</button>
-                  </div>
-                  <Findings
-                    runs={latest.map((r) => ({
-                      ...r,
-                      findings: (route.endsWith("Verified")
-                        ? active(r)
-                        : r.findings.filter(
-                            (f) => !["Fixed", "Rejected"].includes(f.status),
-                          )
-                      ).filter(
-                        (f) =>
-                          !route.endsWith("Verified") ||
-                          f.status === "Verified",
-                      ),
-                    }))}
-                  />
-                </>
-              ) : (
-                <>
-                  <div className="row">
+                  <div className="row wrap">
                     <small>
                       Full history · Includes past audits and fix reviews
                     </small>
-                    <button onClick={() => go("Findings/Latest")}>
+                    <button onClick={() => go("Findings")}>
                       Show latest findings
                     </button>
                   </div>
                   {historyPage("History")}
                   <Findings
+                    key={route}
                     runs={runs.slice(pageNumber * 15, (pageNumber + 1) * 15)}
+                    scope="history"
+                  />
+                </>
+              ) : (
+                <>
+                  <div className="row wrap">
+                    <small>Latest finished audit per repository</small>
+                    <button onClick={() => go("History/0")}>
+                      Full history
+                    </button>
+                  </div>
+                  <Findings
+                    key={route}
+                    runs={latest}
+                    scope={
+                      route === "Findings/Verified" ? "verified" : "latest"
+                    }
                   />
                 </>
               )

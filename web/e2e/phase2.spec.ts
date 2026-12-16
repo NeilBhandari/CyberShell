@@ -32,6 +32,10 @@ test("assign, dismiss and reopen a finding through the local database", async ({
   await dialog.getByLabel("Reopen after").selectOption("7");
   await save();
   await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Full history" }),
+  ).toBeVisible();
+  await expect(item).toHaveCount(0);
   await page.getByLabel("Review status").selectOption("Dismissed");
   await expect(item.locator("summary")).toContainText("Dismissed");
   await item.locator("summary").click();

@@ -14,12 +14,28 @@ import {
   type StreamStatus,
 } from "./Monitor";
 import { Badge, levels } from "./components";
-export function Findings({ runs, focus }: { runs: Run[]; focus?: string }) {
+export function Findings({
+  runs,
+  focus,
+  scope,
+}: {
+  runs: Run[];
+  focus?: string;
+  scope?: "latest" | "verified" | "history";
+}) {
   const [q, setQ] = useState(focus || ""),
     [level, setLevel] = useState(""),
     [disposition, filter] = useState("");
   const rows = runs
-    .flatMap((r) => r.findings.map((f) => ({ r, f })))
+    .flatMap((r) => {
+      const items =
+        scope === "verified"
+          ? active(r).filter((f) => f.status === "Verified")
+          : scope === "latest" && !disposition
+            ? active(r)
+            : r.findings;
+      return items.map((f) => ({ r, f }));
+    })
     .filter(
       ({ r, f }) =>
         (!level || f.severity === level) &&
@@ -69,7 +85,9 @@ export function Findings({ runs, focus }: { runs: Run[]; focus?: string }) {
           value={disposition}
           onChange={(e) => filter(e.target.value)}
         >
-          <option value="">All decisions</option>
+          <option value="">
+            {scope === "latest" ? "Active findings" : "All decisions"}
+          </option>
           {[
             "Open",
             "Acknowledged",
@@ -82,6 +100,20 @@ export function Findings({ runs, focus }: { runs: Run[]; focus?: string }) {
           ))}
         </select>
       </div>
+      {scope && (
+        <small role="status">
+          {rows.length}{" "}
+          {scope === "history"
+            ? "historical"
+            : scope === "verified"
+              ? "verified"
+              : disposition
+                ? "matching"
+                : "active"}{" "}
+          {rows.length === 1 ? "finding" : "findings"}
+          {scope === "history" ? " on this page" : ""}
+        </small>
+      )}
       {!rows.length && <p className="empty">No matching findings.</p>}
       {rows.map(({ r, f }) => (
         <details

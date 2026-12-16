@@ -33,6 +33,18 @@ test("unchanged audit preserves the four sample issues in overview and report", 
   ).toHaveCount(4);
   await button("Full history").click();
   await expect(button("Show latest findings")).toBeVisible();
+  await expect(page).toHaveURL(/#History\/0$/);
+  expect(await page.locator("details.issue").count()).toBeGreaterThan(4);
+  await page.locator("button[title=Findings]").click();
+  await expect(page).toHaveURL(/#Findings$/);
+  const badge = page.locator("button[title=Findings] b");
+  const count = Number(await badge.innerText());
+  await expect(page.locator("details.issue")).toHaveCount(count);
+  await page.reload();
+  await expect(page.locator("details.issue")).toHaveCount(count);
+  await expect(
+    page.locator("details.issue").filter({ hasText: "orbit-api" }),
+  ).toHaveCount(4);
 });
 
 test("a partial report shows missing evidence and the lines actually supplied", async ({
