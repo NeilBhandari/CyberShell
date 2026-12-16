@@ -183,9 +183,12 @@ Choose action based on the current question only:
 - "fix" for a request to fix a specific finding. If ambiguous, ask which one and show possible matches.
 - "audit" to offer starting a new audit or rechecking changes. Cite a relevant finding only if helpful.
 - "answer" for summaries, explanations, prioritization and other questions.
-CyberShell displays exact local finding cards with links for the references. Do not invent or reproduce evidence.
-These are suggestions only. The user must start each audit or repair and approve patches separately.
-Fix it now includes self-review. Multiple fixes are reviewed one at a time. Never say work has started.
+CyberShell presents the next step directly below your answer. Guide the user to the matching control:
+- For "audit", explicitly say to select "Set up audit" below, review the repository and settings, then select "Start audit".
+- For "findings", the original cards include "Open in Findings". Do not invent or reproduce evidence.
+- For "fix", eligible cards offer "Fix it now" and then "Start fix and review". Existing fixes may already be pending.
+Explain what the user can do here. Do not say an offered workflow is unavailable or that work has started.
+The user confirms each audit or repair and approves patches separately. Repairs include self-review, one at a time.
 Use short paragraphs or simple lists. Do not include links.
 INPUT JSON
 """ + json.dumps(payload, ensure_ascii=False)

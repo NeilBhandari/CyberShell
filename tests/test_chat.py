@@ -337,6 +337,12 @@ def test_workflow_suggestions_are_bound_to_the_preview_and_never_execute(
     def suggest(self, model, effort, prompt, schema, settings, stop):
         assert "local evidence only" not in prompt
         assert raw["id"] not in prompt
+        controls = {
+            "audit": ("Set up audit", "Start audit"),
+            "findings": ("Open in Findings",),
+            "fix": ("Fix it now", "Start fix and review"),
+        }
+        assert all(label in prompt for label in controls[intent])
         data = json.loads(prompt.split("INPUT JSON\n")[1])
         assert data["history"][0]["references"] == ["F1"]
         assert "targets" not in data["audit"]
