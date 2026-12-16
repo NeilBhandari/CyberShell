@@ -66,6 +66,8 @@ import "./styles.css";
 import "./source.css";
 import { Source } from "./Source";
 import { roles, Badge, Icon, Modal, Severity } from "./components";
+import { UsageSummary } from "./UsageSummary";
+import { Attention, pending, type StreamStatus } from "./Monitor";
 import { Findings, AuditView } from "./AuditView";
 const nav: Record<string, LucideIcon> = {
   Overview: LayoutDashboard,
@@ -269,24 +271,45 @@ function App() {
     return () => clearTimeout(timer);
   }, [data]);
   const running = data?.runs.find(alive)?.id;
+  const [streamStatus, setStreamStatus] = useState<StreamStatus>("Connecting");
   useEffect(() => {
     if (!running) return;
-    const stream = new EventSource("/api/audits/" + running + "/events");
-    stream.onmessage = (e) => {
-      const r: Run = JSON.parse(e.data);
-      set(
-        (old) =>
-          old && { ...old, runs: old.runs.map((a) => (a.id === r.id ? r : a)) },
-      );
-      if (!alive(r)) {
-        stream.close();
-        refresh();
-      }
+    setStreamStatus("Connecting");
+    let stream: EventSource;
+    let retry: number | undefined;
+    const connect = () => {
+      stream = new EventSource("/api/audits/" + running + "/events");
+      stream.onmessage = (e) => {
+        const r: Run = JSON.parse(e.data);
+        setStreamStatus("Live");
+        set(
+          (old) =>
+            old && {
+              ...old,
+              runs: old.runs.map((a) => (a.id === r.id ? r : a)),
+            },
+        );
+        if (!alive(r)) {
+          stream.close();
+          refresh();
+        }
+      };
+      stream.onerror = () => {
+        setStreamStatus("Reconnecting");
+        // EventSource retries transient errors itself. A closed source needs a new connection.
+        if (stream.readyState === EventSource.CLOSED) {
+          retry = window.setTimeout(() => {
+            refresh();
+            connect();
+          }, 3000);
+        }
+      };
     };
-    stream.onerror = () => {
-      if (stream.readyState === EventSource.CLOSED) refresh();
+    connect();
+    return () => {
+      window.clearTimeout(retry);
+      stream.close();
     };
-    return () => stream.close();
   }, [running]);
   useEffect(() => {
     if (data) edit(structuredClone(data.settings));
@@ -300,7 +323,7 @@ function App() {
     );
   const { runs, projects, settings } = data,
     profiles = settings.profiles;
-  const detail = runs.find((r) => r.id === route.split("/finding/")[0]);
+  const detail = runs.find((r) => r.id === route.split("/")[0]);
   const source = projects.find(
     (p) => route.split("?")[0] === "Repositories/" + p.id,
   );
@@ -678,7 +701,10 @@ function App() {
               onClick={() => open("Recent activity")}
             >
               <Bell />
-              {running && <i className="dot" />}
+              {(running ||
+                runs.some((r) => r.state === "Paused" || pending(r))) && (
+                <i className="dot" />
+              )}
             </button>
             <button
               className="avatar user"
@@ -777,6 +803,8 @@ function App() {
             ) : detail ? (
               <AuditView
                 key={route}
+                streamStatus={streamStatus}
+                openPatches={route.endsWith("/patches")}
                 focus={route.split("/finding/")[1]}
                 run={detail}
                 action={action}
@@ -806,6 +834,7 @@ function App() {
                     </button>
                   ))}
                 </div>
+                <Attention runs={runs} status={streamStatus} />
                 <div className="middle">
                   <section className="card hero">
                     <Art />
@@ -1122,64 +1151,7 @@ function App() {
                   refresh={() => ping((v) => v + 1)}
                   settings={() => go("Settings")}
                 />
-                <section className="card table">
-                  <div className="row">
-                    <h3>Audit consumption</h3>
-                  </div>
-                  <div className="scroll">
-                    <table>
-                      <thead>
-                        <tr>
-                          {[
-                            "Repository",
-                            "Mode",
-                            "Attempts",
-                            "Model",
-                            "Tokens",
-                            "Time",
-                          ].map((h) => (
-                            <th key={h}>{h}</th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {runs.map((r) => (
-                          <tr key={r.id} onClick={() => go(r.id)}>
-                            <td>{r.name}</td>
-                            <td>{r.mode}</td>
-                            <td>
-                              {r.calls} /{" "}
-                              {r.mode === "Quick" ? 0 : r.settings.calls}
-                            </td>
-                            <td>
-                              {[
-                                ...new Set(
-                                  r.usage.map(
-                                    (u) =>
-                                      u.model +
-                                      (!u.reportedModel
-                                        ? " · unverified"
-                                        : u.reportedModel === u.model
-                                          ? " · matched"
-                                          : " → " +
-                                            u.reportedModel +
-                                            " (catalog alias)"),
-                                  ),
-                                ),
-                              ].join(", ") || "—"}
-                            </td>
-                            <td>{tokens(r)}</td>
-                            <td>{duration(r)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                  <p className="pad">
-                    Tokens include reported input and output. A dash means no
-                    measurement. No billing estimate is inferred.
-                  </p>
-                </section>
+                <UsageSummary runs={runs} />
               </>
             ) : (
               <>

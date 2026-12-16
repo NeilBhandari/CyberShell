@@ -77,6 +77,14 @@ Open [127.0.0.1:8717](http://127.0.0.1:8717). For subsequent starts, use only th
 4. Choose **New audit → Standard**, review the source-sharing checkbox, then start. Inspect the task dependencies, generated tests, verification decisions and measured usage. Use **Deep** to request eligible QA patches. Approval unlocks export. No changes are applied.
 5. Open **Benchmarks** for the recorded comparison or run one approach again. Import a local project under **Repositories** when ready. Review [the data boundary](SECURITY.md) first.
 
+### Follow an audit
+
+Open **Overview** to jump to a running audit, pick up a paused one or review a pending patch. **Workflow** groups tasks by their prerequisites. Expand an agent to see the files and line ranges it received. Filter the activity log to follow one task while the others run.
+
+The timer counts active time across retries and pauses while the live feed reconnects. A paused audit shows any extra calls it needs before you resume it. CyberShell keeps calls available for verification when it calculates that number.
+
+In **Usage**, filter audits by repository and start date. The call count includes retries. Token totals only include responses with both input and output counts. The page shows how many calls reported both, so you can tell when the totals are incomplete.
+
 ### Browse a repository
 
 Select **Repositories → View code** to explore the included `orbit-api` sample or an imported folder. Filter the file list, copy the displayed source or select **Refresh** to read changes from disk. Open a finding and choose **View code at line** to see its location. If the file changed after the audit, the viewer warns you and skips the old highlight.
@@ -106,6 +114,8 @@ The GitHub importer accepts archives up to 16 MiB compressed and 80 MiB expanded
 2. The agent proposes one change in the cited file. CyberShell stages it in an isolated copy, reruns local checks and asks the same model to review the diff in a fresh call. The optional secondary reviewer adds one call. You can enable Docker to compare compiler checks and tests before and after. If the audit ran tests, the fix repeats that suite. Newly generated tests are included only if you approved them for that audit. Every previous failure must pass and passing tests must remain green. A renamed, missing or newly skipped case prevents approval. The UI shows when no tests ran.
 3. Regressions appear in **Findings** with the original title, audit and finding ID. Model suspicions need human verification. CyberShell withholds failed candidates. Retry from the original finding to include the last rejected attempt’s feedback.
 4. Review the before and after code in **Patches**. **Apply to working copy** makes the change visible in the repository browser, subsequent audits and exports. Run a new audit before fixing another finding. A separate Deep audit proposal still only unlocks its individual patch on approval.
+
+In **Patches**, switch between the original and edited snippets or open **Unified diff** to see nearby lines. Check the baseline and regression results before approving. After approval you can download the patch and a pull request description with the file, finding, audit and test outcomes.
 
 ## Apply fixes to a local folder
 

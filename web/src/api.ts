@@ -173,6 +173,7 @@ export type Run = {
   state: string;
   error: string;
   calls: number;
+  resumeExtra?: number | null;
   duration: number;
   settings: Settings;
   findings: Finding[];
@@ -200,6 +201,9 @@ export type Run = {
     role?: string;
     provider?: Provider;
     seconds: number;
+    startedOffset?: number;
+    attempts?: number;
+    effort?: string;
     model: string;
     state: string;
   }[];
@@ -209,6 +213,7 @@ export type Run = {
     provider?: Provider;
     effort?: string;
     reportedModel?: string;
+    attempt?: number;
     cliVersion?: string;
     cliSource?: string;
     input_tokens?: number;

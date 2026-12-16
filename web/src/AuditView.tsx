@@ -1,27 +1,19 @@
+import { PatchPreview, description } from "./PatchPreview";
 import { Evidence, KeepTest } from "./ReviewTools";
 import { Decisions } from "./Decisions";
 import { FixAction, ExportButton, Workspace } from "./Actions";
 import { useState, useContext } from "react";
-import {
-  ChevronDown,
-  Code2,
-  FileDown,
-  Play,
-  Search,
-  Workflow,
-} from "lucide-react";
-import {
-  active,
-  alive,
-  date,
-  download,
-  duration,
-  pretty,
-  type Run,
-  providerNames,
-} from "./api";
+import { ChevronDown, Code2, FileDown, Play, Search } from "lucide-react";
+import { active, alive, date, download, type Run, providerNames } from "./api";
 
-import { roles, Badge, Icon, levels } from "./components";
+import {
+  WorkflowPanel,
+  useClock,
+  secondsText,
+  pending,
+  type StreamStatus,
+} from "./Monitor";
+import { Badge, levels } from "./components";
 export function Findings({ runs, focus }: { runs: Run[]; focus?: string }) {
   const [q, setQ] = useState(focus || ""),
     [level, setLevel] = useState(""),
@@ -182,16 +174,21 @@ export function Findings({ runs, focus }: { runs: Run[]; focus?: string }) {
 export function AuditView({
   run: r,
   focus,
+  streamStatus,
+  openPatches,
   action,
 }: {
   run: Run;
+  streamStatus: StreamStatus;
+  openPatches: boolean;
   focus?: string;
   action: (path: string, data: unknown) => void;
 }) {
+  const elapsed = useClock(r, streamStatus);
   const [tab, setTab] = useState(
     focus
       ? "Findings"
-      : r.fix && r.state === "Completed" && r.patches.length
+      : openPatches || (r.fix && r.state === "Completed" && r.patches.length)
         ? "Patches"
         : "Workflow",
   );
@@ -205,6 +202,7 @@ export function AuditView({
       .flatMap((t) => Object.keys(t.ranges || {})),
   );
   const d = r.delta;
+  const extra = r.resumeExtra ?? 0;
   return (
     <div className="stack">
       <section className="card pad stack">
@@ -217,28 +215,22 @@ export function AuditView({
               " · " + providerNames[r.settings.provider ?? "chatgpt"]}
           </div>
           <div className="inline wrap">
-            {r.state === "Paused" && (
-              <button
-                className="primary"
-                onClick={() =>
-                  action(base + "resume", {
-                    extra:
-                      r.calls >= r.settings.calls &&
-                      !r.benchmark &&
-                      r.settings.calls < 24
-                        ? 1
-                        : 0,
-                  })
-                }
-              >
-                <Play />
-                {r.calls >= r.settings.calls &&
-                !r.benchmark &&
-                r.settings.calls < 24
-                  ? "Resume (+1 call)"
-                  : "Resume"}
-              </button>
-            )}
+            {r.state === "Paused" &&
+              (r.resumeExtra === null ? (
+                <small>
+                  The remaining budget cannot cover a retry. Start a new audit.
+                </small>
+              ) : (
+                <button
+                  className="primary"
+                  onClick={() => action(base + "resume", { extra })}
+                >
+                  <Play />
+                  {extra
+                    ? "Resume (+" + extra + (extra === 1 ? " call)" : " calls)")
+                    : "Resume"}
+                </button>
+              ))}
             {(alive(r) || r.state === "Paused") && (
               <button onClick={() => action(base + "cancel", {})}>
                 Cancel audit
@@ -323,7 +315,7 @@ export function AuditView({
               "Model calls",
               r.calls + " / " + (r.mode === "Quick" ? 0 : r.settings.calls),
             ],
-            ["Elapsed", duration(r)],
+            ["Elapsed", secondsText(elapsed)],
           ].map(([k, v]) => (
             <div key={k}>
               <small>{k}</small>
@@ -412,42 +404,18 @@ export function AuditView({
         ))}
       </div>
       {tab === "Workflow" && (
-        <div className="split">
-          <section className="card pad">
-            <h3>Task dependencies</h3>
-            {r.tasks.map((t) => (
-              <div key={t.name} className="task">
-                <Icon
-                  icon={t.role ? roles[t.role][0] : Workflow}
-                  color={t.role ? roles[t.role][1] : "blue"}
-                />
-                <span className="grow">
-                  {t.name}
-                  <small>
-                    {t.parents.length
-                      ? "After " + t.parents.join(" + ")
-                      : "Root task"}{" "}
-                    {t.provider && " · " + providerNames[t.provider]}
-                    {t.model && " · " + pretty(t.model)}
-                  </small>
-                </span>
-                <Badge>{t.state}</Badge>
-              </div>
-            ))}
-          </section>
-          <section className="card pad">
-            <h3>Activity log</h3>
-            {r.events
-              .slice()
-              .reverse()
-              .map((e, i) => (
-                <div className="event" key={i}>
-                  <code>{new Date(e.at * 1000).toLocaleTimeString()}</code>
-                  <span>{e.message}</span>
-                </div>
-              ))}
-          </section>
-        </div>
+        <>
+          {!r.fix && pending(r) > 0 && (
+            <div className="card pad row wrap">
+              <strong>
+                {pending(r)} {pending(r) === 1 ? "patch is" : "patches are"}{" "}
+                ready for review
+              </strong>
+              <button onClick={() => setTab("Patches")}>Review changes</button>
+            </div>
+          )}
+          <WorkflowPanel run={r} status={streamStatus} elapsed={elapsed} />
+        </>
       )}
       {tab === "Findings" && <Findings focus={focus} runs={[r]} />}
       {tab === "Tests" && (
@@ -527,14 +495,7 @@ export function AuditView({
                 <Badge>{p.state}</Badge>
               </div>
               <p>{p.rationale}</p>
-              <div className="split diff">
-                <div>
-                  Before<pre>{p.before}</pre>
-                </div>
-                <div>
-                  After<pre>{p.after}</pre>
-                </div>
-              </div>
+              <PatchPreview patch={p} />
               <p>
                 Baseline · {r.tests[0]?.state || "Untested"} &nbsp; / &nbsp;
                 After · {p.test?.state || "Untested"}
@@ -569,12 +530,7 @@ export function AuditView({
                   <>
                     <button
                       onClick={() =>
-                        download(
-                          p.rationale +
-                            "\n\nTests: " +
-                            (p.test?.state || "Not run"),
-                          "pr-description.md",
-                        )
+                        download(description(r, p), "pr-description.md")
                       }
                     >
                       Save PR description
@@ -596,10 +552,11 @@ export function AuditView({
         <section className="card pad">
           <h3>Model usage</h3>
           {!r.usage.length && <p>No token measurements reported.</p>}
-          {r.usage.map((u) => (
-            <div className="task" key={u.name}>
+          {r.usage.map((u, i) => (
+            <div className="task" key={i}>
               <span className="grow">
                 {u.name}
+                {!!u.attempt && u.attempt > 1 && " · Attempt " + u.attempt}
                 <small>
                   {u.provider && providerNames[u.provider] + " · "}
                   {u.model}
