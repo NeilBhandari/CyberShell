@@ -29,6 +29,7 @@ export const Workspace = createContext<{
   data: State;
   docker: boolean;
   webDocker?: boolean;
+  javaDocker?: boolean;
   refresh: () => Promise<void>;
   go: (id: string) => void;
 }>(null!);
@@ -69,11 +70,15 @@ export function useDialog() {
 }
 
 export function FixAction({ r, f }: { r: Run; f: Finding }) {
-  const { data, refresh, docker, webDocker, go } = useContext(Workspace);
+  const { data, refresh, docker, webDocker, javaDocker, go } =
+    useContext(Workspace);
   const webSuite = r.webCheck && r.webCheck !== "off";
-  const available = webSuite
-    ? !!webDocker && (!r.executePython || docker)
-    : docker;
+  const available =
+    webSuite || r.javaCheck
+      ? (!webSuite || !!webDocker) &&
+        (!r.javaCheck || !!javaDocker) &&
+        (!r.executePython || docker)
+      : docker;
   const { settings: s } = data;
   const { open, show, busy, error, act, close } = useDialog();
   const [notes, setNotes] = useState(""),
@@ -230,7 +235,7 @@ export function FixAction({ r, f }: { r: Run; f: Finding }) {
               disabled={!available || !!r.tests.length}
               onChange={(e) => test(e.target.checked)}
             />
-            {webSuite
+            {webSuite || r.javaCheck
               ? "Repeat project checks before and after in Docker"
               : "Run pytest before and after in Docker"}
             {r.tests.length > 0 && " · Required to repeat the original tests"}

@@ -162,6 +162,9 @@ def workspace_runs(runs, records, focus="", history=-1):
                 "benchmark",
                 "revision",
                 "incremental",
+                "javaCheck",
+                "webCheck",
+                "executePython",
                 "metrics",
                 "usage",
             )
@@ -776,6 +779,7 @@ def application(path=None):
                     for s in retained.saved(db(), key)
                 ],
                 coverage={p: languages.coverage(p) for p in sorted(files)},
+                ruleMenu=languages.rule_menu(files),
                 scope=scope_id(hashes),
                 policy=summary.get("policy"),
                 excluded=summary["skipped"],

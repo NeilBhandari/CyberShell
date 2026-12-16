@@ -6,6 +6,7 @@ import json
 import threading
 import time
 import uuid
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -40,6 +41,7 @@ def create(store, req: Audit, *, persist=True):
         or req.incremental
         or req.tests
         or req.savedTests
+        or req.javaCheck
         or req.webCheck != "off"
     ):
         raise ValueError("Benchmarks use the unchanged sample and fixed settings.")
@@ -61,7 +63,7 @@ def create(store, req: Audit, *, persist=True):
         started=time.time(),
         retained=retained.selection(store, req.project, req.savedTests),
         tools=evidence.versions(),
-        executeTests=req.tests or req.webCheck != "off",
+        executeTests=req.tests or req.javaCheck or req.webCheck != "off",
         executePython=req.tests,
         duration=0,
         state="Queued",
@@ -85,6 +87,13 @@ def create(store, req: Audit, *, persist=True):
     return run
 
 
+LOCAL_ORIGINS = {"Local checks", "TypeScript compiler", "Java compiler"}
+
+
+def project_checks(run):
+    return run.get("javaCheck", False) or run.get("webCheck", "off") != "off"
+
+
 def merge(findings, item):
     key = digest(f"{item['path']}:{item['line']}:{item['title']}")[:10]
     if any(
@@ -93,6 +102,7 @@ def merge(findings, item):
             i["path"] == item["path"]
             and i["line"] == item["line"]
             and i["role"] == item["role"]
+            and not (item["origin"] in LOCAL_ORIGINS and i["origin"] in LOCAL_ORIGINS)
             and item["origin"] != "Trivy import"
             and i["origin"] != "Trivy import"
         )
@@ -127,6 +137,7 @@ def patches(findings, changes, files):
             or old == new
             or source.count(old) != 1
             or len(old) + len(new) > 5000
+            or languages.suppresses_checks(path, new)
             or redact(new) != new
         ):
             continue
@@ -139,7 +150,18 @@ def patches(findings, changes, files):
                 ast.parse(after)
             if path.endswith(".json"):
                 json.loads(after)
-            if any(i["title"] == f["title"] for i in analyze(path, after)):
+            before_checks = analyze(path, source)
+            after_checks = analyze(path, after)
+
+            def counts(results):
+                return Counter((i["title"], i.get("ruleContext")) for i in results)
+
+            if (
+                len(before_checks) > 50
+                or len(after_checks) > 50
+                or counts(after_checks) - counts(before_checks)
+                or any(i["title"] == f["title"] for i in after_checks)
+            ):
                 continue
         except (SyntaxError, ValueError, RecursionError):
             continue
@@ -217,6 +239,9 @@ def reconcile(run, previous):
             item["origin"] == "Local checks"
             and run["mode"] != "Solo"
             and not run.get("truncated")
+            and not run.get("coverage", {})
+            .get(path, "")
+            .startswith(("Parser unavailable", "SQL checks incomplete", "Masking only"))
         ):
             counts["resolved"] += 1
         else:
@@ -462,6 +487,7 @@ class Engine:
         def compatible(prior):
             if (
                 prior["mode"] != r["mode"]
+                or prior.get("javaCheck", False) != r.get("javaCheck", False)
                 or prior.get("webCheck", "off") != r.get("webCheck", "off")
                 or prior.get("checkVersion") != languages.VERSION
                 or "coverage" not in prior
@@ -478,7 +504,7 @@ class Engine:
         if (
             r["incremental"]
             and prev
-            and r.get("webCheck", "off") == "off"
+            and not project_checks(r)
             and compatible(prev)
             and r.get("advisories", project.get("advisories", []))
             == prev.get("advisories", [])
@@ -541,7 +567,7 @@ class Engine:
                     if ok:
                         self.db.put("cache", key, items)
                     else:
-                        r["coverage"][path] = "Parser unavailable · masking only"
+                        r["coverage"][path] = languages.incomplete(items)
                         self.limit(
                             "Some local syntax checks did not finish. Check file coverage."
                         )
@@ -579,38 +605,42 @@ class Engine:
         if (
             r["executeTests"]
             and not r["tests"]
-            and (
-                r.get("webCheck", "off") != "off"
-                or any(p.endswith(".py") for p in full)
-            )
+            and (project_checks(r) or any(p.endswith(".py") for p in full))
         ):
             self.test("Baseline", full, last)
             last = ["Baseline"]
-        if r["tests"] and r.get("webCheck", "off") != "off":
+        if r["tests"] and project_checks(r):
             baseline = r["tests"][0]
             for path in baseline.get("checked", []):
                 if path in r["coverage"]:
-                    r["coverage"][path] += " + TypeScript compiler"
+                    r["coverage"][path] += (
+                        " + Java compiler"
+                        if path.endswith(".java")
+                        else " + TypeScript compiler"
+                    )
             for d in baseline.get("diagnostics", []):
                 if len(r["findings"]) >= 200:
                     self.limit("Compiler observations truncated. See the Tests tab.")
                     r["truncated"] = True
                     break
+                java = d["path"].endswith(".java")
+                compiler = "Java" if java else "TypeScript"
+                code = d["code"] if java else f"TS{d['code']}"
                 merge(
                     r["findings"],
                     dict(
                         path=d["path"],
                         line=d["line"],
-                        title=f"TypeScript TS{d['code']}",
+                        title=f"{compiler} {code}",
                         severity="Medium",
                         role="QA",
-                        origin="TypeScript compiler",
+                        origin=compiler + " compiler",
                         status="Needs review",
                         unreviewed=True,
-                        evidence=f"The isolated compiler reported TS{d['code']} at line {d['line']}.",
+                        evidence=f"The isolated compiler reported {code} at line {d['line']}.",
                         impact="The source may fail a type check or require different project declarations.",
-                        fix="Check this diagnostic with your project's TypeScript configuration and dependencies.",
-                        explanation="The line didn’t type-check with the bundled TypeScript settings.",
+                        fix=f"Check this diagnostic with your project's {compiler} configuration and dependencies.",
+                        explanation=f"The line didn’t type-check with the bundled {compiler} settings.",
                     ),
                 )
         if r["tests"] and r["tests"][0]["state"] in ("Unavailable", "Inconclusive"):
@@ -677,6 +707,7 @@ class Engine:
         self.node("Report", last)["state"] = "Completed"
 
     def test(self, name, files, last):
+        java = self.r.get("javaCheck", False)
         web = self.r.get("webCheck", "off")
         files = retained.inject(files, self.r.get("retained", []))
         evidence = digest(
@@ -686,9 +717,12 @@ class Engine:
                     {
                         p: digest(s)
                         for p, s in files.items()
-                        if p.endswith(".py") or web != "off"
+                        if p.endswith(".py")
+                        or web != "off"
+                        or (java and p.endswith(".java"))
                     },
                     *([web] if web != "off" else []),
+                    *(["javac-21"] if java else []),
                 ],
                 sort_keys=True,
             )
@@ -704,7 +738,11 @@ class Engine:
         t["state"] = "Running"
         self.event(
             name
-            + (" · isolated pytest" if web == "off" else " · isolated project checks")
+            + (
+                " · isolated pytest"
+                if not project_checks(self.r)
+                else " · isolated project checks"
+            )
         )
         start = time.monotonic()
 
@@ -715,6 +753,10 @@ class Engine:
         if self.r.get("executePython", True):
             py = run_tests(files, self.r["generated"], stop)
             outputs.append(retained.validate(py, self.r.get("retained", [])))
+        if java:
+            result = run_tests(files, "", stop, java=True)
+            self.r.setdefault("tools", {}).update(result.get("versions", {}))
+            outputs.append(result)
         if web != "off":
             result = run_tests(files, "", stop, web=web)
             self.r.setdefault("tools", {}).update(result.get("versions", {}))
@@ -818,7 +860,7 @@ class Engine:
             )
         last = roles or parents
         if r["executeTests"] and (
-            r.get("webCheck", "off") != "off" or any(p.endswith(".py") for p in full)
+            project_checks(r) or any(p.endswith(".py") for p in full)
         ):
             self.test("Baseline", full, last)
             last = ["Baseline"]

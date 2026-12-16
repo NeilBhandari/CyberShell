@@ -2,7 +2,6 @@
 
 import json
 import re
-import shutil
 import subprocess
 import tempfile
 import time
@@ -10,7 +9,7 @@ from pathlib import Path
 
 import httpx
 
-from . import catalog, cloud, installations
+from . import catalog, cloud, docker_runtime, installations
 from .installations import clean_env
 from .models import MODEL_ID, ROLES, SCHEMAS, SKILLS, Review, SelfReview
 
@@ -88,8 +87,6 @@ def status(provider="chatgpt", *, connection=None, stop=lambda: False, cli=None)
         "authenticated": False,
         "models": {},
         "version": cli["version"],
-        "docker": False,
-        "webDocker": False,
     }
     with tempfile.TemporaryDirectory() as tmp:
 
@@ -104,18 +101,7 @@ def status(provider="chatgpt", *, connection=None, stop=lambda: False, cli=None)
                 timeout=12,
             )
 
-        try:
-            if shutil.which("docker"):
-                result["webDocker"] = (
-                    check("docker", "image", "inspect", "cybershell-web:1").returncode
-                    == 0
-                )
-                result["docker"] = (
-                    check("docker", "image", "inspect", "cybershell-py:2").returncode
-                    == 0
-                )
-        except (OSError, subprocess.TimeoutExpired):
-            pass
+        result.update(docker_runtime.probe(check))
         try:
             if service(provider) in cloud.SERVICES:
                 key, details = connection or cloud.resolve(service(provider))

@@ -140,7 +140,9 @@ def test_local_model_invocation(provider, model, client, monkeypatch):
     models = {model: []}
     monkeypatch.setattr(runtime, "local_models", lambda service: models)
     monkeypatch.setattr(
-        runtime.shutil, "which", lambda name: "codex" if name == "codex" else None
+        runtime.docker_runtime.shutil,
+        "which",
+        lambda name: "codex" if name == "codex" else None,
     )
     monkeypatch.setattr(
         runtime.subprocess,

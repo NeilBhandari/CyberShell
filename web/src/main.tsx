@@ -1,4 +1,9 @@
-import { PullReview, ProjectChecks, SavedTests } from "./ReviewTools";
+import {
+  PullReview,
+  ProjectChecks,
+  SavedTests,
+  ScopeFiles,
+} from "./ReviewTools";
 import { ModelFields, UsageModels, listed } from "./ModelFields";
 import { Workspace, ExportButton } from "./Actions";
 import { destination, paid } from "./api";
@@ -99,6 +104,7 @@ function App() {
     [budget, limit] = useState(7),
     [incremental, inc] = useState(false),
     [tests, test] = useState(false),
+    [javaCheck, setJava] = useState(false),
     [webCheck, setWeb] = useState("off"),
     [savedTests, setSaved] = useState<string[]>([]),
     [consent, agree] = useState(false),
@@ -119,6 +125,7 @@ function App() {
     setScope(undefined);
     setSaved([]);
     setWeb("off");
+    setJava(false);
     test(false);
     scopeFail("");
     if (modal !== "New audit" || !project) return;
@@ -368,6 +375,7 @@ function App() {
               tests,
               savedTests: tests ? savedTests : [],
               webCheck,
+              javaCheck,
               consent,
               settingsVersion: data.settingsVersion,
               sourceScope: scope?.scope,
@@ -593,6 +601,7 @@ function App() {
         refresh,
         docker: !!health?.docker,
         webDocker: !!health?.webDocker,
+        javaDocker: !!health?.javaDocker,
         go,
       }}
     >
@@ -1023,17 +1032,31 @@ function App() {
                 />
                 <section className="card pad stack">
                   <div className="row wrap">
-                    <h3>Execution budgets</h3>
-                    <small>
-                      {health?.docker
-                        ? "Docker · pytest ready"
-                        : "Docker · pytest image unavailable"}
-                      <br />
-                      {health?.webDocker
-                        ? "Docker · TypeScript and Node ready"
-                        : "Docker · Web image unavailable"}
-                    </small>
+                    <h3>Docker runners</h3>
+                    {health?.dockerTarget && (
+                      <small>{health.dockerTarget}</small>
+                    )}
                   </div>
+                  <small role="status">
+                    {health?.dockerStatus ?? "Checking Docker…"}
+                  </small>
+                  {health?.dockerConnected && (
+                    <div className="row wrap">
+                      <small>
+                        pytest · {health.docker ? "Ready" : "Missing image"}
+                      </small>
+                      <small>
+                        Java · {health.javaDocker ? "Ready" : "Missing image"}
+                      </small>
+                      <small>
+                        JS, TS and Node ·{" "}
+                        {health.webDocker ? "Ready" : "Missing image"}
+                      </small>
+                    </div>
+                  )}
+                </section>
+                <section className="card pad stack">
+                  <h3>Execution budgets</h3>
                   <div className="grid">
                     {(
                       [
@@ -1275,7 +1298,7 @@ function App() {
                 <label className="check">
                   <input
                     type="checkbox"
-                    disabled={webCheck !== "off"}
+                    disabled={javaCheck || webCheck !== "off"}
                     checked={incremental}
                     onChange={(e) => inc(e.target.checked)}
                   />
@@ -1293,8 +1316,13 @@ function App() {
                     }}
                   />
                   Run pytest in Docker{" "}
-                  {health?.docker ? "" : "· Image unavailable"}
+                  {health?.docker || !health?.dockerConnected
+                    ? ""
+                    : "· Image unavailable"}
                 </label>
+                {health?.dockerStatus && !health.dockerConnected && (
+                  <small>{health.dockerStatus}</small>
+                )}
                 {scope && (
                   <ProjectChecks
                     python={tests}
@@ -1304,6 +1332,14 @@ function App() {
                       setSaved(ids);
                       agree(false);
                     }}
+                    java={javaCheck}
+                    setJava={(v) => {
+                      setJava(v);
+                      agree(false);
+                      if (v) inc(false);
+                    }}
+                    engineReady={!!health?.dockerConnected}
+                    javaReady={!!health?.javaDocker}
                     web={webCheck}
                     setWeb={(v) => {
                       setWeb(v);
@@ -1327,7 +1363,7 @@ function App() {
                       <p>
                         {destination(settings)} may receive paths, masked
                         excerpts and findings
-                        {tests || webCheck !== "off"
+                        {tests || javaCheck || webCheck !== "off"
                           ? " with test results"
                           : ""}
                         .{" "}
@@ -1344,14 +1380,7 @@ function App() {
                         tests, including on incremental runs.
                       </p>
                     )}
-                    <div className="scope-list">
-                      {scope.paths.map((path) => (
-                        <div key={path}>
-                          <code>{path}</code>
-                          <small>{scope.coverage?.[path]}</small>
-                        </div>
-                      ))}
-                    </div>
+                    <ScopeFiles key={scope.scope} scope={scope} />
                   </details>
                 ) : scopeError ? (
                   <p className="warning">{scopeError}</p>

@@ -1,3 +1,44 @@
+.language-preview {
+  border-block: 1px solid var(--border);
+  padding: 12px 0;
+  display: grid;
+  gap: 6px;
+}
+.language-preview label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.language-preview select {
+  min-width: 0;
+  max-width: 100%;
+  width: auto;
+  font-size: 13px;
+  padding: 7px 12px;
+}
+.language-rules {
+  margin-top: 5px;
+  padding: 12px;
+  border-radius: 8px;
+  background: #1c192b;
+}
+.language-rules strong {
+  font-size: 13px;
+  color: #d7c9ff;
+}
+.language-rules ul {
+  font-size: 12px;
+  color: #d4d5e4;
+  line-height: 1.7;
+  margin: 6px 0;
+  padding-left: 15px;
+}
+.language-rules li::marker {
+  color: #b499ff;
+}
+
 .dialog:has(.pr-view) {
   width: min(100%, 650px);
 }

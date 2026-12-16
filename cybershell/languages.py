@@ -6,6 +6,8 @@ from pathlib import Path
 
 from tree_sitter_language_pack import get_parser
 
+from . import code_checks, rules, sql_checks
+
 # Grammar names are deliberately explicit. Never accept a parser name from a repository.
 MAPPING = """
 javascript JavaScript js jsx mjs cjs
@@ -36,7 +38,7 @@ lua Lua lua
 luau Luau luau
 dart Dart dart
 scala Scala scala
-sql SQL sql
+sql SQL sql ddl dml pgsql psql mysql tsql
 xml XML xml xsd xsl svg csproj fsproj vbproj
 graphql GraphQL gql graphql
 proto Protobuf proto
@@ -83,8 +85,8 @@ NAMES = {
     "Rakefile": ("ruby", "Ruby"),
     "Jenkinsfile": ("groovy", "Groovy"),
 }
-SCRIPT = {"typescript", "tsx", "javascript"}
-VERSION = "v3.2"
+SCRIPT = code_checks.SCRIPT
+VERSION = "v4.0"
 
 
 def language(path):
@@ -103,26 +105,64 @@ def parser_for(path):
     )
 
 
+def rule_menu(paths):
+    groups = {}
+    for path in sorted(paths):
+        name = language(path)
+        groups.setdefault(name, []).append(path)
+    return {
+        name: {"paths": group, "rules": [r.title for r in rules.CHECKS.get(name, ())]}
+        for name, group in sorted(groups.items())
+    }
+
+
 def coverage(path):
+    grammar = parser_for(path)
+    if grammar == "sql":
+        label = sql_checks.LABELS[sql_checks.dialect(path)]
+        return label + " syntax + NULL handling + row filters + masking"
+    if grammar in SCRIPT:
+        return (
+            language(path)
+            + " syntax + object keys + comparisons + callbacks + sorting + masking"
+        )
+    if grammar in code_checks.SUPPORTED:
+        return (
+            language(path)
+            + " syntax + conditionals + arithmetic"
+            + (" + strings and decimals" if grammar == "java" else "")
+            + " + masking"
+        )
     if language(path) in ("JSON", "YAML"):
         return language(path) + " syntax + object keys + masking"
     if parser_for(path) in {"html", "vue", "svelte", "astro"}:
         return (
             language(path) + " markup + supported inline scripts and styles + masking"
         )
-    if parser_for(path):
-        return language(path) + (
-            " syntax + object keys + masking"
-            if parser_for(path) in SCRIPT
-            else " syntax + masking"
-        )
+    if grammar:
+        return language(path) + " syntax + masking"
     if language(path) == "Python":
-        return "Python parser + masking"
+        return "Python syntax + dictionary keys + mutable defaults + masking"
     return (
         "Requirements + masking"
         if Path(path).name == "requirements.txt"
         else "Masking only"
     )
+
+
+SUPPRESSION = re.compile(r"@ts-(?:nocheck|ignore|expect-error)\b", re.IGNORECASE)
+
+
+def suppresses_checks(path, replacement):
+    return parser_for(path) in (SCRIPT | {"html", "vue", "svelte", "astro"}) and bool(
+        SUPPRESSION.search(replacement)
+    )
+
+
+def incomplete(items):
+    if any(i["title"] == "SQL syntax error" for i in items):
+        return "SQL checks incomplete · review syntax or dialect"
+    return "Parser unavailable · masking only"
 
 
 def nodes(root):
@@ -159,6 +199,9 @@ def _parse(path, source, add):
         grammar = "json"
     if not grammar:
         return
+    if grammar == "sql":
+        sql_checks.check(path, source, add)
+        return
     data = source.encode()
     parser = get_parser(grammar)
     with warnings.catch_warnings():
@@ -170,8 +213,9 @@ def _parse(path, source, add):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", DeprecationWarning)
             alt.timeout_micros = 400_000
-        if not alt.parse(data).root_node.has_error:
-            return
+        alternative = alt.parse(data).root_node
+        if not alternative.has_error:
+            grammar, root = "cpp", alternative
     if root.has_error and grammar in ("tsx", "typescript") and "import(" in source:
         # TS supports import("module").Name in type position. The bundled
         # parser misreads it in generic calls. Recheck with just that type normalized.
@@ -197,9 +241,15 @@ def _parse(path, source, add):
     if grammar in {"html", "vue", "svelte", "astro"}:
         embedded(root, data, add)
         return
-    if grammar not in SCRIPT and grammar not in {"json", "yaml"}:
+    if grammar not in code_checks.SUPPORTED and grammar not in {"json", "yaml"}:
         return
     for obj in nodes(root):
+        if grammar in code_checks.SUPPORTED:
+            rule = code_checks.check(grammar, obj)
+            if rule:
+                rule.report(add, obj.start_point.row + 1, code_checks.context(obj))
+            if grammar not in SCRIPT:
+                continue
         if obj.type not in {"object", "block_mapping", "flow_mapping"}:
             continue
         seen = set()

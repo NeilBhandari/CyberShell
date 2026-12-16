@@ -454,7 +454,7 @@ export function AuditView({
         <>
           <section className="card pad">
             <h3>
-              {r.webCheck && r.webCheck !== "off"
+              {r.javaCheck || (r.webCheck && r.webCheck !== "off")
                 ? "Isolated project checks"
                 : "Isolated pytest"}
             </h3>
@@ -482,8 +482,9 @@ export function AuditView({
             ))}
             {!r.tests.length && (
               <p>
-                No isolated test run recorded. Enable pytest, TypeScript or Node
-                checks in New audit with the matching Docker image.
+                No isolated test run recorded. Enable pytest, Java, JavaScript,
+                TypeScript or Node checks in New audit with the matching Docker
+                image.
               </p>
             )}
           </section>

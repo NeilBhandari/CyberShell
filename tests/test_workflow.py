@@ -63,7 +63,7 @@ def test_failed_regression_blocks_export(monkeypatch):
 
 
 def test_docker_contract(monkeypatch):
-    monkeypatch.setattr(tools.shutil, "which", lambda _: "docker")
+    monkeypatch.setattr(tools.docker_runtime, "command", lambda: (["docker"], "Local"))
 
     class FakeContainer:
         returncode = 0

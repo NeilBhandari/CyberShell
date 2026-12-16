@@ -364,7 +364,7 @@ def test_real_compiler_and_project_fixture(tmp_path):
 
 
 @pytest.mark.skipif(
-    os.getenv("CYBERSHELL_TEST_WEB") != "1", reason="Build cybershell-web:1 first"
+    os.getenv("CYBERSHELL_TEST_WEB") != "1", reason="Build cybershell-web:2 first"
 )
 def test_web_container():
     source = {

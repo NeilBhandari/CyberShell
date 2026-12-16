@@ -4,6 +4,7 @@ pydantic==2.14.4
 pytest==9.2.0
 packaging==26.4
 pathspec==0.12.1
+sqlglot==30.40.0
 tree-sitter==0.25.2
 tree-sitter-language-pack==0.13.0
 tree-sitter-c-sharp==0.24.0

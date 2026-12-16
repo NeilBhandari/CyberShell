@@ -41,6 +41,60 @@ type Comparison = {
 const finished = (run: Run) =>
   ["Completed", "Inconclusive", "Partial"].includes(run.state);
 
+export function ScopeFiles({ scope }: { scope: Scope }) {
+  const [language, setLanguage] = useState("");
+  const menu = scope.ruleMenu ?? {};
+  const active = menu[language];
+  return (
+    <>
+      {Object.keys(menu).length > 0 && (
+        <div className="language-preview">
+          <label>
+            Preview by language
+            <select
+              value={language}
+              onChange={(e) => setLanguage(e.target.value)}
+            >
+              <option value="">All languages ({scope.paths.length})</option>
+              {Object.entries(menu).map(([name, entry]) => (
+                <option key={name} value={name}>
+                  {name} ({entry.paths.length})
+                </option>
+              ))}
+            </select>
+          </label>
+          <small>Filtering this list leaves the audit scope unchanged.</small>
+          {!!active?.rules.length && (
+            <div className="language-rules">
+              <strong>Checks beyond syntax</strong>
+              <ul>
+                {active.rules.map((rule) => (
+                  <li key={rule}>{rule}</li>
+                ))}
+              </ul>
+              {language === "SQL" && (
+                <small>
+                  SQL files are parsed offline. A suffix like{" "}
+                  <code>.tsql.sql</code> or <code>.mysql.sql</code> selects the
+                  dialect.
+                </small>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+      <div className="scope-list" key={language}>
+        {(active?.paths ?? scope.paths).map((path) => (
+          <div key={path}>
+            <code>{path}</code>
+            <small>{scope.coverage?.[path]}</small>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
 export function Evidence({ run }: { run: Run }) {
   if (!finished(run)) return null;
   return (
@@ -399,6 +453,10 @@ export function ProjectChecks({
   python,
   saved,
   choose,
+  java,
+  setJava,
+  javaReady,
+  engineReady,
   web,
   setWeb,
   ready,
@@ -407,6 +465,10 @@ export function ProjectChecks({
   python: boolean;
   saved: string[];
   choose: (s: string[]) => void;
+  java: boolean;
+  setJava: (selected: boolean) => void;
+  javaReady: boolean;
+  engineReady: boolean;
   web: string;
   setWeb: (s: string) => void;
   ready: boolean;
@@ -440,6 +502,37 @@ export function ProjectChecks({
           ))}
         </details>
       )}
+      {scope.paths.some((path) => path.endsWith(".java")) && (
+        <>
+          <label className="check">
+            <input
+              type="checkbox"
+              disabled={!javaReady}
+              checked={java}
+              onChange={(e) => setJava(e.target.checked)}
+            />
+            Compile Java in Docker{" "}
+            {javaReady || !engineReady ? "" : "· Image unavailable"}
+          </label>
+          {!engineReady ? null : javaReady ? (
+            java && (
+              <small>
+                Docker receives eligible Java sources. The compiler targets Java
+                21 with annotation processing off. It skips tests and uses only
+                the standard library.
+              </small>
+            )
+          ) : (
+            <small>
+              Build the Java image and refresh Settings for compiler
+              diagnostics.
+              <code className="build-hint">
+                docker build -t cybershell-java:1 runner/java
+              </code>
+            </small>
+          )}
+        </>
+      )}
       {hasWeb && (
         <>
           <label>
@@ -449,25 +542,28 @@ export function ProjectChecks({
               disabled={!ready}
               onChange={(e) => setWeb(e.target.value)}
             >
-              <option value="off">Local syntax checks only</option>
-              <option value="types">TypeScript compiler</option>
+              <option value="off">Local syntax and logic checks</option>
+              <option value="types">
+                Type-check JavaScript and TypeScript
+              </option>
               <option value="tests">Node project tests</option>
               <option value="both">Compiler and Node tests</option>
             </select>
           </label>
-          {!ready ? (
+          {!engineReady ? null : !ready ? (
             <small>
               For isolated checks, build the web image and refresh Settings.
               <code className="build-hint">
-                docker build -t cybershell-web:1 -f runner/web/Dockerfile .
+                docker build -t cybershell-web:2 -f runner/web/Dockerfile .
               </code>
             </small>
           ) : (
             web !== "off" && (
               <small>
                 Docker receives eligible JS and TS files. The compiler checks
-                application files with fixed settings. Node runs .test and .spec
-                files using node:test. No project packages are installed.
+                application files with fixed settings and reads JSDoc types.
+                Node runs .test and .spec files using node:test. No project
+                packages are installed.
               </small>
             )
           )}

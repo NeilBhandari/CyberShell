@@ -214,7 +214,8 @@ def test_incremental_resume_does_not_switch_baseline(workspace, tmp_path):
 
 
 def test_isolation_has_no_host_fallback(monkeypatch):
-    monkeypatch.setattr(tools.shutil, "which", lambda _: None)
+    monkeypatch.delenv("CYBERSHELL_DOCKER_WSL", raising=False)
+    monkeypatch.setattr(tools.docker_runtime.shutil, "which", lambda _: None)
     monkeypatch.setattr(
         tools.subprocess, "Popen", lambda *a, **kw: pytest.fail("Host process started")
     )

@@ -10,6 +10,10 @@ test("local audit, evidence, usage, report, benchmark and settings", async ({
     page.getByRole("button", { name, exact: true });
   await expect(page.getByRole("heading", { name: "GPT-6 Luna" })).toBeVisible();
   await button("New audit").click();
+  await page
+    .getByRole("dialog")
+    .getByRole("combobox", { name: "Repository", exact: true })
+    .selectOption("sample");
   await expect(
     page.getByRole("button", { name: "Start audit" }),
   ).toBeDisabled();

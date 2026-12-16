@@ -2,7 +2,10 @@
 
 import re
 
+from .rules import EXPLANATIONS
+
 LOCAL = {
+    **EXPLANATIONS,
     "Duplicate object key": "One key has two values. A reader can silently drop the first one.",
     "Mutable default argument": "Python creates the default once, so later calls reuse it.",
     "Duplicate dictionary key": "A dictionary keeps only the last value assigned to each key.",

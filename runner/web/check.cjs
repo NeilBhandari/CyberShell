@@ -31,7 +31,7 @@ function compile() {
     noEmit: true,
     skipLibCheck: true,
     allowJs: true,
-    checkJs: false,
+    checkJs: true,
     jsx: ts.JsxEmit.ReactJSX,
     target: ts.ScriptTarget.ES2022,
     module: ts.ModuleKind.ESNext,
@@ -50,10 +50,10 @@ function compile() {
   };
   const selected = scripts.filter(
     (p) =>
-      /\.[cm]?tsx?$/i.test(p) &&
+      /\.[cm]?[jt]sx?$/i.test(p) &&
       !/(^|\/)(e2e|tests?|__tests__)\//i.test(rel(p)) &&
       !/\.d\.[cm]?ts$/i.test(p) &&
-      !/\.(config|test|spec)\.[cm]?tsx?$/i.test(p),
+      !/\.(config|test|spec)\.[cm]?[jt]sx?$/i.test(p),
   );
   if (!selected.length) {
     result.complete = false;
@@ -72,7 +72,20 @@ function compile() {
   host.readFile = (p) => (readable(p) ? ts.sys.readFile(p) : undefined);
   host.fileExists = (p) => readable(p) && ts.sys.fileExists(p);
   const program = ts.createProgram(selected, options, host);
-  result.checked = selected.map(rel);
+  result.checked = selected
+    .filter((file) => {
+      const source = program.getSourceFile(file);
+      if (
+        !source ||
+        source.checkJsDirective?.enabled === false ||
+        source.commentDirectives?.length
+      ) {
+        result.complete = false;
+        return false;
+      }
+      return true;
+    })
+    .map(rel);
   const diag = ts.getPreEmitDiagnostics(program);
   for (const d of diag.slice(0, 50)) {
     if (!d.file || !allowed.has(path.resolve(d.file.fileName))) {

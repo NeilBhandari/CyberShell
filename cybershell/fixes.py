@@ -6,9 +6,9 @@ from typing import Literal
 
 from pydantic import Field
 
-from . import issues
+from . import issues, languages
 from .dependencies import pin_error, version_allowed
-from .engine import Engine, create
+from .engine import Engine, create, project_checks
 from .explanations import explanation
 from .models import Audit, Strict
 from .runtime import Blocked
@@ -123,7 +123,8 @@ def start_fix(store, parent, issue, req):
     run["retained"] = parent.get("retained", [])
     run["savedTests"] = parent.get("savedTests", [])
     run["webCheck"] = parent.get("webCheck", "off")
-    if run["webCheck"] != "off":
+    run["javaCheck"] = parent.get("javaCheck", False)
+    if project_checks(run):
         run["executePython"] = parent.get("executePython", False)
         run["executeTests"] = True
     if parent.get("tests") and not req.tests:
@@ -181,7 +182,8 @@ def candidate(source, f, changes):
     ):
         return None
     if (
-        not first <= f["line"] <= first + old.rstrip("\n").count("\n")
+        languages.suppresses_checks(f["path"], new)
+        or not first <= f["line"] <= first + old.rstrip("\n").count("\n")
         or not after.strip()
         or len(after.encode()) > 200000
         or redact(after) != after
@@ -255,7 +257,9 @@ class FixEngine(Engine):
             architecture={**summary, "inScope": 1},
             findings=[],
             patches=[],
-            coverage={p: "Local checks" if p == path else "Indexed" for p in files},
+            coverage={
+                p: languages.coverage(p) if p == path else "Indexed" for p in files
+            },
         )
         info.update(reviews=[], outcome="")
         self.node("Check source", [])["state"] = "Completed"
@@ -341,7 +345,7 @@ class FixEngine(Engine):
         checks = analyze(path, after)
 
         def signature(i):
-            return i["title"], i["evidence"]
+            return i["title"], i["evidence"], i.get("ruleContext")
 
         existing = Counter(map(signature, baseline))
         for item in checks:
@@ -396,7 +400,7 @@ class FixEngine(Engine):
                         role="QA",
                         status="Needs review",
                         origin="Isolated pytest"
-                        if r.get("webCheck", "off") == "off"
+                        if not project_checks(r)
                         else "Isolated project checks",
                         evidence="A saved suite or project test regressed."
                         if r.get("retained")
@@ -463,7 +467,7 @@ class FixEngine(Engine):
                 )
                 + (
                     "Selected checks passed. "
-                    if r.get("webCheck", "off") != "off"
+                    if project_checks(r)
                     else "Pytest passed. "
                     if r["tests"]
                     else "Pytest not run. "

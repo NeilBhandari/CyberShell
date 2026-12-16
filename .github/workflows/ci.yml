@@ -29,8 +29,12 @@ jobs:
         working-directory: web
       - run: npm run build
         working-directory: web
-      - run: docker build -t cybershell-web:1 -f runner/web/Dockerfile .
-      - run: python -m pytest -q tests/test_phase3.py -k "real_compiler or web_container"
+      - run: docker build -t cybershell-java:1 runner/java
+      - run: python -m pytest -q tests/test_languages.py -k java_container
+        env:
+          CYBERSHELL_TEST_JAVA: "1"
+      - run: docker build -t cybershell-web:2 -f runner/web/Dockerfile .
+      - run: python -m pytest -q tests/test_phase3.py tests/test_languages.py -k "real_compiler or real_jsdoc_check or web_container"
         env:
           CYBERSHELL_TEST_WEB: "1"
       - run: npx playwright install --with-deps chromium

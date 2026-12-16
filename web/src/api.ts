@@ -70,6 +70,10 @@ export type Health = {
   version: string;
   docker: boolean;
   webDocker?: boolean;
+  javaDocker?: boolean;
+  dockerTarget?: string;
+  dockerStatus?: string;
+  dockerConnected?: boolean;
 };
 export type Project = {
   id: string;
@@ -128,6 +132,7 @@ export type SavedTest = {
   approvedAt: number;
 };
 export type Scope = {
+  ruleMenu?: Record<string, { paths: string[]; rules: string[] }>;
   saved?: Omit<SavedTest, "source">[];
   coverage?: Record<string, string>;
   paths: string[];
@@ -145,6 +150,7 @@ export type Run = {
   brief?: boolean;
   retained?: Omit<SavedTest, "source">[];
   webCheck?: string;
+  javaCheck?: boolean;
   executePython?: boolean;
   openCount?: number;
   id: string;

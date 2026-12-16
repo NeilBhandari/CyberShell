@@ -22,7 +22,7 @@ def quick(source, revision=None):
         items, ok = checked(path, src, masked)
         if not ok:
             truncated = True
-            checks[path] = "Parser unavailable · masking only"
+            checks[path] = languages.incomplete(items)
         if len(items) > 50 or len(findings) + len(items) > 200:
             truncated = True
         for item in items[:50]:
@@ -66,7 +66,7 @@ def compare(before, after):
         for f in after["files"]
         if prior.get(f["path"]) != f["sha256"]
         and f["check"] != "Masking only"
-        and not f["check"].startswith("Parser unavailable")
+        and not f["check"].startswith(("Parser unavailable", "SQL checks incomplete"))
     )
     reasons = []
     if not checked:

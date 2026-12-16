@@ -18,18 +18,23 @@ You can try the sample without an API key. I use Luna by default for AI reviews.
 
 ## What can I check?
 
-I’d start with **Quick**. It works offline after setup. Expand **Review scope** before you start to see what CyberShell can check in each file, then open **File coverage** for the results.
+I’d start with **Quick**. It works offline after setup. Say you’re changing a Java API, a JavaScript client and a SQL migration in the same repo. Open **Review scope** and pick SQL to see what gets checked in the migration. The audit still covers all three. You can see the results under **File coverage**.
 
 | Files | What runs locally |
 | --- | --- |
 | Python | Syntax, duplicate dictionary keys, mutable defaults and requirement pins |
-| JavaScript, JSX, TypeScript, TSX | Syntax and duplicate literal object keys |
+| Java | Syntax, string comparisons, null checks, decimal precision, empty conditionals and integer math |
+| JavaScript, JSX, TypeScript, TSX | Syntax, duplicate keys, comparisons, async callbacks, numeric sorting and more |
+| SQL | Syntax, NULL handling and potentially unrestricted updates or deletes |
+| C, C++, C# | Syntax, empty conditionals and integer math |
 | JSON and YAML | Syntax and duplicate keys in supported mappings |
 | HTML, Vue, Svelte and Astro | Markup plus supported inline JS, TS, CSS and SCSS blocks |
-| Go, Rust, Java, C, C++, C#, Swift, Kotlin, Ruby, PHP, SQL, PowerShell and [more](docs/checks.md) | Syntax checks using bundled grammars |
+| Go, Rust, Swift, Kotlin, Ruby, PHP, PowerShell and [more](docs/checks.md) | Syntax checks using bundled grammars |
 | Markdown and other indexed files without a parser | Masking and optional AI review of selected excerpts |
 
-A parser finding labeled **Needs review** can be a dialect difference. Run your own build to confirm it. If you want to actually run tests, you can turn on pytest, the TypeScript compiler or Node tests separately in **New audit**. [See the setup and limits](docs/checks.md).
+A SQL migration might be *supposed* to update every row. That’s why it shows up as **Needs review** with a large-fix warning. CyberShell never runs the SQL against your database.
+
+If you want a compiler to check your code too, **New audit** has options for Java and for JavaScript and TypeScript. You can also run pytest or Node tests. [See the Docker setup and SQL dialects](docs/checks.md).
 
 ## Run locally
 
@@ -41,7 +46,7 @@ Use Python 3.12–3.14 and Node.js 22.12+ or 24. The development environment use
 .\start.ps1
 ```
 
-The script creates a virtual environment, installs dependencies, builds the web app and starts the server. To run without a PowerShell script, use the following commands.
+The script creates a virtual environment, installs dependencies, builds the web app and starts the server. If Docker is installed inside Ubuntu on WSL, you can launch with `.\start.ps1 -DockerWsl Ubuntu` instead. [Check your Docker setup](docs/checks.md#docker-in-wsl). To run without a PowerShell script, use the following commands.
 
 ```powershell
 python -m venv .venv
@@ -98,7 +103,7 @@ The GitHub importer accepts archives up to 16 MiB compressed and 80 MiB expanded
 ![CyberShell finding with a small fix and a link to the source](docs/finding.png)
 
 1. Open **Findings**, expand a current result and choose **Fix it now** below the explanation. Small fixes have a local check. High-impact, uncertain and dependency changes carry a large-fix warning. Acknowledge the warning and give the agent any constraints. Dependency changes require a reviewed version. Edit masked files locally.
-2. The agent proposes one change in the cited file. CyberShell stages it in an isolated copy, reruns local checks and asks the same model to review the diff in a fresh call. The optional secondary reviewer adds one call. Enable Docker to compare pytest before and after. When the audit ran tests, the fix must rerun the original suite, including generated tests. Every previous failure must pass and passing tests must remain green. A renamed, missing or newly skipped case prevents approval. The UI shows when no tests ran.
+2. The agent proposes one change in the cited file. CyberShell stages it in an isolated copy, reruns local checks and asks the same model to review the diff in a fresh call. The optional secondary reviewer adds one call. You can enable Docker to compare compiler checks and tests before and after. When the audit ran tests, the fix must rerun the original suite, including generated tests. Every previous failure must pass and passing tests must remain green. A renamed, missing or newly skipped case prevents approval. The UI shows when no tests ran.
 3. Regressions appear in **Findings** with the original title, audit and finding ID. Model suspicions need human verification. CyberShell withholds failed candidates. Retry from the original finding to include the last rejected attempt’s feedback.
 4. Review the before and after code in **Patches**. **Apply to working copy** makes the change visible in the repository browser, subsequent audits and exports. Run a new audit before fixing another finding. A separate Deep audit proposal still only unlocks its individual patch on approval.
 

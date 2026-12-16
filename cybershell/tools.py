@@ -3,13 +3,14 @@
 import io
 import json
 import re
-import shutil
 import subprocess
 import tarfile
 import tempfile
 import uuid
 
+from . import docker_runtime, javac
 from .dependencies import matches_dependency
+from .installations import clean_env
 from .snapshot import digest, redact
 
 
@@ -65,13 +66,28 @@ def trivy(data, files):
     return findings[:100]
 
 
-def run_tests(files, generated, stop, *, web="off"):
-    if not shutil.which("docker"):
-        return {"state": "Unavailable", "summary": "Docker is not installed."}
+def run_tests(files, generated, stop, *, web="off", java=False):
+    isolated = java or web != "off"
+    if isolated and generated or java and web != "off":
+        raise ValueError("Use separate runner inputs.")
+    image = docker_runtime.IMAGES[
+        "javaDocker" if java else "webDocker" if isolated else "docker"
+    ]
+    try:
+        prefix, _ = docker_runtime.command()
+    except ValueError as exc:
+        return {"state": "Unavailable", "summary": str(exc)}
     name = "cybershell-" + uuid.uuid4().hex
     archive = io.BytesIO()
     with tarfile.open(fileobj=archive, mode="w") as tar:
-        if web != "off":
+        if java:
+            sources = {p: s for p, s in files.items() if p.endswith(".java")}
+            if not sources or any("[REDACTED]" in s for s in sources.values()):
+                return dict(
+                    state="Inconclusive",
+                    summary="Java checks require unmasked Java files.",
+                )
+        elif web != "off":
             if web not in {"types", "tests", "both"}:
                 raise ValueError("Unknown web check.")
             sources = {
@@ -102,7 +118,7 @@ def run_tests(files, generated, stop, *, web="off"):
             info.size = len(data)
             tar.addfile(info, io.BytesIO(data))
     cmd = [
-        "docker",
+        *prefix,
         "run",
         "--rm",
         "--pull=never",
@@ -114,7 +130,7 @@ def run_tests(files, generated, stop, *, web="off"):
         "--cap-drop=ALL",
         "--security-opt=no-new-privileges",
         "--user=65534:65534",
-        "--memory=640m" if web != "off" else "--memory=384m",
+        "--memory=640m" if isolated else "--memory=384m",
         "--cpus=1",
         "--pids-limit=64",
         "--ulimit",
@@ -122,12 +138,14 @@ def run_tests(files, generated, stop, *, web="off"):
         "--log-driver=none",
         "--tmpfs",
         "/tmp:rw,nosuid,nodev,noexec,size=48m",
-        *(["cybershell-web:1", web] if web != "off" else ["cybershell-py:2"]),
+        image,
+        *([web] if web != "off" else []),
     ]
     with tempfile.TemporaryDirectory() as tmp:
         proc = subprocess.Popen(
             cmd,
             cwd=tmp,
+            env=clean_env(),
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
@@ -147,17 +165,20 @@ def run_tests(files, generated, stop, *, web="off"):
                 proc.kill()
                 proc.wait()
                 subprocess.run(
-                    ["docker", "rm", "-f", name],
+                    [*prefix, "rm", "-f", name],
+                    env=clean_env(),
                     cwd=tmp,
                     capture_output=True,
                     timeout=10,
                 )
-    if web != "off":
+    if isolated:
         if proc.returncode == 125:
             return dict(
                 state="Unavailable",
-                summary="Build the cybershell-web:1 Docker image first.",
+                summary=f"Build the {image} Docker image first.",
             )
+        if java:
+            return javac.result(output, proc.returncode, sources)
         return web_result(output, proc.returncode, web, sources)
     if proc.returncode == 125:
         return {
@@ -316,11 +337,9 @@ def combined(outputs):
     if sum(len(t.get("cases", {})) for t in outputs) != len(cases):
         state = "Inconclusive"
     return dict(
-        **{
-            k: v
-            for k, v in outputs[-1].items()
-            if k in ("versions", "diagnostics", "checked")
-        },
+        versions={k: v for t in outputs for k, v in t.get("versions", {}).items()},
+        diagnostics=[d for t in outputs for d in t.get("diagnostics", [])],
+        checked=[p for t in outputs for p in t.get("checked", [])],
         state=state,
         cases=cases,
         summary="\n".join(t["summary"] for t in outputs),

@@ -6,10 +6,34 @@ Start with **Quick** when you want a local pass. It reads eligible files, runs t
 
 - Python and Python stubs use the installed interpreter’s AST. These checks cover syntax, duplicate literal dictionary keys and mutable defaults. The requirements check covers simple Python requirements.
 - JSON uses the standard decoder plus a duplicate-key check. JavaScript, TypeScript and YAML also flag repeated simple literal keys. Computed keys, escapes, merges, YAML aliases and schema rules need a closer look.
-- Tree-sitter reports the first region it cannot parse in each block. A parser warning is a lead. Dialects, macros, language versions and incomplete files can confuse it. For example, SQL dialects vary, `.h` uses a C++ fallback, and `.m` is treated as MATLAB.
+- Tree-sitter reports the first region it cannot parse in each block. A parser warning is a lead. Dialects, macros, language versions and incomplete files can confuse it. For example, `.h` uses a C++ fallback, and `.m` is treated as MATLAB.
 - HTML, Astro, Vue and Svelte also check supported inline script and style bodies. External links are never fetched. Template expressions, framework compilation and unsupported block types are outside the check.
 - A file that times out during syntax analysis gets a coverage warning. A partial check cannot clear a proposed patch. Markdown gets masking and is eligible for optional AI review.
 - If a GitHub project predates these checks, reimport its URL to refresh the stored snapshot. Save any pending copy first.
+
+## Checks beyond syntax
+
+In **New audit → Review scope**, pick a language to preview its files and rules. The filter only changes the preview. File coverage shows the checks that ran. These local rules also feed the PR comparison, command-line check and post-fix review.
+
+- **Java** flags reference comparisons against string literals, calls to `equals(null)` and floating-point inputs to `BigDecimal`. Java, C, C++ and C# also check for an empty `if` followed by a semicolon, integer literal division or remainder by zero, and a fractional result lost before assignment to a floating-point type.
+- **JavaScript and TypeScript** check comparisons against `NaN`, impossible `typeof` tests, strict comparisons with fresh arrays or objects, empty conditionals, async callbacks in `forEach`, async Promise executors, `map(parseInt)` and numeric array literals whose default sort differs from numeric order. The same checks apply to supported embedded script blocks. Built-in names may be shadowed and custom collections may behave differently.
+- **SQL** checks equality and inequality predicates against `NULL`, literal `NULL` in a `NOT IN` list, `COUNT(NULL)` and potentially unrestricted `UPDATE` and `DELETE`. A filter inside a subquery does not limit the outer write. A missing outer filter is High severity and requires review. Presence of a filter alone cannot prove the intended rows are selected.
+
+These checks look at the code structure. They do not infer every possible value or resolve calls across a project. For example, a denominator passed in as a variable is outside the integer literal check.
+
+### SQL dialects
+
+Plain `.sql`, `.ddl` and `.dml` files use SQLGlot’s general parser. An extra filename suffix selects a dialect, so `orders.postgres.sql` and `orders.tsql.sql` can coexist in one project. SQL text never goes to a database.
+
+| Engine | Filename endings |
+| --- | --- |
+| PostgreSQL | `.postgres.sql`, `.postgresql.sql`, `.pgsql.sql`, `.psql.sql`, `.pgsql`, `.psql` |
+| SQL Server | `.tsql.sql`, `.mssql.sql`, `.tsql` |
+| MySQL | `.mysql.sql`, `.mysql` |
+| SQLite | `.sqlite.sql` |
+| Oracle, BigQuery, Snowflake, DuckDB | `.oracle.sql`, `.bigquery.sql`, `.snowflake.sql`, `.duckdb.sql` |
+
+Separate statements with semicolons. SQL Server also supports standalone `GO` lines. If a statement cannot be parsed, the audit marks SQL coverage incomplete and keeps observations from other tokenized statements. Broken quoting can prevent tokenization of the whole file. Templates, dynamic SQL, stored procedures and client-specific commands need separate review. Use the actual database’s tooling for schema, permissions and query plans.
 
 ## File types
 
@@ -60,7 +84,7 @@ Start with **Quick** when you want a local pass. It reads eligible files, runs t
 | SCSS | `.scss` | `scss` |
 | Shell | `.sh`, `.bash` | `bash` |
 | Solidity | `.sol` | `solidity` |
-| SQL | `.sql` | `sql` |
+| SQL | `.sql`, `.ddl`, `.dml`, `.pgsql`, `.psql`, `.mysql`, `.tsql` | SQLGlot |
 | Svelte | `.svelte` | `svelte` |
 | Swift | `.swift` | `swift` |
 | TOML | `.toml` | `toml` |
@@ -79,18 +103,34 @@ Start with **Quick** when you want a local pass. It reads eligible files, runs t
 | Ruby | `Gemfile`, `Rakefile` | `ruby` |
 | Groovy | `Jenkinsfile` | `groovy` |
 
+## Docker in WSL
+
+If you run CyberShell from Windows and use Docker inside WSL, check your distribution from PowerShell first.
+
+```powershell
+wsl.exe --list --verbose
+wsl.exe --distribution Ubuntu --exec docker version
+```
+
+Use the actual distribution name in place of `Ubuntu`. A working engine reports both Client and Server. Build the images you want **inside that distribution** from the root of your trusted CyberShell checkout. Then start the Windows app with `.\start.ps1 -DockerWsl Ubuntu`. For a manual launch set `$env:CYBERSHELL_DOCKER_WSL = "Ubuntu"` in PowerShell before starting the server. If both CyberShell and Docker run under Linux, use the normal Linux instructions.
+
+Open **Settings → Docker runners** to see the selected environment, engine status and available images. The app uses that environment for detection, runs and cancellation. It never switches distributions automatically or installs Docker. Ensure the Docker context in that environment is local and trusted.
+
 ## Optional runners
 
-Build either image from the CyberShell repository root. Use a trusted checkout of CyberShell. Both images are opt-in.
+Build just the images you want from the root of a trusted CyberShell checkout. Every runner is opt-in.
 
 ```bash
 docker build -t cybershell-py:2 runner
-docker build -t cybershell-web:1 -f runner/web/Dockerfile .
+docker build -t cybershell-java:1 runner/java
+docker build -t cybershell-web:2 -f runner/web/Dockerfile .
 ```
 
 Refresh Settings and open **New audit**. Select the checks you need. The app never runs uploaded code on the host. Containers still share a kernel. See the [threat model](../SECURITY.md).
 
-**TypeScript compiler** checks application TS and TSX with a fixed strict ES2022 profile, React JSX, and the image’s bundled declarations. It skips test, config and declaration-only entry points. It does not load a project’s plugins, settings or dependencies. Missing declarations, masked inputs and missing evidence can produce an inconclusive result. Errors link back to source by file, line and TypeScript code. A clean result covers these settings only.
+**Java compiler** uses javac with Java 21 language and API settings. The runner compiles eligible application sources together with an empty dependency path. It skips common test folders, test class suffixes and generated folders. It disables annotation processing and never invokes Maven, Gradle or application classes. Missing third-party packages and incomplete diagnostics can produce an inconclusive result. You’ll see the diagnostic code, path and line in Findings.
+
+**JavaScript and TypeScript** use the TypeScript compiler to check JS, JSX, TS and TSX including JSDoc annotations with a fixed strict ES2022 profile, React JSX, and the image’s bundled declarations. It skips test, config and declaration-only entry points. It does not load a project’s plugins, settings or dependencies. Missing declarations, masked inputs, compiler suppression directives and missing evidence can produce an inconclusive result. Errors link back to source by file, line and TypeScript code. A clean result covers these settings only.
 
 **Node project tests** runs `node:test` files ending in `.test` or `.spec` plus `.js`, `.mjs`, `.cjs`, `.ts`, `.mts` or `.cts`. Use explicit imports and TypeScript that Node can strip. The image does not install packages from the project. Test identities include the path, parent suites and case name. Empty suites, only-skipped files and lost cases cannot prove that a fix worked. Jest, Vitest and Playwright projects still need their own test environments.
 

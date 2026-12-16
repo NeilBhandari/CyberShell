@@ -147,7 +147,7 @@ def test_cli_manual_model_scope():
 
 def test_claude_cli_opt_in(versions, monkeypatch):
     secret = "mock-secret-only"
-    monkeypatch.setattr(runtime.shutil, "which", lambda name: None)
+    monkeypatch.setattr(runtime.docker_runtime.shutil, "which", lambda name: None)
     monkeypatch.setattr(
         runtime.cloud,
         "resolve",

@@ -254,7 +254,11 @@ def scan_entries(entries, *, disk_hashes=None, root=None, include_untracked=Fals
 def analyze(path, source, *, raw_local=False):
     issues = []
 
-    def add(line, title, role, level, evidence, impact, fix):
+    def add(
+        line, title, role, level, evidence, impact, fix, status="Verified", context=None
+    ):
+        if len(issues) >= 51:
+            return
         issues.append(
             dict(
                 path=path,
@@ -266,7 +270,8 @@ def analyze(path, source, *, raw_local=False):
                 impact=impact,
                 fix=fix,
                 origin="Local checks",
-                status="Verified",
+                status=status,
+                **({"ruleContext": context} if context and not raw_local else {}),
             )
         )
 
@@ -377,7 +382,8 @@ def analyze(path, source, *, raw_local=False):
 def checked(path, source, masked):
     try:
         if masked.get(path, []) is not None:
-            return analyze(path, source) + masked.get(path, []), True
+            found = analyze(path, source) + masked.get(path, [])
+            return found, not any(i["title"] == "SQL syntax error" for i in found)
     except languages.ParserFailure:
         pass
     # Preserve redaction observations even when a native grammar fails.

@@ -18,7 +18,7 @@ def versions():
         "rules": languages.VERSION,
         **{
             k: version(k)
-            for k in ("tree-sitter", "tree-sitter-language-pack", "pathspec")
+            for k in ("tree-sitter", "tree-sitter-language-pack", "pathspec", "sqlglot")
         },
     }
 
@@ -51,8 +51,14 @@ def finding(run, f, records):
     ):
         title = (
             title
-            if f["origin"] == "TypeScript compiler"
-            and re.fullmatch("TypeScript TS[0-9]+", title)
+            if (
+                f["origin"] == "TypeScript compiler"
+                and re.fullmatch("TypeScript TS[0-9]+", title)
+            )
+            or (
+                f["origin"] == "Java compiler"
+                and re.fullmatch(r"Java compiler\.err\.[a-z0-9.]{1,100}", title)
+            )
             else f["role"] + " observation"
         )
     return dict(

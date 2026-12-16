@@ -10,6 +10,7 @@ from typing import Literal
 from pydantic import Field
 
 from .models import Strict
+from .rules import EXPLANATIONS
 from .snapshot import digest, redact
 
 FINISHED = ("Completed", "Partial", "Inconclusive")
@@ -59,6 +60,12 @@ def identify(run, files):
         code = rows[line - 1].strip() if 0 < line <= len(rows) else ""
         masked = not code or "[REDACTED]" in code or item.get("unlocated")
         anchor = run["hashes"].get(path) if masked else code
+        if item.get("origin") == "Local checks" and item["title"] in EXPLANATIONS:
+            anchor = (
+                (code, item["ruleContext"])
+                if item.get("ruleContext") and not masked
+                else run["hashes"].get(path)
+            )
         if path.endswith(".py"):
             anchor = (
                 (code, [n for first, last, n in symbols[path] if first <= line <= last])
