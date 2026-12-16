@@ -1,6 +1,6 @@
 :root {
   color-scheme: light;
-  --page: #f6f8fb;
+  --page: #f3f6fb;
   --card: #ffffff;
   --subtle: #f2f5f9;
   --hover: #edf1f7;
@@ -8,7 +8,7 @@
   --outline: #cad1dc;
   --ink: #121722;
   --text: #384153;
-  --muted: #5c677b;
+  --muted: #525f74;
   --accent: #1d55c4;
   --active: #e8f0ff;
   --highlight: #9ab9f3;
@@ -26,23 +26,42 @@
   --negative: #fff0f2;
   --warning-line: #e6c897;
   --error-line: #e9b3bc;
+
+  /* Surface lighting, from the workspace backdrop to floating panels. */
+  --sky: #b9d6ff66;
+  --haze: #d8dfff66;
+  --rim: #ffffff;
+  --sheen: #ffffffdb;
+  --glass: #ffffff91;
+  --edge: linear-gradient(155deg, #ffffff, var(--border) 45%, #dbe2ee);
+  --panel: linear-gradient(155deg, #fff 12%, #f8faff 100%);
+  --elevation:
+    inset 0 1px var(--rim), 0 1px 3px #142f5910, 0 10px 28px -10px #28488020;
+  --floating:
+    inset 0 1px var(--rim), 0 4px 12px #1a325316, 0 24px 72px #0d275735;
+  --well: inset 0 2px 4px #213c6e0a, 0 1px #ffffff9c;
+  --control: linear-gradient(178deg, #ffffff66, #e2ebff4d);
+  --control-shadow:
+    inset 0 1px var(--rim), 0 1px 2px #102b5612, 0 3px 8px -4px #15335a24;
+  --bloom: #2864fc2b;
+  --shine: linear-gradient(175deg, #ffffff29, transparent 54%, #001f871e);
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --page: #0a0c10;
-  --card: #111419;
-  --subtle: #0e1116;
-  --hover: #1c2029;
-  --border: #242931;
-  --outline: #333945;
-  --ink: #f3f5fa;
-  --text: #c5cad5;
-  --muted: #97a1b2;
-  --accent: #91b6ff;
+  --page: #080b12;
+  --card: #111621;
+  --subtle: #0d121d;
+  --hover: #1e283a;
+  --border: #ffffff17;
+  --outline: #384358;
+  --ink: #f5f8ff;
+  --text: #d4ddec;
+  --muted: #a3b0c6;
+  --accent: #98bfff;
   --active: #172845;
   --highlight: #385993;
-  --action: #3266e5;
-  --action-hover: #285cd6;
+  --action: #225aea;
+  --action-hover: #255ed8;
   --blue: #82afff;
   --violet: #af9cff;
   --green: #5ed5ab;
@@ -55,4 +74,18 @@
   --negative: #381e27;
   --warning-line: #594124;
   --error-line: #733d48;
+  --sky: #20458d4d;
+  --haze: #33459f24;
+  --rim: #ffffff0e;
+  --sheen: #bad6ff12;
+  --glass: #141c2c87;
+  --edge: linear-gradient(158deg, #48566e, #293347 24%, #232a39 70%, #323b4b);
+  --panel: linear-gradient(155deg, #1a2231 0%, #131925 50%, #101620 100%);
+  --elevation: inset 0 1px var(--rim), 0 2px 4px #0002, 0 12px 28px -12px #0008;
+  --floating: inset 0 1px #ffffff14, 0 6px 20px #0004, 0 26px 84px #000a;
+  --well: inset 0 2px 5px #02061640, 0 1px #ffffff09;
+  --control: linear-gradient(178deg, #e4eeff13, #d0deff03);
+  --control-shadow:
+    inset 0 1px #ffffff0e, 0 1px 2px #0003, 0 4px 8px -4px #0004;
+  --bloom: #1863ff40;
 }

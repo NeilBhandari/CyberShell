@@ -1,5 +1,4 @@
-/* Quiet surfaces for the data-heavy views. The same controls appear in
-   a horizontal bar, a persistent side panel, and a mobile drawer. */
+/* Shared controls for the top bar, persistent side panel and mobile drawer. */
 :root {
   --workspace-width: 1540px;
   --focus: var(--accent);
@@ -22,9 +21,13 @@
 html {
   min-height: 100%;
   scroll-padding-top: 82px;
+  scroll-padding-bottom: calc(82px + env(safe-area-inset-bottom));
 }
 body {
-  background: var(--page);
+  background:
+    radial-gradient(ellipse 65% 490px at 56% 0, var(--sky), transparent),
+    radial-gradient(ellipse 38% 580px at 0 120px, var(--haze), transparent),
+    var(--page);
   letter-spacing: -0.012em;
   -webkit-font-smoothing: antialiased;
 }
@@ -48,6 +51,17 @@ button:hover,
   border-color: var(--outline);
   background: var(--subtle);
 }
+/* Keep the toolbar, text links and tabs flat. */
+:where(main, .dialog) button:not([class]),
+.btn {
+  background-image: var(--control);
+  box-shadow: var(--control-shadow);
+}
+:where(main, .dialog) button:not([class]):hover:enabled,
+.btn:hover {
+  border-color: var(--highlight);
+  background-color: var(--hover);
+}
 button:active:not(:disabled, .stat, .role) {
   transform: scale(0.98);
 }
@@ -56,19 +70,28 @@ button:disabled {
 }
 button.primary,
 .primary {
-  background: var(--action);
+  background: var(--shine), var(--action);
   color: var(--on-action);
-  border: 1px solid transparent;
+  border: 1px solid #ffffff26;
   padding: 10px 16px;
   font-weight: 580;
+  text-shadow: 0 1px 2px #00277840;
   box-shadow:
-    inset 0 1px 0 #ffffff21,
-    0 2px 4px #0001;
+    inset 0 1px #ffffff45,
+    inset 0 -1px #12339542,
+    0 2px 4px #00134824,
+    0 5px 18px -3px var(--bloom);
 }
-button.primary:hover,
-.primary:hover {
-  background: var(--action-hover);
-  border-color: #ffffff24;
+button.primary:hover:enabled {
+  background: var(--shine), var(--action-hover);
+  border-color: #ffffff55;
+  box-shadow:
+    inset 0 1px #ffffff54,
+    0 3px 7px #002a8e30,
+    0 7px 22px var(--bloom);
+}
+button.primary:active:enabled {
+  box-shadow: inset 0 2px 5px #09217242;
 }
 a.link,
 button.link {
@@ -155,10 +178,6 @@ h3,
 .title .inline label {
   min-height: 41px;
 }
-.title button:not(.primary),
-.title .btn:not(.primary) {
-  background: var(--card);
-}
 main {
   padding: 28px var(--gutter) 60px;
   max-width: var(--workspace-width);
@@ -172,15 +191,17 @@ main > .title {
   min-width: 0;
 }
 .card {
-  background: var(--card);
+  background:
+    var(--panel) padding-box,
+    var(--edge) border-box;
   border-radius: var(--radius);
-  border: 1px solid var(--border);
-  box-shadow: none;
+  border: 1px solid transparent;
+  box-shadow: var(--elevation);
 }
 button.card:not(.primary):hover {
-  background: var(--card);
+  background: linear-gradient(125deg, var(--sheen), transparent), var(--panel);
   border-color: var(--highlight);
-  box-shadow: none;
+  box-shadow: var(--elevation);
 }
 .card .card {
   background: var(--card);
@@ -192,6 +213,14 @@ button.card:not(.primary):hover {
   padding: var(--space-24);
 }
 .icon {
+  background: linear-gradient(
+    150deg,
+    color-mix(in srgb, currentColor 17%, transparent),
+    color-mix(in srgb, currentColor 6%, transparent)
+  );
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, currentColor 17%, transparent),
+    inset 0 2px var(--rim);
   border-radius: var(--radius-9);
   height: 36px;
   width: 36px;
@@ -204,6 +233,10 @@ button.card:not(.primary):hover {
   background: var(--subtle);
   padding: 3px 8px;
   border-color: var(--border);
+}
+.badge,
+.overview-feed .queue-link > span {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 14%, transparent);
 }
 .badge {
   padding: var(--space-4) var(--space-8);
@@ -223,9 +256,6 @@ button.card:not(.primary):hover {
 }
 .badge.Running {
   background: var(--active);
-}
-.table {
-  background: var(--card);
 }
 .table > .row {
   padding: 19px 22px;
@@ -355,9 +385,6 @@ tr:focus-visible {
     padding-inline: 6px;
   }
 }
-.grid > .pad {
-  background: var(--card);
-}
 .grid .repo-title {
   font-size: 19px;
   letter-spacing: -0.035em;
@@ -369,7 +396,7 @@ tr:focus-visible {
 }
 .project-actions > button:last-child {
   color: var(--accent);
-  background: var(--active);
+  background: var(--control), var(--active);
   border-color: transparent;
 }
 .role .inline strong {
@@ -392,9 +419,8 @@ tr:focus-visible {
   font-size: 13px;
   min-height: 41px;
 }
-.finding-list .issue {
-  border-radius: var(--radius);
-  background: var(--card);
+.finding-list .issue > summary:focus-visible {
+  outline-offset: -4px;
 }
 .finding-list .issue summary:hover {
   background: var(--hover);
@@ -403,7 +429,7 @@ tr:focus-visible {
   border-color: var(--outline);
 }
 .finding-list .issue[open] > summary {
-  background: var(--subtle);
+  background: linear-gradient(115deg, var(--sheen), transparent), var(--subtle);
 }
 .finding-list .issue > summary .badge:first-child {
   justify-content: flex-start;
@@ -496,9 +522,6 @@ tr:focus-visible {
 .issue summary {
   padding: 16px 20px;
 }
-.issue[open] {
-  background: var(--card);
-}
 .issue .explanation {
   color: var(--text);
 }
@@ -506,17 +529,19 @@ input:not([type="checkbox"], [type="file"]),
 select,
 textarea,
 .input {
-  background: var(--card);
+  box-shadow: var(--well);
+  background: color-mix(in srgb, var(--card) 62%, var(--subtle));
   border-color: var(--outline);
   border-radius: var(--radius-9);
 }
-input:focus,
+input:not([type="checkbox"], [type="file"]):focus,
 select:focus,
 textarea:focus,
 .input:focus-within {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 15%, transparent);
 }
-.input input:focus {
+.input input:not([type="checkbox"], [type="file"]) {
+  background: transparent;
   box-shadow: none;
 }
 input[type="checkbox"] {
@@ -535,7 +560,8 @@ input[type="checkbox"] {
 }
 .dialog {
   border-radius: var(--radius);
-  box-shadow: 0 26px 76px #091d4138;
+  background: var(--panel);
+  box-shadow: var(--floating);
   gap: 18px;
   border: 1px solid var(--border);
   padding: 28px;
@@ -581,13 +607,16 @@ input[type="checkbox"] {
   margin-left: var(--side);
 }
 aside {
-  background: var(--card);
+  background: linear-gradient(var(--sheen), transparent 360px), var(--card);
+  box-shadow: 3px 0 20px #00000008;
   z-index: 4;
 }
 nav button.selected {
   background: var(--active);
   color: var(--accent);
-  box-shadow: none;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent),
+    inset 0 2px var(--rim);
   font-weight: 620;
 }
 nav button b {
@@ -605,7 +634,7 @@ nav button b {
   color: var(--accent);
 }
 header {
-  background: transparent;
+  background: var(--glass);
   gap: 12px;
   padding: 0 var(--gutter);
   border-bottom: 1px solid var(--border);
@@ -619,7 +648,10 @@ header .search {
 }
 header .user,
 .initials {
-  background: var(--active);
+  background: var(--control), var(--active);
+  box-shadow:
+    inset 0 1px var(--rim),
+    0 2px 5px #041f510d;
   color: var(--accent);
   border-color: var(--highlight);
 }
@@ -634,10 +666,15 @@ header .bare {
 }
 .dot {
   background: var(--green);
-  box-shadow: 0 0 0 3px #24b18e17;
+  box-shadow:
+    0 0 0 3px #24b18e17,
+    0 0 12px #24d6a269;
 }
 .dot.disconnected {
   background: var(--orange);
+  box-shadow:
+    0 0 0 3px #ff904e17,
+    0 0 12px #ff904e40;
 }
 nav .dot {
   flex-shrink: 0;
@@ -662,8 +699,13 @@ body:has(.app.mobile) {
     inset: 0;
     z-index: -1;
     pointer-events: none;
-    background: color-mix(in srgb, var(--page) 90%, transparent);
-    backdrop-filter: blur(24px);
+    background:
+      linear-gradient(var(--rim), transparent 80%),
+      color-mix(in srgb, var(--page) 76%, transparent);
+    backdrop-filter: blur(24px) saturate(145%);
+    box-shadow:
+      inset 0 1px var(--rim),
+      0 6px 30px #030f280d;
     border-bottom: 1px solid var(--border);
   }
 }
@@ -714,6 +756,7 @@ body:has(.app.mobile) {
   }
   .app:not(.docked) header {
     order: 3;
+    background: transparent;
     height: auto;
     border: 0;
   }
@@ -798,12 +841,26 @@ body:has(.app.mobile) {
     box-shadow: none;
     color: var(--ink);
   }
+  .app:not(.docked) .sections button.selected {
+    background: radial-gradient(
+      ellipse 54% 75% at 50% 110%,
+      var(--bloom),
+      transparent
+    );
+    border-radius: 0;
+  }
   .app:not(.docked) .sections button.selected:after {
     content: "";
     height: 2px;
     position: absolute;
     inset: auto 10px 0;
-    background: var(--blue);
+    background: linear-gradient(
+      90deg,
+      var(--action),
+      var(--blue),
+      var(--action)
+    );
+    box-shadow: 0 -2px 12px 1px var(--bloom);
     border-radius: 2px 2px 0 0;
   }
   .app:not(.docked) .sections b {
@@ -984,6 +1041,21 @@ body:has(.app.mobile) {
 @keyframes drawer {
   from {
     transform: translateX(-100%);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root,
+  :root[data-theme="dark"] {
+    --glass: var(--card);
+  }
+  .app:not(.docked) .workspace-bar::before,
+  .overlay,
+  .veil,
+  .engine-glass::before {
+    backdrop-filter: none;
+  }
+  .app:not(.docked) .workspace-bar::before {
+    background: var(--page);
   }
 }
 @media (prefers-reduced-motion: reduce) {

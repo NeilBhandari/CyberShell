@@ -38,6 +38,15 @@
   padding-left: 10px;
   border-left: 1px solid var(--outline);
 }
+@media screen and (forced-colors: none) {
+  @supports (background-clip: text) {
+    .cover-title h1 {
+      background: linear-gradient(174deg, var(--ink) 34%, var(--muted) 120%);
+      background-clip: text;
+      color: transparent;
+    }
+  }
+}
 .cover-title h1 {
   font-size: clamp(50px, 4.6vw, 66px);
   line-height: 1.06;
@@ -72,6 +81,19 @@
   z-index: -1;
   overflow: clip;
 }
+.panorama::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  background:
+    linear-gradient(to right, var(--border) 1px, transparent 1px) center / 40px
+      40px,
+    linear-gradient(var(--border) 1px, transparent 1px) center / 40px 40px,
+    radial-gradient(ellipse 35% 80% at 57% 66%, var(--bloom), transparent);
+  mask-image: radial-gradient(ellipse 42% 68% at 57% 58%, #000, transparent);
+}
 .art-stage:before {
   content: "";
   position: absolute;
@@ -96,6 +118,16 @@
       #1450af1e 68%,
       transparent
     );
+}
+/* Pool the light underneath the live art without changing its hit area. */
+.art-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 19% 1% at 50% 92%, #7ecbff73, transparent),
+    radial-gradient(ellipse 32% 6% at 50% 92%, #327eff44, transparent);
 }
 .art-stage canvas,
 .still-shield {
@@ -144,10 +176,25 @@
   fill: currentColor;
 }
 .engine-glass {
+  position: relative;
   width: clamp(217px, 21cqw, 282px);
-  border-left: 1px solid var(--outline);
-  padding: 4px 0 4px clamp(20px, 2cqw, 30px);
+  padding: 4px 12px 4px clamp(21px, calc(2cqw + 1px), 31px);
   overflow-wrap: anywhere;
+}
+.engine-glass::before {
+  content: "";
+  position: absolute;
+  inset: -17px 0;
+  pointer-events: none;
+  z-index: -1;
+  border-radius: 17px;
+  border: 1px solid var(--border);
+  background:
+    linear-gradient(125deg, var(--sheen), transparent 62%),
+    radial-gradient(ellipse 75% 110% at 0 0, var(--sky), transparent),
+    var(--glass);
+  box-shadow: var(--elevation);
+  backdrop-filter: blur(16px) saturate(135%);
 }
 .runtime-kicker {
   gap: 7px;
@@ -189,11 +236,35 @@
   gap: 7px;
 }
 .stats.metric-strip {
+  position: relative;
+  overflow: hidden;
+  border-radius: calc(var(--radius) + 2px);
+  background:
+    radial-gradient(ellipse 40% 140% at 57% -60%, var(--bloom), transparent),
+    linear-gradient(170deg, var(--sheen), transparent 55%), var(--panel);
+  box-shadow:
+    inset 0 0 0 1px var(--border),
+    var(--elevation);
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0;
-  border-block: 1px solid var(--border);
+  padding-block: 1px;
   margin-block: -12px 6px;
+}
+.stats.metric-strip::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 10%,
+    var(--highlight) 45%,
+    var(--blue) 57%,
+    var(--highlight) 69%,
+    transparent 90%
+  );
 }
 .metric-strip button.stat {
   display: grid;
@@ -213,18 +284,23 @@
   position: absolute;
   inset: 21% auto 21% 0;
   width: 1px;
-  background: var(--border);
+  background: linear-gradient(transparent, var(--outline) 23% 77%, transparent);
 }
-.metric-strip button.stat:hover {
-  background: var(--subtle);
+.metric-strip button.stat:focus-visible {
+  outline-offset: -4px;
+}
+.metric-strip button.stat:is(:hover, :focus-visible) {
+  background:
+    radial-gradient(ellipse at 50% 0, var(--sky), transparent 90%), var(--glass);
 }
 .metric-strip .stat div {
   display: contents;
 }
 .metric-strip .stat .icon {
-  width: 18px;
-  height: 18px;
-  background: none;
+  width: 26px;
+  height: 26px;
+  margin: -4px -1px -4px -4px;
+  border-radius: 8px;
 }
 .metric-strip .stat .icon svg {
   width: 17px;
@@ -296,6 +372,15 @@
   width: 128px;
   max-width: 100%;
 }
+.severity .chart svg {
+  filter: drop-shadow(0 3px 5px #03134126);
+}
+.severity .chart > div {
+  inset: 17%;
+  border-radius: 50%;
+  background: var(--control), var(--card);
+  box-shadow: var(--control-shadow);
+}
 .severity .legend {
   flex: initial;
   width: 100%;
@@ -360,10 +445,15 @@
   }
   .engine-glass {
     width: 201px;
-    padding-left: 15px;
+    padding-inline: 16px 5px;
   }
 }
 @container (max-width:885px) {
+  .engine-glass::before,
+  .panorama::before,
+  .art-stage::after {
+    display: none;
+  }
   .cover-title {
     grid-column: 1/-1;
     padding-block: 26px;
@@ -586,6 +676,11 @@
   }
 }
 @media (max-width: 365px) {
+  .metric-strip .stat .icon {
+    width: 22px;
+    height: 22px;
+    margin: -2px;
+  }
   .metric-strip button.stat {
     padding-inline: 10px;
   }

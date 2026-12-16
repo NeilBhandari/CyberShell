@@ -28,16 +28,25 @@ body:has(dialog[open]) .chat-widget {
   height: 50px;
   border-radius: 50%;
   color: white;
-  border-color: #ffffff30;
-  background: linear-gradient(148deg, #5185f4, var(--action) 70%);
+  border-color: #ffffff55;
+}
+.chat-launch,
+.chat-launch:hover {
+  background:
+    radial-gradient(ellipse 80% 56% at 40% 0%, #ffffff5c, transparent),
+    linear-gradient(145deg, #4989fc, var(--action) 66%, #1943c6);
   box-shadow:
-    0 6px 18px #0d2b722b,
-    0 2px 4px #0002,
-    inset 0 1px 1px #ffffff25;
+    inset 0 1px 1px #ffffff61,
+    inset 0 -2px 4px #0b30945c,
+    0 5px 14px #03194738,
+    0 2px 24px var(--bloom);
 }
 .chat-launch:hover {
-  background: var(--action-hover);
-  border-color: #ffffff52;
+  border-color: #ffffff99;
+  box-shadow:
+    inset 0 1px 3px #ffffff8a,
+    0 6px 18px #08339e45,
+    0 2px 30px var(--bloom);
   transform: translateY(-2px);
 }
 .chat-launch svg {
@@ -65,22 +74,17 @@ body:has(dialog[open]) .chat-widget {
         env(safe-area-inset-bottom) - env(safe-area-inset-top)
     )
   );
-  background: var(--card);
-  border: 1px solid var(--outline);
+  background:
+    var(--panel) padding-box,
+    var(--edge) border-box;
+  border: 1px solid transparent;
   border-radius: 20px;
-  box-shadow:
-    0 24px 80px #06132c29,
-    0 5px 20px #0001;
+  box-shadow: var(--floating);
   overflow: hidden;
   color: var(--ink);
   font-size: 13px;
   letter-spacing: -0.01em;
   transform-origin: right bottom;
-}
-:root[data-theme="dark"] .chat-panel {
-  box-shadow:
-    0 26px 84px #0009,
-    0 6px 20px #0003;
 }
 @media (prefers-reduced-motion: no-preference) {
   .chat-panel {
@@ -107,17 +111,16 @@ body:has(dialog[open]) .chat-widget {
 .chat-head {
   padding: 15px 12px 14px 18px;
   gap: 2px;
-  background: linear-gradient(
-    100deg,
-    color-mix(in srgb, var(--active) 55%, var(--card)),
-    var(--card) 79%
-  );
+  background:
+    radial-gradient(ellipse 90% 155% at 10% -20%, var(--sky), transparent),
+    var(--glass);
   border-bottom: 1px solid var(--border);
 }
 .chat-symbol {
   border-radius: 11px;
   justify-content: center;
-  background: var(--active);
+  background: var(--control), var(--active);
+  box-shadow: var(--control-shadow);
   border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
   color: var(--accent);
   height: 36px;
@@ -244,6 +247,8 @@ body:has(dialog[open]) .chat-widget {
   max-width: 290px;
 }
 .chat-prompt {
+  background: var(--control), var(--card);
+  box-shadow: var(--control-shadow);
   justify-content: flex-start;
   width: 100%;
   padding: 12px;
@@ -279,6 +284,7 @@ body:has(dialog[open]) .chat-widget {
   padding: 12px 16px 14px;
 }
 .chat-compose {
+  box-shadow: var(--well);
   border: 1px solid var(--outline);
   border-radius: 14px;
   align-items: flex-end;
@@ -305,7 +311,7 @@ body:has(dialog[open]) .chat-widget {
   min-width: 0;
 }
 .chat-send {
-  background: var(--action);
+  background: var(--shine), var(--action);
   color: #fff;
   min-height: 32px;
   width: 32px;
@@ -315,7 +321,7 @@ body:has(dialog[open]) .chat-widget {
   border: none;
 }
 .chat-send:hover {
-  background: var(--action-hover);
+  background: var(--shine), var(--action-hover);
 }
 .chat-send:disabled {
   background: var(--hover);
@@ -342,7 +348,8 @@ body:has(dialog[open]) .chat-widget {
   width: fit-content;
   max-width: 89%;
   color: var(--ink);
-  background: var(--active);
+  background: var(--control), var(--active);
+  box-shadow: inset 0 1px var(--rim);
   border-radius: 15px 15px 4px 15px;
   padding: 9px 14px;
   white-space: pre-wrap;
