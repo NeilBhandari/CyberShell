@@ -46,7 +46,7 @@
 }
 .bench-track {
   height: 7px;
-  background: #2a2b36;
+  background: var(--hover);
   border-radius: 12px;
 }
 .bench-track i {
@@ -104,7 +104,7 @@
   overflow-wrap: anywhere;
 }
 .unmatched small {
-  color: #ebb978;
+  color: var(--warn);
   margin-bottom: 5px;
 }
 .fingerprint {

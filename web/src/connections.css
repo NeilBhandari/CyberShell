@@ -13,15 +13,15 @@
   justify-content: flex-start;
   font-size: 14px;
   white-space: normal;
-  background: #101118;
+  background: var(--subtle);
 }
 .providers button:hover {
-  border-color: #67539e;
+  border-color: var(--highlight);
 }
 .providers button[aria-pressed="true"] {
-  background: #27213b;
-  border-color: #8765e2;
-  color: #c9baff;
+  background: var(--active);
+  border-color: var(--highlight);
+  color: var(--accent);
 }
 .providers button svg:first-child {
   height: 23px;
@@ -41,7 +41,7 @@
   gap: 12px;
   font-size: 13px;
   line-height: 1.6;
-  color: #bbbfcf;
+  color: var(--text);
 }
 .test-model {
   justify-content: space-between;
@@ -49,19 +49,19 @@
   border-top: 1px solid var(--border);
 }
 .test-model strong {
-  color: #ededf7;
+  color: var(--ink);
 }
 .connection-ok {
-  color: #75dfb6;
+  color: var(--green);
 }
 .import-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
 }
 .import-tabs button[aria-pressed="true"] {
-  color: #cbbaff;
-  border-color: #795fc2;
-  background: #2b2243;
+  color: var(--accent);
+  border-color: var(--highlight);
+  background: var(--active);
 }
 @media (max-width: 680px) {
   .providers {
@@ -130,22 +130,22 @@
 }
 .manual-model.expanded {
   padding: 16px;
-  background: #11121b;
-  border: 1px solid #3e3859;
+  background: var(--subtle);
+  border: 1px solid var(--highlight);
   border-radius: 12px;
 }
 .manual-model .manual-toggle {
   justify-self: start;
   display: inline-flex;
   align-items: center;
-  color: #bca9ff;
+  color: var(--accent);
   gap: 6px;
   padding: 0;
   font-size: 13px;
   line-height: 1.35;
 }
 .manual-model .manual-toggle:hover {
-  color: #dfd5ff;
+  color: var(--accent);
   background: transparent;
 }
 .manual-model .manual-toggle svg {
@@ -196,7 +196,7 @@
   gap: 12px;
   border: 1px solid var(--border);
   border-radius: 12px;
-  background: #101118;
+  background: var(--subtle);
   padding: 16px;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -205,7 +205,7 @@
   font-size: 14px;
 }
 .cli-item strong svg {
-  color: #b49dfa;
+  color: var(--accent);
 }
 .cli-item select {
   width: 100%;
@@ -217,7 +217,7 @@
 }
 .cli-item summary {
   font-size: 12px;
-  color: #bdb2e5;
+  color: var(--accent);
   cursor: pointer;
 }
 .cli-item details div {
@@ -226,7 +226,7 @@
 .cli-item code {
   display: block;
   font-size: 11px;
-  color: #b7b9cb;
+  color: var(--text);
   margin-top: 4px;
 }
 @media (max-width: 760px) {

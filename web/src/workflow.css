@@ -32,7 +32,7 @@
 .storage-items > div {
   display: grid;
   gap: 5px;
-  background: #101118;
+  background: var(--subtle);
   border: 1px solid var(--border);
   padding: 12px 14px;
   border-radius: 10px;
@@ -48,19 +48,19 @@
   color: var(--accent);
 }
 button.erase {
-  border-color: #873d51;
-  color: #ff9db1;
-  background: #351d28;
+  border-color: var(--error-line);
+  color: var(--danger);
+  background: var(--negative);
 }
 button.erase svg {
   color: inherit;
 }
 .Acknowledged {
-  color: #7eb2ff;
+  color: var(--blue);
 }
 .Dismissed,
 .Riskaccepted {
-  color: #ffc17e;
+  color: var(--warn);
 }
 @media (max-width: 680px) {
   .filters {

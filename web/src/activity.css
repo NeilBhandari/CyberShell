@@ -8,9 +8,9 @@
   width: 19px;
 }
 .activity button[aria-expanded="true"] {
-  color: #d0bfff;
-  background: #2a233f;
-  border-color: #594584;
+  color: var(--accent);
+  background: var(--active);
+  border-color: var(--highlight);
 }
 .activity-list {
   font-size: 13px;
@@ -48,10 +48,10 @@
 }
 .activity-line .Denied,
 .activity-line .Withheld {
-  color: #f4bc75;
+  color: var(--warn);
 }
 .activity-line .Allowed {
-  color: #58dab1;
+  color: var(--green);
 }
 @media (max-width: 850px) {
   .permission-line {

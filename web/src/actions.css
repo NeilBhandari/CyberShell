@@ -2,7 +2,7 @@
 .review-summary,
 .key-input {
   border: 1px solid var(--border);
-  background: #12131c;
+  background: var(--subtle);
   border-radius: 12px;
   padding: 16px;
   line-height: 1.55;
@@ -12,18 +12,18 @@
 }
 .fix-row strong,
 .size-label {
-  color: #85ddbe;
+  color: var(--green);
 }
 .fix-row.caution {
-  background: #241f1b;
-  border-color: #513e2b;
+  background: var(--amber);
+  border-color: var(--warning-line);
 }
 .caution strong,
 .size-label.large {
-  color: #efbb7b;
+  color: var(--warn);
 }
 .size-label.manual {
-  color: #b2b6c8;
+  color: var(--text);
 }
 .size-label {
   font-size: 12px;
@@ -79,7 +79,7 @@
 .local-target code {
   display: block;
   margin-top: 6px;
-  color: #dedaf7;
+  color: var(--text);
 }
 .local-diff {
   min-width: 0;
@@ -97,20 +97,20 @@
   padding: 0 14px;
 }
 .local-diff .file {
-  color: #ececf6;
+  color: var(--ink);
   font-weight: 600;
 }
 .local-diff .hunk {
-  color: #b59cf9;
-  background: #211b35;
+  color: var(--accent);
+  background: var(--active);
 }
 .local-diff .added {
-  color: #8fe4c3;
-  background: #112827;
+  color: var(--green);
+  background: var(--positive);
 }
 .local-diff .removed {
-  color: #f9a1af;
-  background: #311b27;
+  color: var(--danger);
+  background: var(--negative);
 }
 @media (max-width: 540px) {
   .dialog:has(.local-target) {

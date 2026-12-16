@@ -17,7 +17,8 @@ import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ArrowRight,
-  ArrowUpRight,
+  Moon,
+  Sun,
   Bell,
   Boxes,
   ChartNoAxesCombined,
@@ -41,9 +42,9 @@ import {
   Settings2,
   ShieldAlert,
   SlidersHorizontal,
-  Sparkles,
   Terminal,
   Upload,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import "@fontsource-variable/inter";
@@ -61,7 +62,8 @@ import {
   type Health,
 } from "./api";
 import { Benchmarks } from "./Benchmarks";
-import { Art } from "./Art";
+import { Overview, type Stat } from "./Overview";
+import "./palette.css";
 import { Storage } from "./Storage";
 import "./styles.css";
 import { QuickGuide } from "./QuickGuide";
@@ -72,6 +74,7 @@ import { roles, Badge, Icon, Modal, Severity } from "./components";
 import { UsageSummary } from "./UsageSummary";
 import { Attention, pending, type StreamStatus } from "./Monitor";
 import { Findings, AuditView } from "./AuditView";
+import "./workspace.css";
 const nav: Record<string, LucideIcon> = {
   Overview: LayoutDashboard,
   Repositories: FolderGit2,
@@ -92,7 +95,29 @@ const descriptions: Record<string, string> = {
   Benchmarks: "Compare detection accuracy and usage on the same sample code.",
   Usage: "Track measured model usage and execution budgets.",
 };
+function preference(key: string) {
+  try {
+    return localStorage.getItem("cybershell." + key);
+  } catch {
+    return null;
+  }
+}
 function App() {
+  const [dark, setDark] = useState(() => preference("theme") === "dark");
+  const [docked, setDocked] = useState(() => preference("sidebar") === "true");
+  useEffect(() => {
+    const mode = dark ? "dark" : "light";
+    document.documentElement.dataset.theme = mode;
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute("content", dark ? "#0c1320" : "#eef3fa");
+    try {
+      localStorage.setItem("cybershell.theme", mode);
+      localStorage.setItem("cybershell.sidebar", String(docked));
+    } catch {
+      /* Private windows may disallow persistence. */
+    }
+  }, [dark, docked]);
   const [data, set] = useState<State>(),
     [health, setHealth] = useState<Health>(),
     [benchmarkProject, selectBenchmark] = useState("sample");
@@ -228,7 +253,22 @@ function App() {
     window.addEventListener("focus", check);
     return () => window.removeEventListener("focus", check);
   }, [route]);
+  const menuToggle = useRef<HTMLButtonElement>(null);
+  const menuClose = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!mobile) return;
+    const narrow = matchMedia("(max-width: 800px)");
+    const close = () => mobileNav(false);
+    const trigger = menuToggle.current;
+    menuClose.current?.focus({ preventScroll: true });
+    narrow.addEventListener("change", close);
+    return () => {
+      narrow.removeEventListener("change", close);
+      trigger?.focus({ preventScroll: true });
+    };
+  }, [mobile]);
   const open = (name: string) => {
+    mobileNav(false);
     fail("");
     if (name === "Import repository") {
       remote(false);
@@ -250,6 +290,7 @@ function App() {
 
     const hash = () => {
       const next = location.hash.slice(1) || "Overview";
+      mobileNav(false);
       setRoute(next);
       if (
         next === "Findings" ||
@@ -682,6 +723,7 @@ function App() {
         <button
           key={name}
           title={name}
+          aria-current={page === name ? "page" : undefined}
           className={page === name ? "selected" : ""}
           onClick={() => go(name)}
         >
@@ -693,7 +735,7 @@ function App() {
         </button>
       );
     });
-  const stats: [string, number, LucideIcon, string, string][] = [
+  const stats: Stat[] = [
     ["Repositories", projects.length, FolderGit2, "blue", "Repositories"],
     ["Total audits", runs.length, Radar, "violet", "Audits"],
     ["Latest findings", findings.length, ShieldAlert, "orange", "Findings"],
@@ -719,53 +761,95 @@ function App() {
     >
       <div
         className={
-          "app " + (collapsed ? "compact " : "") + (mobile ? "mobile" : "")
+          "app " +
+          (docked ? "docked " : "") +
+          (collapsed ? "compact " : "") +
+          (mobile ? "mobile" : "")
         }
       >
         {mobile && <div className="veil" onClick={() => mobileNav(false)} />}
-        <aside>
-          <div className="brand" onClick={() => go("Overview")}>
-            <img src="/mark.svg" />
-            <span title={"CyberShell " + data.version}>CyberShell</span>
-          </div>
-          <nav>
-            <small>Workspace</small>
-            {menu(["Overview", "Repositories", "Audits", "Findings"])}
-            <small>Intelligence</small>
-            {menu(["Agents", "Benchmarks", "Usage"])}
-          </nav>
-          <nav className="bottom">
-            {menu(["Settings"])}
-            <button title="Help" onClick={() => open("Quick guide")}>
-              <CircleHelp />
-              <span>Help &amp; guide</span>
-            </button>
-          </nav>
-          <button className="account" onClick={() => go("Settings")}>
-            <span className="avatar">
-              <Terminal />
-            </span>
-            <span>
-              <strong>Local workspace</strong>
-              <small>
+        <div className="workspace-bar">
+          <aside id="workspace-nav" aria-label="Workspace navigation">
+            {mobile && (
+              <button
+                className="bare close-drawer"
+                aria-label="Close navigation"
+                ref={menuClose}
+                onClick={() => mobileNav(false)}
+              >
+                <X />
+              </button>
+            )}
+            <a
+              className="brand"
+              aria-label="CyberShell overview"
+              href="#Overview"
+              onClick={() => mobileNav(false)}
+            >
+              <img src="/mark.svg" alt="" />
+              <span title={"CyberShell " + data.version}>CyberShell</span>
+            </a>
+            <nav aria-label="Workspace" className="sections">
+              <small>Workspace</small>
+              {menu(["Overview", "Repositories", "Audits", "Findings"])}
+              <small>Intelligence</small>
+              {menu(["Agents", "Benchmarks", "Usage"])}
+            </nav>
+            <nav className="bottom" aria-label="Preferences">
+              {menu(["Settings"])}
+              <button title="Help" onClick={() => open("Quick guide")}>
+                <CircleHelp />
+                <span>Help &amp; guide</span>
+              </button>
+            </nav>
+            <button
+              className="account"
+              title={
+                offline
+                  ? "Local workspace · Server offline"
+                  : "Local workspace · Server online"
+              }
+              onClick={() => go("Settings")}
+            >
+              <span className="initials" aria-hidden="true">
+                CS
                 <i className={offline ? "dot disconnected" : "dot"} />
-                {offline ? "Server offline" : "Server online"}
-              </small>
-            </span>
-            <ChevronDown />
-          </button>
-        </aside>
-        <div className="shell">
-          <header>
+              </span>
+              <span className="avatar">
+                <Terminal />
+              </span>
+              <span>
+                <strong>Local workspace</strong>
+                <small>
+                  <i className={offline ? "dot disconnected" : "dot"} />
+                  {offline ? "Server offline" : "Server online"}
+                </small>
+              </span>
+              <ChevronDown />
+            </button>
+          </aside>
+          <header inert={mobile}>
             <button
               className="bare panel"
+              ref={menuToggle}
+              aria-controls="workspace-nav"
               aria-label="Toggle sidebar"
-              onClick={() =>
-                innerWidth <= 800 ? mobileNav(!mobile) : collapse(!collapsed)
-              }
+              title="Toggle sidebar"
+              onClick={() => {
+                if (innerWidth <= 800) mobileNav(!mobile);
+                else if (innerWidth < 1120) collapse(!collapsed);
+                else {
+                  collapse(false);
+                  setDocked(!docked);
+                }
+              }}
             >
               <PanelLeft />
             </button>
+            <a className="mobile-brand" href="#Overview">
+              <img alt="" src="/mark.svg" />
+              CyberShell
+            </a>
             <span className="divider" />
             <span className="crumb">Workspace</span>
             <ChevronRight className="crumb" />
@@ -773,6 +857,7 @@ function App() {
             <button
               className="search"
               aria-label="Search workspace"
+              title="Search workspace · Ctrl K"
               onClick={() => open("Search")}
             >
               <Search />
@@ -782,6 +867,7 @@ function App() {
             <button
               className="bare"
               aria-label="Recent activity"
+              title="Recent activity"
               onClick={() => open("Recent activity")}
             >
               <Bell />
@@ -791,6 +877,14 @@ function App() {
               )}
             </button>
             <button
+              className="bare appearance"
+              onClick={() => setDark(!dark)}
+              title={dark ? "Use light theme" : "Use dark theme"}
+              aria-label={dark ? "Use light theme" : "Use dark theme"}
+            >
+              {dark ? <Sun /> : <Moon />}
+            </button>
+            <button
               className="avatar user"
               title="Workspace settings"
               onClick={() => go("Settings")}
@@ -798,93 +892,97 @@ function App() {
               CS
             </button>
           </header>
+        </div>
+        <div className="shell" inert={mobile}>
           <main>
-            <div className="row title">
-              <div>
-                <h1>{source?.name ?? detail?.name ?? page}</h1>
-                <p>
-                  {source
-                    ? (source.sample
-                        ? "Sample repository"
-                        : source.github
-                          ? (source.authenticated
-                              ? "GitHub CLI · "
-                              : "GitHub · ") + viewedRevision?.slice(0, 8)
-                          : "Local repository") + " · Source code"
-                    : detail
-                      ? "Audit " +
-                        detail.id +
-                        " · " +
-                        (detail.revision
-                          ? "GitHub · " + detail.revision.slice(0, 8)
-                          : detail.benchmark ||
-                              projects.some(
-                                (p) => p.id === detail.project && p.sample,
-                              )
-                            ? "Sample repository"
-                            : "Local repository")
-                      : descriptions[page]}
-                </p>
-              </div>
-              {page === "Settings" ? (
-                <button
-                  className="primary"
-                  disabled={
-                    busy ||
-                    staleDraft ||
-                    !draft.model ||
-                    (!!draft.secondary && !draft.secondary.model)
-                  }
-                  onClick={save}
-                >
-                  <Check />
-                  Save changes
-                </button>
-              ) : source ? (
-                <div className="inline wrap">
-                  <ExportButton project={source} />
+            {page !== "Overview" && (
+              <div className="row title">
+                <div>
+                  <h1>{source?.name ?? detail?.name ?? page}</h1>
+                  <p>
+                    {source
+                      ? (source.sample
+                          ? "Sample repository"
+                          : source.github
+                            ? (source.authenticated
+                                ? "GitHub CLI · "
+                                : "GitHub · ") + viewedRevision?.slice(0, 8)
+                            : "Local repository") + " · Source code"
+                      : detail
+                        ? "Audit " +
+                          detail.id +
+                          " · " +
+                          (detail.revision
+                            ? "GitHub · " + detail.revision.slice(0, 8)
+                            : detail.benchmark ||
+                                projects.some(
+                                  (p) => p.id === detail.project && p.sample,
+                                )
+                              ? "Sample repository"
+                              : "Local repository")
+                        : descriptions[page]}
+                  </p>
+                </div>
+                {page === "Settings" ? (
                   <button
                     className="primary"
-                    onClick={() => newAudit(source.id)}
+                    disabled={
+                      busy ||
+                      staleDraft ||
+                      !draft.model ||
+                      (!!draft.secondary && !draft.secondary.model)
+                    }
+                    onClick={save}
+                  >
+                    <Check />
+                    Save changes
+                  </button>
+                ) : source ? (
+                  <div className="inline wrap">
+                    <ExportButton project={source} />
+                    <button
+                      className="primary"
+                      onClick={() => newAudit(source.id)}
+                    >
+                      <Plus />
+                      New audit
+                    </button>
+                  </div>
+                ) : page === "Repositories" ? (
+                  <div className="inline wrap">
+                    <PullReview defaultThreshold={settings.blockAt} />
+                    <button
+                      className="primary"
+                      onClick={() => open("Import repository")}
+                    >
+                      <Plus />
+                      Import repository
+                    </button>
+                  </div>
+                ) : page === "Agents" ? (
+                  <button onClick={() => go("Settings")}>
+                    <SlidersHorizontal />
+                    Defaults
+                  </button>
+                ) : page === "Benchmarks" ? (
+                  <button
+                    className="primary"
+                    onClick={() => open("Run benchmark")}
+                  >
+                    <Play />
+                    Run benchmark
+                  </button>
+                ) : (
+                  <button
+                    className="primary"
+                    onClick={() => newAudit(detail?.project)}
                   >
                     <Plus />
                     New audit
                   </button>
-                </div>
-              ) : page === "Repositories" ? (
-                <div className="inline wrap">
-                  <PullReview defaultThreshold={settings.blockAt} />
-                  <button
-                    className="primary"
-                    onClick={() => open("Import repository")}
-                  >
-                    <Plus />
-                    Import repository
-                  </button>
-                </div>
-              ) : page === "Agents" ? (
-                <button onClick={() => go("Settings")}>
-                  <SlidersHorizontal />
-                  Defaults
-                </button>
-              ) : page === "Benchmarks" ? (
-                <button
-                  className="primary"
-                  onClick={() => open("Run benchmark")}
-                >
-                  <Play />
-                  Run benchmark
-                </button>
-              ) : (
-                <button
-                  className="primary"
-                  onClick={() => newAudit(detail?.project)}
-                >
-                  <Plus />
-                  New audit
-                </button>
-              )}
-            </div>
+                )}
+              </div>
+            )}
             {(offline || loadError) && (
               <div role="alert" className="warning reconnect">
                 <span>
@@ -944,60 +1042,23 @@ function App() {
               />
             ) : page === "Overview" ? (
               <>
-                <div className="stats">
-                  {stats.map(([label, num, I, color, target]) => (
-                    <button
-                      className="card stat"
-                      key={label}
-                      onClick={() =>
-                        go(label === "Verified" ? "Findings/Verified" : target)
-                      }
-                    >
-                      <div>
-                        <span>{label}</span>
-                        <b>{num}</b>
-                      </div>
-                      <Icon icon={I} color={color} />
-                    </button>
-                  ))}
-                </div>
-                <Attention runs={runs} status={streamStatus} />
-                <div className="middle">
-                  <section className="card hero">
-                    <Art />
-                    <div className="heroContent">
-                      <div className="eyebrow">
-                        <Sparkles />
-                        Agent runtime
-                      </div>
-                      <h2>{pretty(settings.model)}</h2>
-                      <div className="inline">
-                        <span>
-                          {settings.provider === "claude_cli"
-                            ? "Claude Code CLI"
-                            : paid(settings.provider)
-                              ? "API"
-                              : "Codex CLI"}
-                        </span>
-                        <i />{" "}
-                        <span className="cap">
-                          {settings.provider === "chatgpt"
-                            ? settings.effort + " effort"
-                            : providerNames[settings.provider]}
-                        </span>
-                        <i />
-                        {enabled} agents
-                      </div>
-                      <button onClick={() => go("Agents")}>
-                        <SlidersHorizontal />
-                        Configure agents
-                        <ArrowUpRight />
-                      </button>
-                    </div>
-                  </section>
+                <Overview
+                  stats={stats}
+                  description={descriptions.Overview}
+                  offline={offline}
+                  settings={settings}
+                  enabled={enabled}
+                  go={go}
+                  start={() => newAudit()}
+                  importProject={() => open("Import repository")}
+                />
+                <div className="overview-grid">
+                  <div className="overview-feed">
+                    <Attention runs={runs} status={streamStatus} />
+                    {table(runs.slice(0, 5), "Recent audits", true)}
+                  </div>
                   <Severity items={findings} />
                 </div>
-                {table(runs.slice(0, 5), "Recent audits", true)}
               </>
             ) : page === "Repositories" ? (
               <div className="grid">

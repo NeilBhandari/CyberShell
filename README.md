@@ -10,6 +10,8 @@ That’s why I built CyberShell. Open a local folder or paste a GitHub URL. You 
 
 [Example Deep audit](docs/example-report.md) · [Architecture and permissions](docs/architecture.md) · [Benchmark results](docs/evaluation.md) · [Security model](SECURITY.md)
 
+On **Overview**, hover over a stat or tab to it to see the shield change shape. Click the stat to open the data behind it. The pause button, theme switch and desktop sidebar setting all remember your choice in this browser. If you use reduced motion, the shield stays still.
+
 ## What does that look like?
 
 Take the [sample repo](docs/example-report.md). It lists two prices for standard shipping, 500 and 800. Python quietly uses 800. CyberShell flagged the duplicate, and Luna suggested keeping 500.
@@ -163,7 +165,7 @@ Save your edits before choosing **Restore original source** in Export. This deta
 
 ## Connect a model
 
-![Settings with model connections and optional secondary reviewer](docs/connections.png)
+![Model connection settings with providers, available models and reasoning effort](docs/connections.png)
 
 Go to **Settings → Model connection**. Choose a provider, pick an available model and reasoning effort, then click **Test model**. The test uses a small synthetic prompt with no repository data and checks for a structured response. **Save changes** sets the connection for future audits. The Test button does not save settings. Discovery only confirms that a model is listed.
 

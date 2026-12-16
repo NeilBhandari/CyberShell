@@ -3,9 +3,9 @@
   padding: 7px 12px;
 }
 .patch-controls button[aria-pressed="true"] {
-  color: #cfbdff;
-  border-color: #6d569f;
-  background: #27203a;
+  color: var(--accent);
+  border-color: var(--highlight);
+  background: var(--active);
 }
 .patch-controls span {
   font:
@@ -14,11 +14,11 @@
 }
 .patch-controls .plus,
 .unified .plus {
-  color: #96e5bb;
+  color: var(--green);
 }
 .patch-controls .minus,
 .unified .minus {
-  color: #ff99a3;
+  color: var(--danger);
 }
 pre.unified {
   white-space: pre;
@@ -34,12 +34,12 @@ pre.unified {
   width: max-content;
 }
 .unified .hunk {
-  color: #c6b3ff;
-  background: #201f30;
+  color: var(--accent);
+  background: var(--active);
 }
 .unified .plus {
-  background: #16312c;
+  background: var(--positive);
 }
 .unified .minus {
-  background: #321f2a;
+  background: var(--negative);
 }

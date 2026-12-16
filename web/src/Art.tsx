@@ -1,146 +1,142 @@
-/** A faceted glass shield, engraved on a stack of floating circuit layers. */
-export function Art() {
-  const edge =
-    "M190 95 297 46 Q306 42 317 46 L424 95 Q437 102 424 110 L318 161 Q306 166 294 161 L189 110 Q177 103 190 95Z";
+import { useEffect, useRef, useState } from "react";
+import { Pause, Play } from "lucide-react";
+import { renderer } from "./particles";
+
+function stillMode() {
+  try {
+    return localStorage.getItem("cybershell.still") === "true";
+  } catch {
+    return false;
+  }
+}
+export function Art({ subject }: { subject: number }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const choice = useRef(subject);
+  const [paused, pause] = useState(stillMode);
+  const [reduced, reduce] = useState(
+    () => matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
+  const [fallback, setFallback] = useState(false);
+  const [generation, reset] = useState(0);
+
+  useEffect(() => {
+    choice.current = subject;
+  }, [subject]);
+  useEffect(() => {
+    const query = matchMedia("(prefers-reduced-motion: reduce)");
+    const refresh = () => reduce(query.matches);
+    query.addEventListener("change", refresh);
+    return () => query.removeEventListener("change", refresh);
+  }, []);
+  useEffect(() => {
+    try {
+      localStorage.setItem("cybershell.still", String(paused));
+    } catch {
+      /* optional preference */
+    }
+  }, [paused]);
+
+  useEffect(() => {
+    const element = canvas.current!,
+      parent = element.parentElement!;
+    if (reduced || paused) return;
+    const view = renderer(element);
+    setFallback(!view);
+    if (!view) return;
+    let visible = true,
+      frame = 0,
+      last = 0,
+      alpha = 0,
+      beta = 0,
+      x = 0,
+      y = 0;
+    function paint(now: number) {
+      if (document.hidden || !visible) return;
+      frame = requestAnimationFrame(paint);
+      // Cap at 30 frames per second even on high-refresh displays.
+      if (now - last < 32) return;
+      const dt = last ? Math.min((now - last) / 1000, 0.06) : 0;
+      last = now;
+      alpha += (x - alpha) * 0.12;
+      beta += (y - beta) * 0.12;
+      view!.paint(dt, choice.current, false, alpha, beta);
+    }
+    function update() {
+      cancelAnimationFrame(frame);
+      last = 0;
+      if (!visible || document.hidden) return;
+      frame = requestAnimationFrame(paint);
+    }
+    function resize() {
+      if (element.clientWidth && element.clientHeight) {
+        view!.resize();
+        update();
+      }
+    }
+    function onMove(e: PointerEvent) {
+      if (e.pointerType !== "mouse") return;
+      const r = element.getBoundingClientRect();
+      x = ((e.clientX - r.left) / r.width - 0.5) * 0.45;
+      y = ((e.clientY - r.top) / r.height - 0.5) * 0.27;
+    }
+    function center() {
+      x = y = 0;
+    }
+    function lost(e: Event) {
+      e.preventDefault();
+      visible = false;
+      cancelAnimationFrame(frame);
+      setFallback(true);
+    }
+    function restore() {
+      reset((n) => n + 1);
+    }
+    const size = new ResizeObserver(resize);
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      update();
+    });
+    observer.observe(element);
+    size.observe(element);
+    document.addEventListener("visibilitychange", update);
+    element.addEventListener("webglcontextlost", lost);
+    element.addEventListener("webglcontextrestored", restore);
+    parent.addEventListener("pointermove", onMove);
+    parent.addEventListener("pointerleave", center);
+    resize();
+    return () => {
+      cancelAnimationFrame(frame);
+      size.disconnect();
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", update);
+      element.removeEventListener("webglcontextlost", lost);
+      element.removeEventListener("webglcontextrestored", restore);
+      parent.removeEventListener("pointermove", onMove);
+      parent.removeEventListener("pointerleave", center);
+      view.dispose();
+    };
+  }, [generation, reduced, paused]);
+
   return (
-    <svg className="art" viewBox="0 0 530 260" aria-hidden="true">
-      <defs>
-        <linearGradient id="edge">
-          <stop stopColor="#9576ff" />
-          <stop offset=".35" stopColor="#452bb5" />
-          <stop offset=".5" stopColor="#c1adff" />
-          <stop offset=".6" stopColor="#6840ed" />
-          <stop offset=".88" stopColor="#332089" />
-          <stop offset="1" stopColor="#a07dff" />
-        </linearGradient>
-        <linearGradient id="glass" x2=".4" y2="1">
-          <stop stopColor="#3d2985" />
-          <stop offset=".54" stopColor="#8663fb" />
-          <stop offset="1" stopColor="#4428b2" />
-        </linearGradient>
-        <linearGradient id="rim" x2="1" y2=".3">
-          <stop stopColor="#8664e7" />
-          <stop offset=".4" stopColor="#eadbff" />
-          <stop offset=".8" stopColor="#c8b4ff" />
-          <stop offset="1" stopColor="#9672ff" />
-        </linearGradient>
-        <radialGradient id="bloom">
-          <stop stopColor="#7954ff" stopOpacity=".83" />
-          <stop offset="1" stopColor="#582aff" stopOpacity="0" />
-        </radialGradient>
-        <pattern id="mesh" patternUnits="userSpaceOnUse" width="64" height="30">
-          <path
-            d="M0 0 64 30M0 30 64 0"
-            stroke="#997dff"
-            strokeWidth=".6"
-            opacity=".19"
-          />
-          <circle cx="32" cy="15" r="1" fill="#ab91ff" opacity=".45" />
-        </pattern>
-        <filter id="blur" x="-50%" y="-100%" width="200%" height="300%">
-          <feGaussianBlur stdDeviation="6" />
-        </filter>
-        <path id="plate" d={edge} />
-      </defs>
-      <ellipse
-        cx="307"
-        cy="142"
-        rx="255"
-        ry="157"
-        fill="url(#bloom)"
-        opacity=".54"
+    <div className="art-stage">
+      <canvas
+        aria-hidden="true"
+        hidden={fallback || paused || reduced}
+        ref={canvas}
       />
-      <path fill="url(#mesh)" d="M0 0h530v260H0z" />
-      <g fill="none" stroke="#987bff">
-        {[
-          "M0 225 150 155h72",
-          "M65 10 170 60h66l80 38",
-          "M530 20 403 80",
-          "M161 260 262 213",
-          "M353 182 479 242",
-          "M388 141h66l76-36",
-          "M53 92 159 142h55",
-          "M403 127 530 187",
-          "M356 65l71-34h62",
-        ].map((d, i) => (
-          <path key={i} d={d} opacity=".57" />
-        ))}
-      </g>
-      {[
-        [149, 155],
-        [170, 60],
-        [454, 141],
-        [159, 142],
-        [478, 242],
-        [427, 31],
-        [96, 206],
-        [468, 158],
-        [221, 232],
-        [489, 31],
-        [124, 37],
-        [438, 95],
-      ].map(([x, y]) => (
-        <g key={x}>
-          <circle cx={x} cy={y} r="7" fill="#9876ff" filter="url(#blur)" />
-          <circle cx={x} cy={y} r="2.3" fill="#e1d4ff" />
-        </g>
-      ))}
-      <g transform="translate(4 8)">
-        {[52, 27, 0].map((y, i) => (
-          <g key={y} transform={"translate(0 " + y + ")"}>
-            <use
-              href="#plate"
-              stroke="#7441ff"
-              strokeWidth="12"
-              filter="url(#blur)"
-              transform="translate(0,13)"
-            />
-            <path
-              d="M184 102v13q0 5 8 9l102 49q12 6 24 0l106-51q6-3 6-8v-12L305 145Z"
-              fill="url(#edge)"
-              stroke="#b590ff"
-              strokeWidth=".8"
-            />
-            <use
-              href="#plate"
-              fill={i === 2 ? "url(#glass)" : "#251861"}
-              stroke="url(#rim)"
-              strokeWidth="1.6"
-            />
-            <use
-              href="#plate"
-              fill="none"
-              stroke="#c4adff"
-              strokeWidth=".9"
-              opacity=".55"
-              transform="translate(24.5,8) scale(.92)"
-            />
-            {[0, 1, 2].map((k) => (
-              <path
-                key={k}
-                d={"M" + (384 + 8 * k) + " " + (135 - 4 * k) + "v5"}
-                stroke="#e4daff"
-                strokeWidth="2"
-              />
-            ))}
-          </g>
-        ))}
-        <g
-          transform="matrix(1.36 .16 -.36 .83 252 50)"
-          fill="none"
-          stroke="#e6dcff"
-          strokeWidth="6"
-          strokeLinejoin="round"
-          strokeLinecap="round"
+      {(fallback || paused || reduced) && (
+        <img className="still-shield" alt="" src="/shield.webp" />
+      )}
+      {!fallback && !reduced && (
+        <button
+          className="motion bare"
+          title={paused ? "Play animation" : "Pause animation"}
+          aria-label={paused ? "Play animation" : "Pause animation"}
+          onClick={() => pause((v) => !v)}
         >
-          <path
-            d="M54 12 Q70 23 91 26V55Q90 77 54 94Q18 77 17 55V26Q38 23 54 12Z"
-            fill="#5836ce"
-            opacity=".95"
-          />
-          <path d="M37 49 51 63 72 35" stroke="white" strokeWidth="7" />
-        </g>
-      </g>
-    </svg>
+          {paused ? <Play /> : <Pause />}
+        </button>
+      )}
+    </div>
   );
 }

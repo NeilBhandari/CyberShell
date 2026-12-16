@@ -11,12 +11,12 @@
   min-width: max-content;
 }
 .project-actions a {
-  color: #d9ccff;
-  background: #29223f;
-  border-color: #493965;
+  color: var(--accent);
+  background: var(--active);
+  border-color: var(--highlight);
 }
 .project-actions a:hover {
-  background: #362c52;
+  background: var(--active);
 }
 .source-back {
   text-decoration: none;
@@ -41,7 +41,7 @@
 }
 .file-panel h3 svg,
 .file-list svg {
-  color: #a88bff;
+  color: var(--accent);
 }
 .file-panel .input {
   padding: 0 10px;
@@ -58,16 +58,16 @@
   align-items: center;
   gap: 9px;
   padding: 11px 10px;
-  color: #babccf;
+  color: var(--text);
   border-radius: 7px;
   text-decoration: none;
 }
 .file-list a:hover {
-  background: #20212c;
+  background: var(--hover);
 }
 .file-list a[aria-current] {
-  background: #2c2544;
-  color: #cfbfff;
+  background: var(--active);
+  color: var(--accent);
 }
 .file-list span {
   overflow-wrap: anywhere;
@@ -77,13 +77,13 @@
   height: 16px;
 }
 .source-panel {
-  background: #101118;
+  background: var(--subtle);
   min-width: 0;
 }
 .source-head {
   border-bottom: 1px solid var(--border);
   padding: 14px 20px;
-  background: #181923;
+  background: var(--subtle);
   overflow-wrap: anywhere;
 }
 .source-head > div {
@@ -111,11 +111,11 @@
   line-height: 24px;
 }
 .source-line > span {
-  color: #707589;
+  color: var(--muted);
   user-select: none;
   position: sticky;
   left: 0;
-  background: #101118;
+  background: var(--subtle);
   text-align: right;
   width: 58px;
   padding-right: 15px;
@@ -126,7 +126,7 @@
 }
 .source-line code {
   white-space: pre;
-  color: #dfe1f2;
+  color: var(--text);
   tab-size: 4;
   font:
     13px/24px "IBM Plex Mono",
@@ -135,34 +135,34 @@
 }
 .source-line.cited,
 .source-line.cited > span {
-  background: #30284d;
-  color: #dacaff;
+  background: var(--active);
+  color: var(--accent);
 }
 .source-line.cited > span {
   box-shadow: inset 3px 0 0 var(--accent);
 }
 .tok-key {
-  color: #bb98ff;
+  color: var(--accent);
 }
 .tok-value {
-  color: #ffb888;
+  color: var(--orange);
 }
 .tok-string {
-  color: #83dfbc;
+  color: var(--green);
 }
 .tok-comment {
-  color: #8995ac;
+  color: var(--muted);
 }
 .tok-fn {
-  color: #8abafe;
+  color: var(--blue);
 }
 .masked {
-  color: #ffc575;
+  color: var(--warn);
 }
 .repo-title {
   font-size: 16px;
   font-weight: 600;
-  color: #f2f2f8;
+  color: var(--ink);
   text-decoration: none;
   overflow-wrap: anywhere;
 }

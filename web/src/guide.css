@@ -4,17 +4,17 @@
   gap: 8px;
   font-size: 12px;
   font-weight: 560;
-  color: #75dfb6;
+  color: var(--green);
   margin-bottom: 6px;
 }
 .tour-steps {
-  border: 1px solid #343443;
+  border: 1px solid var(--border);
   border-radius: 12px;
   overflow: hidden;
 }
 .tour-steps > :is(button, a) {
   width: 100%;
-  background: #1c1d27;
+  background: var(--subtle);
   border: 0;
   border-radius: 0;
   gap: 13px;
@@ -24,19 +24,19 @@
   color: var(--accent);
 }
 .tour-steps > :is(button, a):hover {
-  background: #282637;
+  background: var(--hover);
 }
 .tour-steps > :focus-visible {
   outline-offset: -3px;
 }
 .tour-steps > :is(button, a) + * {
-  border-top: 1px solid #30313e;
+  border-top: 1px solid var(--border);
 }
 .tour-steps span {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
-  color: #f0eef8;
+  color: var(--ink);
 }
 .tour-steps small {
   display: block;
@@ -46,7 +46,7 @@
   line-height: 1.45;
 }
 .tour-steps svg:last-child {
-  color: #9192a6;
+  color: var(--muted);
 }
 .tour-links,
 .reconnect {
@@ -60,7 +60,7 @@
   margin-bottom: 14px;
 }
 .dot.disconnected {
-  color: #ffb666;
+  color: var(--warn);
   box-shadow: none;
 }
 .startup-error {

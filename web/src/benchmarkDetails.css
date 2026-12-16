@@ -19,7 +19,7 @@
   font-size: clamp(18px, 2vw, 26px);
 }
 .depth-facts section:first-child h2 {
-  color: #66dfbf;
+  color: var(--green);
 }
 .depth small {
   line-height: 1.5;
@@ -57,15 +57,15 @@
 .depth-bar > div {
   background: linear-gradient(
     to bottom,
-    #292a37 5px,
+    var(--hover) 5px,
     transparent 5px 9px,
-    #292a37 9px
+    var(--hover) 9px
   );
   border-radius: 3px;
 }
 .depth-bar i:last-child,
 .depth-legend small:last-child:before {
-  background: #67dcbb;
+  background: var(--green);
 }
 .depth-bar > span small {
   display: inline;
@@ -119,8 +119,8 @@
 }
 .depth-code .target {
   display: block;
-  color: #ffd09d;
-  background: #322721;
+  color: var(--warn);
+  background: var(--amber);
 }
 .depth-votes small {
   display: block;

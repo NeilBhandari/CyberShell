@@ -22,21 +22,21 @@
   margin-top: 5px;
   padding: 12px;
   border-radius: 8px;
-  background: #1c192b;
+  background: var(--active);
 }
 .language-rules strong {
   font-size: 13px;
-  color: #d7c9ff;
+  color: var(--accent);
 }
 .language-rules ul {
   font-size: 12px;
-  color: #d4d5e4;
+  color: var(--text);
   line-height: 1.7;
   margin: 6px 0;
   padding-left: 15px;
 }
 .language-rules li::marker {
-  color: #b499ff;
+  color: var(--accent);
 }
 
 .dialog:has(.pr-view) {
@@ -59,16 +59,16 @@
   padding: 5px 10px;
 }
 .gate-Passed {
-  background: #17372e;
-  color: #82e3b6;
+  background: var(--positive);
+  color: var(--green);
 }
 .gate-Blocked {
-  background: #401f2c;
-  color: #ff9cab;
+  background: var(--negative);
+  color: var(--danger);
 }
 .gate-Inconclusive {
-  background: #3d3221;
-  color: #ffd299;
+  background: var(--amber);
+  color: var(--warn);
 }
 .revisions {
   display: flex;
@@ -84,7 +84,7 @@
   gap: 8px;
 }
 .pr-groups details {
-  background: #101118;
+  background: var(--subtle);
   padding: 13px 16px;
   border-radius: 10px;
 }
@@ -116,7 +116,7 @@
 }
 .build-hint {
   overflow-wrap: anywhere;
-  color: #d4c9ff;
+  color: var(--accent);
 }
 .pr-view details label input {
   width: 100%;

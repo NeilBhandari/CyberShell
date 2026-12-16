@@ -4,7 +4,7 @@
   font-size: 13px;
 }
 .usage-totals {
-  background: #111219;
+  background: var(--subtle);
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   border-block: 1px solid var(--border);
@@ -41,7 +41,7 @@
 .model-meter > div {
   height: 6px;
   border-radius: 8px;
-  background: #282935;
+  background: var(--border);
 }
 .model-meter i {
   display: block;
