@@ -33,6 +33,7 @@ from . import (
     evaluation,
     evidence,
     github,
+    graph,
     installations,
     issues,
     languages,
@@ -1122,9 +1123,8 @@ def application(path=None):
                 str(exc) if type(exc) is ValueError else "Unable to read the source.",
             ) from exc
 
-    @app.get("/api/projects/{key}/source")
-    def source(key: str, file: str | None = None, audit: str | None = None):
-        """Serve only entries already admitted and masked by the audit snapshot."""
+    def read_snapshot(key, audit):
+        """Source and graph use the same filtered revision and isolated edits."""
         project = lookup("project", key)
         previous = lookup("run", audit) if audit else None
         if previous and previous["project"] != key:
@@ -1144,6 +1144,23 @@ def application(path=None):
                 409,
                 "Cannot read the source folder. Check the local path and file limits.",
             ) from exc
+        return files, hashes, previous
+
+    @app.get("/api/projects/{key}/graph")
+    def file_graph(key: str, audit: str | None = None):
+        files, hashes, previous = read_snapshot(key, audit)
+        matches = None
+        if previous:
+            expected = previous["hashes"].copy()
+            if previous.get("fix"):
+                for path, edit in db().get("copy", previous["id"], {}).items():
+                    expected[path] = digest(edit["text"])
+            matches = hashes == expected
+        return dict(graph.build(files), scope=scope_id(hashes), matchesAudit=matches)
+
+    @app.get("/api/projects/{key}/source")
+    def source(key: str, file: str | None = None, audit: str | None = None):
+        files, hashes, previous = read_snapshot(key, audit)
         paths = sorted(files, key=str.casefold)
         selected = paths[0] if file is None else file
         if selected not in files:

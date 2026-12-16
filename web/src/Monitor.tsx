@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { alive, pretty, providerNames, type Run } from "./api";
 import { Badge, Icon, roles } from "./components";
+import { AgentFlow } from "./AgentFlow";
 import "./monitor.css";
 
 type Task = Run["tasks"][number];
@@ -225,80 +226,94 @@ export function WorkflowPanel({
     .filter((e) => e.message.toLowerCase().includes(q.trim().toLowerCase()))
     .reverse();
   return (
-    <div className="workflow-monitor">
-      <section className="card flow-map">
-        <div className="row wrap">
-          <h3>Task dependencies</h3>
-          <small>
-            {finished} of {r.tasks.length} recorded tasks finished
-          </small>
-        </div>
-        <div className="task-meter" aria-hidden="true">
-          {r.tasks.map((task) => (
-            <i key={task.name} data-state={task.state} />
-          ))}
-        </div>
-        {active.length > 0 && (
-          <div className="active-now">
-            <Activity size={16} />
-            <strong>{status === "Live" ? "Running" : "Last seen"}</strong>
-            <span>{active.map((t) => t.name).join(", ")}</span>
-          </div>
-        )}
-        {!r.tasks.length && (
-          <p className="empty">Waiting for the first task.</p>
-        )}
-        <div className="flow-stages">
-          {layers(r.tasks).map((group, i) => (
-            <div key={i} className="flow-stage">
-              <span aria-hidden="true" className="stage-number">
-                {String(i + 1).padStart(2, "0")}
-              </span>
-              <div className="siblings">
-                {group.map((t) => (
-                  <TaskDetails key={t.name} task={t} elapsed={elapsed} />
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-      <section className="card event-feed">
-        <div className="row wrap">
-          <h3>Activity log</h3>
-          {alive(r) ? (
-            <span role="status" className={"feed-status " + status}>
-              <Radio size={14} />
-              {status}
-            </span>
-          ) : (
-            <small>{r.events.length} events</small>
+    <>
+      {r.tasks.length > 0 && (
+        <AgentFlow
+          key={r.id}
+          run={r}
+          status={status}
+          elapsed={elapsed}
+          format={secondsText}
+          groups={layers(r.tasks).map((group) =>
+            group.map((task) => task.name),
           )}
-        </div>
-        <input
-          value={q}
-          onChange={(e) => search(e.target.value)}
-          type="search"
-          placeholder="Filter events…"
-          aria-label="Filter events"
         />
-        <div className="events-list" tabIndex={0} aria-label="Audit events">
-          {events.map((e, i) => (
-            <div className="feed-item" key={r.events.length - i}>
-              <time dateTime={new Date(e.at * 1000).toISOString()}>
-                <Clock3 size={12} />
-                {new Date(e.at * 1000).toLocaleTimeString()}
-              </time>
-              <span>{e.message}</span>
+      )}
+      <div className="workflow-monitor">
+        <section className="card flow-map">
+          <div className="row wrap">
+            <h3>Task dependencies</h3>
+            <small>
+              {finished} of {r.tasks.length} recorded tasks finished
+            </small>
+          </div>
+          <div className="task-meter" aria-hidden="true">
+            {r.tasks.map((task) => (
+              <i key={task.name} data-state={task.state} />
+            ))}
+          </div>
+          {active.length > 0 && (
+            <div className="active-now">
+              <Activity size={16} />
+              <strong>{status === "Live" ? "Running" : "Last seen"}</strong>
+              <span>{active.map((t) => t.name).join(", ")}</span>
             </div>
-          ))}
-          {!events.length && (
-            <p className="empty">
-              {q ? "No matching events." : "Waiting for the first event."}
-            </p>
           )}
-        </div>
-      </section>
-    </div>
+          {!r.tasks.length && (
+            <p className="empty">Waiting for the first task.</p>
+          )}
+          <div className="flow-stages">
+            {layers(r.tasks).map((group, i) => (
+              <div key={i} className="flow-stage">
+                <span aria-hidden="true" className="stage-number">
+                  {String(i + 1).padStart(2, "0")}
+                </span>
+                <div className="siblings">
+                  {group.map((t) => (
+                    <TaskDetails key={t.name} task={t} elapsed={elapsed} />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+        <section className="card event-feed">
+          <div className="row wrap">
+            <h3>Activity log</h3>
+            {alive(r) ? (
+              <span role="status" className={"feed-status " + status}>
+                <Radio size={14} />
+                {status}
+              </span>
+            ) : (
+              <small>{r.events.length} events</small>
+            )}
+          </div>
+          <input
+            value={q}
+            onChange={(e) => search(e.target.value)}
+            type="search"
+            placeholder="Filter events…"
+            aria-label="Filter events"
+          />
+          <div className="events-list" tabIndex={0} aria-label="Audit events">
+            {events.map((e, i) => (
+              <div className="feed-item" key={r.events.length - i}>
+                <time dateTime={new Date(e.at * 1000).toISOString()}>
+                  <Clock3 size={12} />
+                  {new Date(e.at * 1000).toLocaleTimeString()}
+                </time>
+                <span>{e.message}</span>
+              </div>
+            ))}
+            {!events.length && (
+              <p className="empty">
+                {q ? "No matching events." : "Waiting for the first event."}
+              </p>
+            )}
+          </div>
+        </section>
+      </div>
+    </>
   );
 }

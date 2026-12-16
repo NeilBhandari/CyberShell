@@ -15,7 +15,7 @@ export type Message = Reply & { question: string };
 type RecordEntry = { r: Run; f: Finding; target: Target };
 export type Index = Map<string, RecordEntry>;
 
-export const findingPath = ({ audit, id }: Target) =>
+export const findingPath = ({ audit, id }: Pick<Target, "audit" | "id">) =>
   "Findings/" + audit + "/" + id;
 
 export function indexFindings(runs: Run[], targets: Target[]): Index {

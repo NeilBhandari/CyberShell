@@ -351,6 +351,7 @@ class Engine:
         self.cfg = Settings.model_validate(run["settings"])
         self.lock = threading.RLock()
         self.halt = threading.Event()
+        self.last_steps = {}
 
     def limit(self, message, *, inconclusive=False):
         with self.lock:
@@ -364,6 +365,27 @@ class Engine:
         with self.lock:
             self.r["events"].append({"at": time.time(), "message": message})
             self.r["duration"] = round(self.elapsed + time.monotonic() - self.start, 3)
+            # Replay is an event-indexed series of task deltas. Never copy model
+            # payloads, source excerpts or prompts into the timeline.
+            changes = {}
+            for task in self.r["tasks"]:
+                step = {
+                    k: task[k]
+                    for k in ("state", "seconds", "startedOffset", "attempts")
+                    if k in task
+                }
+                if self.last_steps.get(task["name"]) != step:
+                    changes[task["name"]] = step
+                    self.last_steps[task["name"]] = step
+            self.r.setdefault("timeline", []).append(
+                dict(
+                    event=len(self.r["events"]) - 1,
+                    elapsed=self.r["duration"],
+                    changes=changes,
+                    usage=len(self.r["usage"]),
+                    findings=len(self.r["findings"]),
+                )
+            )
             if updates:
                 self.db.batch(("run", self.r["id"], self.r), *updates)
             else:
@@ -804,6 +826,7 @@ class Engine:
                         )
                     elif item["path"] in files:
                         merge(r["findings"], item)
+        r["findingTasks"] = {f["id"]: "Local checks" for f in r["findings"]}
         if r["mode"] == "Solo":
             local["state"] = "Skipped"
         else:
@@ -855,6 +878,9 @@ class Engine:
                         explanation=f"The line didn’t type-check with the bundled {compiler} settings.",
                     ),
                 )
+        for item in r["findings"]:
+            if item["origin"] in ("Java compiler", "TypeScript compiler"):
+                r["findingTasks"][item["id"]] = "Baseline"
         if r["tests"] and r["tests"][0]["state"] in ("Unavailable", "Inconclusive"):
             self.limit("Baseline lacks test evidence.", inconclusive=True)
         if r["executeTests"] and not r["tests"]:
@@ -1232,14 +1258,15 @@ class Engine:
                     dict(revisit=items, files=snippets, ranges=ranges),
                 )
                 count = len(r["findings"])
-                self.collect(role, {**new, "pytest_code": ""}, files, ranges)
+                self.collect(role, {**new, "pytest_code": ""}, files, ranges, name)
                 for f in r["findings"][count:]:
                     f.update(status="Needs review", unreviewed=True)
                     self.limit("New follow-up findings have no independent review.")
                 last.append(name)
         return last
 
-    def collect(self, role, result, files, ranges):
+    def collect(self, role, result, files, ranges, task_name=None):
+        first = len(self.r["findings"])
         for finding in result.get("findings", [])[:4]:
             path = finding["path"]
             if (
@@ -1275,6 +1302,8 @@ class Engine:
                     else self.cfg.provider,
                 ),
             )
+        for item in self.r["findings"][first:]:
+            self.r.setdefault("findingTasks", {})[item["id"]] = task_name or role
         code = result.get("pytest_code", "")
         if role not in ("QA", "Performance") or not code:
             return

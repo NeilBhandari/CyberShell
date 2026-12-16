@@ -154,6 +154,22 @@ export type Test = {
   cases?: Record<string, { name: string; outcome: string }>;
 };
 export type Run = {
+  findingTasks?: Record<string, string>;
+  timeline?: {
+    event: number;
+    elapsed: number;
+    changes: Record<
+      string,
+      {
+        state: string;
+        seconds: number;
+        startedOffset?: number;
+        attempts?: number;
+      }
+    >;
+    usage: number;
+    findings: number;
+  }[];
   reviewStats?: {
     candidates: number;
     reviewed: number;

@@ -1,0 +1,642 @@
+/* An inset canvas with the same surface light and accent as its workspace. */
+.card.viz-card {
+  --viz-accent: var(--section-ink);
+  --viz-height: clamp(355px, 48vh, 540px);
+  container-type: inline-size;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+}
+.card.agent-flow {
+  --viz-height: clamp(350px, 43vh, 460px);
+}
+.viz-head,
+.viz-heading,
+.viz-tools,
+.viz-legend,
+.viz-actions,
+.viz-filters,
+.viz-legend span,
+.viz-event,
+.viz-track,
+.viz-relation {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.viz-head,
+.viz-tools,
+.viz-legend {
+  padding: 16px 20px;
+  flex-wrap: wrap;
+  gap: 14px;
+  justify-content: space-between;
+}
+.viz-head {
+  background: linear-gradient(110deg, var(--section-wash), transparent 55%);
+}
+.viz-heading {
+  gap: 12px;
+}
+.viz-heading small {
+  margin-top: 3px;
+}
+.viz-filters,
+.viz-actions {
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.viz-card .viz-filters :is(input, select) {
+  font-size: 12px;
+  width: auto;
+  padding-block: 9px;
+  min-height: 37px;
+}
+.viz-card .viz-filters label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin: 0;
+}
+.viz-card .viz-filters input {
+  padding-left: 34px;
+  max-width: 168px;
+}
+.viz-filters label svg {
+  pointer-events: none;
+  top: 50%;
+  transform: translateY(-50%);
+  position: absolute;
+  left: 11px;
+  width: 15px;
+  color: var(--muted);
+}
+.viz-tools,
+.viz-note {
+  padding: 9px 20px;
+  font-size: 12px;
+  color: var(--text);
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.viz-tools strong {
+  color: var(--viz-accent);
+}
+.viz-tools button {
+  padding: 5px 9px;
+  min-height: 30px;
+}
+.viz-note {
+  background: var(--amber);
+  color: var(--warn);
+}
+.viz-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(295px, 30%, 355px);
+  border-block: 1px solid var(--border);
+  min-width: 0;
+}
+.viz-stage {
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  height: var(--viz-height);
+  background:
+    radial-gradient(
+      ellipse 55% 70% at 40% 56%,
+      var(--section-wash),
+      transparent
+    ),
+    radial-gradient(
+      ellipse 44% 63% at 96% 3%,
+      color-mix(in srgb, var(--violet) 9%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      ellipse 60% 80% at 0 100%,
+      color-mix(in srgb, var(--blue) 8%, transparent),
+      transparent
+    ),
+    var(--subtle);
+  box-shadow: var(--well);
+}
+.viz-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+      circle at center,
+      color-mix(in srgb, var(--muted) 32%, transparent) 0.85px,
+      transparent 1px
+    )
+    center/19px 19px;
+  mask-image: radial-gradient(ellipse, black 30%, #0006);
+}
+.viz-viewport {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  cursor: grab;
+  user-select: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--outline) transparent;
+}
+.viz-wide .viz-viewport {
+  bottom: 54px;
+}
+.viz-wide .viz-zoom {
+  bottom: 8px;
+}
+.viz-stage .viz-nav {
+  left: 14px;
+  right: auto;
+  align-items: center;
+  font-size: 12px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.viz-nav span {
+  padding: 0 4px;
+}
+.viz-viewport:active {
+  cursor: grabbing;
+}
+.viz-space {
+  position: relative;
+  overflow: clip;
+}
+.viz-surface {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+svg.viz-wires {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+}
+.viz-wires :is(.arrow, g) {
+  --wire: color-mix(in srgb, var(--muted) 65%, var(--card));
+}
+.viz-wires .in {
+  --wire: var(--blue);
+}
+.viz-wires .out {
+  --wire: var(--violet);
+}
+.viz-wires .live {
+  --wire: var(--green);
+}
+.viz-wires .arrow {
+  fill: var(--wire);
+}
+.viz-wires .wire {
+  stroke: var(--wire);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  transition: stroke 0.2s;
+}
+.viz-wires .soft .wire {
+  stroke-width: 1.4;
+}
+.viz-wires .glint {
+  stroke: color-mix(in srgb, var(--wire) 46%, var(--card));
+  stroke-width: 3;
+  stroke-dasharray: 6 80;
+  animation: viz-flow 2.6s linear infinite;
+  filter: drop-shadow(0 0 3px var(--wire));
+}
+.viz-wires .live .glint {
+  animation-duration: 1.15s;
+}
+@keyframes viz-flow {
+  to {
+    stroke-dashoffset: -86;
+  }
+}
+.viz-stage button.viz-dot {
+  --halo: color-mix(in srgb, var(--node-color) 17%, transparent);
+  --tint-line: color-mix(in srgb, var(--node-color) 28%, var(--outline));
+  position: absolute;
+  padding: 10px 12px;
+  text-align: left;
+  justify-content: flex-start;
+  gap: 10px;
+  border-radius: 15px;
+  border: 1px solid var(--tint-line);
+  background:
+    linear-gradient(
+      125deg,
+      color-mix(in srgb, var(--node-color) 7%, transparent),
+      transparent 75%
+    ),
+    var(--panel);
+  box-shadow: var(--elevation);
+}
+.viz-stage .viz-dot:is(:hover, [aria-pressed="true"], .energized) {
+  border-color: var(--node-color);
+  box-shadow:
+    inset 0 1px var(--rim),
+    0 0 0 3px var(--halo),
+    0 6px 25px -5px var(--halo),
+    0 0 35px -9px var(--halo);
+}
+.viz-dot[aria-pressed="true"]::after {
+  content: "";
+  width: 26px;
+  height: 3px;
+  background: var(--node-color);
+  box-shadow: 0 0 13px var(--node-color);
+  position: absolute;
+  top: -2px;
+  left: calc(50% - 13px);
+  border-radius: 8px;
+}
+.viz-stage .viz-dot.dimmed:not(:hover, [aria-pressed="true"]) {
+  border-style: dashed;
+  box-shadow: none;
+  background: var(--subtle);
+}
+.viz-icon {
+  width: 34px;
+  height: 36px;
+  flex-shrink: 0;
+  position: relative;
+  display: grid;
+  place-items: center;
+  color: var(--node-color);
+  border: 1px solid var(--halo);
+  border-radius: 10px;
+  background: linear-gradient(155deg, var(--halo), transparent), var(--glass);
+  box-shadow: inset 0 1px var(--rim);
+}
+.energized .viz-icon::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  box-shadow: 0 0 0 0 var(--node-color);
+  animation: viz-pulse 2s ease-out infinite;
+}
+@keyframes viz-pulse {
+  to {
+    box-shadow: 0 0 0 12px transparent;
+  }
+}
+.viz-caption {
+  min-width: 0;
+}
+.viz-caption strong,
+.viz-caption small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.viz-caption strong {
+  font-size: 13.5px;
+  letter-spacing: -0.28px;
+}
+.viz-caption small {
+  font-size: 11.6px;
+  font-weight: 500;
+  margin-top: 2px;
+}
+.viz-patch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--viz-accent);
+  line-height: 1.5;
+}
+.viz-patch svg {
+  width: 15px;
+}
+.viz-count {
+  position: absolute;
+  top: -9px;
+  right: -8px;
+  border: 1px solid var(--warning-line);
+  background: var(--amber);
+  color: var(--warn);
+  box-shadow: var(--control-shadow);
+  font-size: 12px;
+  font-weight: 680;
+  border-radius: 20px;
+  min-width: 23px;
+  padding: 3px 6px;
+  text-align: center;
+}
+.viz-count.urgent {
+  background: var(--negative);
+  color: var(--danger);
+  border-color: var(--error-line);
+}
+.viz-zoom {
+  position: absolute;
+  bottom: 13px;
+  right: 14px;
+  display: flex;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 12px;
+  border: 1px solid var(--outline);
+  background: var(--glass);
+  backdrop-filter: blur(18px);
+  box-shadow: var(--control-shadow);
+}
+.viz-stage .viz-zoom button {
+  border: none;
+  background: none;
+  box-shadow: none;
+  padding: 7px;
+  min-height: 31px;
+  color: var(--text);
+}
+.viz-stage .viz-zoom button:enabled:hover {
+  background: var(--hover);
+  color: var(--viz-accent);
+}
+.viz-details {
+  border-left: 1px solid var(--border);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  height: var(--viz-height);
+  overflow: auto;
+  scrollbar-width: thin;
+  background: linear-gradient(155deg, var(--glass), transparent);
+}
+.viz-kicker,
+.viz-block h4 {
+  font-size: 10.5px;
+  color: var(--viz-accent);
+  font-weight: 680;
+  letter-spacing: 1.15px;
+  text-transform: uppercase;
+}
+.viz-details h3 {
+  font-size: 17px;
+}
+.viz-actions :is(.btn, button) {
+  font-size: 12px;
+  gap: 6px;
+  padding: 8px 10px;
+  flex: 1;
+}
+.viz-actions button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--active);
+  border-color: var(--highlight);
+}
+.viz-actions svg {
+  width: 15px;
+}
+.viz-block {
+  border-top: 1px solid var(--border);
+}
+.viz-block h4 {
+  color: var(--muted);
+  margin: 13px 0 8px;
+}
+.viz-details .viz-link {
+  flex: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--text);
+  text-decoration: none;
+  font-size: 12.5px;
+  border: none;
+  text-align: left;
+  gap: 7px;
+  background: none;
+  min-width: 0;
+  min-height: 32px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 5px 0;
+  line-height: 1.45;
+  font-weight: 500;
+}
+.viz-details .viz-link:hover,
+.viz-link:hover svg {
+  color: var(--accent);
+}
+.viz-link svg {
+  width: 14px;
+  color: var(--muted);
+}
+.viz-issue small {
+  font-weight: 550;
+  font-size: 11px;
+  color: var(--warn);
+}
+.viz-issue [data-level="Low"] {
+  color: var(--blue);
+}
+.viz-issue :is([data-level="Critical"], [data-level="High"]) {
+  color: var(--danger);
+}
+.viz-relation a.link {
+  font:
+    12px "IBM Plex Mono",
+    monospace;
+  flex-shrink: 0;
+}
+.viz-facts {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  font-size: 12px;
+}
+.viz-facts div {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  justify-content: space-between;
+}
+.viz-facts dt {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.viz-facts dd {
+  margin: 0;
+  font-weight: 560;
+  text-align: right;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.viz-details button.viz-parent {
+  font-size: 12px;
+  min-height: 31px;
+  padding: 6px 11px;
+}
+.viz-legend {
+  justify-content: flex-start;
+  gap: 8px 20px;
+  font-size: 12px;
+  color: var(--text);
+  padding: 12px 20px;
+}
+.viz-legend span {
+  gap: 6px;
+}
+.viz-legend i {
+  height: 7px;
+  width: 7px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px var(--section-wash);
+  background: var(--blue);
+}
+.viz-legend span + span i {
+  background: var(--chart-medium);
+  box-shadow: 0 0 0 3px var(--amber);
+}
+.viz-legend svg {
+  width: 14px;
+}
+.viz-legend small {
+  margin-left: auto;
+}
+.viz-player {
+  padding: 12px 20px 16px;
+}
+.viz-track {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.viz-track button {
+  padding: 8px 10px;
+  font-size: 12.5px;
+}
+.viz-track button:first-child {
+  min-width: 93px;
+  color: var(--viz-accent);
+}
+.viz-track input[type="range"] {
+  flex: 1;
+  width: 0;
+  min-width: 40px;
+  box-shadow: none;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+  accent-color: var(--tint);
+  min-height: 28px;
+}
+.viz-event {
+  margin-top: 9px;
+  color: var(--text);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.viz-event strong {
+  color: var(--viz-accent);
+  flex-shrink: 0;
+}
+.viz-still .viz-wires .glint,
+.viz-still .energized .viz-icon::after {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .viz-wires .glint,
+  .energized .viz-icon::after {
+    display: none;
+  }
+}
+@container (max-width:845px) {
+  .viz-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .viz-stage {
+    height: 345px;
+  }
+  .viz-details {
+    height: auto;
+    max-height: 360px;
+    border-left: none;
+    border-top: 1px solid var(--border);
+  }
+  .viz-actions {
+    align-self: flex-start;
+  }
+  .viz-legend small {
+    margin-left: 0;
+  }
+}
+@container (max-width:551px) {
+  .viz-head,
+  .viz-legend,
+  .viz-player,
+  .viz-details,
+  .viz-tools {
+    padding: 14px;
+  }
+  .viz-filters {
+    width: 100%;
+  }
+  .viz-filters label {
+    width: 100%;
+  }
+  .viz-card .viz-filters input {
+    max-width: none;
+    width: 100%;
+  }
+  .viz-card .viz-filters select {
+    flex: 1;
+    min-width: 0;
+    padding-left: 8px;
+    padding-right: 20px;
+  }
+  .viz-heading small {
+    font-size: 11.5px;
+  }
+  .viz-track {
+    gap: 7px;
+  }
+  .viz-track button:first-child {
+    min-width: 75px;
+  }
+  .viz-track button {
+    padding: 7px;
+    gap: 5px;
+  }
+  .viz-stage {
+    height: 350px;
+  }
+  .repo-graph .viz-stage {
+    height: 420px;
+  }
+  .viz-viewport {
+    bottom: 52px;
+  }
+  .viz-stage .viz-nav {
+    left: 7px;
+  }
+  .viz-stage .viz-zoom button {
+    padding: 7px 6px;
+  }
+  .viz-stage .viz-nav span {
+    padding: 0 1px;
+  }
+  .viz-details .viz-link {
+    min-height: 38px;
+  }
+  .viz-stage .viz-zoom:not(.viz-nav) {
+    bottom: 6px;
+    right: 8px;
+  }
+  .viz-actions {
+    align-self: stretch;
+  }
+}

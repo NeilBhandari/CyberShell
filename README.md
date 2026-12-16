@@ -112,7 +112,9 @@ The first launch sets up `.venv` and builds the web app if needed. Repeat launch
 
 ### Follow an audit
 
-Open **Overview** to jump to a running audit, pick up a paused one or review a pending patch. **Workflow** groups tasks by their prerequisites. Expand an agent to see the files and line ranges it received. Filter the activity log to follow one task while the others run.
+Open **Overview** to jump to a running audit, pick up a paused one or review a pending patch. In **Workflow**, click a task to see what it depended on, which model ran it, which lines it saw and what it found. Select **Follow live** to jump back to the running task.
+
+On a new audit, **Replay** walks through the saved events one at a time. You can pause, drag the slider or skip to the end. It works offline and doesn’t use any more model calls. Older audits still show the task list and event log.
 
 The timer counts active time across retries and pauses while the live feed reconnects. A paused audit shows any extra calls it needs before you resume it. CyberShell keeps calls available for verification when it calculates that number.
 
@@ -137,6 +139,10 @@ Messages stay in memory in this tab. Follow-ups include up to four previous exch
 ### Browse a repository
 
 Select **Repositories → View code** to explore the included `orbit-api` sample or an imported folder. Filter the file list, copy the displayed source or select **Refresh** to read changes from disk. Open a finding and choose **View code at line** to see its location. If the file changed after the audit, the viewer warns you and skips the old highlight.
+
+Try **Repositories → Graph** on `orbit-api`. Pick `basket.py` and click **Trace impact**. You'll see that `test_basket.py` imports it. Click the line number to see where, or open a finding from the same panel. You can also start from a patch before approving it.
+
+The arrows point from a file to what it imports. The graph follows local Python imports, relative JavaScript and TypeScript imports and explicit Java imports. Dynamic paths, aliases and unsupported file types can leave gaps. I use it to decide what to check after a change. A file with no arrows can still have callers.
 
 **Repositories → Import repository** offers two sources. Browsing and importing make no model calls.
 

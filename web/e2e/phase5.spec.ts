@@ -124,6 +124,13 @@ test("live tasks keep time, retain their dependencies and flag a disconnected fe
   const clock = page.locator(".facts h2").last();
   const start = await clock.innerText();
   await expect(clock).not.toHaveText(start);
+  const graph = page.locator(".agent-flow");
+  await expect(graph.locator(".viz-dot.energized")).toContainText("QA");
+  await expect(graph.locator(".viz-wires g.live")).toHaveCount(1);
+  await graph.locator(".viz-dot").filter({ hasText: "Inventory" }).click();
+  await expect(graph.locator(".viz-details h3")).toHaveText("Inventory");
+  await graph.getByRole("button", { name: "Follow live" }).click();
+  await expect(graph.locator(".viz-details")).toContainText("basket.py · L2–6");
   const active = page.locator(".node.in-progress");
   await expect(active).toContainText("Attempt 2");
   await active.locator("summary").click();
@@ -138,7 +145,9 @@ test("live tasks keep time, retain their dependencies and flag a disconnected fe
   await expect(page.getByText("No matching events.")).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event("pause-feed")));
   await expect(page.locator(".feed-status")).toHaveText("Reconnecting");
+  await expect(graph.locator(".energized")).toHaveCount(0);
   await page.evaluate(() => window.dispatchEvent(new Event("restore-feed")));
+  await expect(graph.locator(".energized")).toHaveCount(1);
   await expect(page.locator(".feed-status")).toHaveText("Live");
   await page.setViewportSize({ width: 375, height: 800 });
   expect(
@@ -176,6 +185,27 @@ test("dashboard routes pending changes to patch review and preserves approval ga
   await page.getByRole("button", { name: "Unified diff" }).click();
   await expect(page.locator(".unified .plus")).toHaveText("+total = 1");
   await expect(page.locator(".unified .minus")).toHaveText("-total = 0");
+  await page.route("**/api/projects/sample/graph?audit=*", (route) =>
+    route.fulfill({
+      json: {
+        files: [
+          { path: "basket.py", language: "Python" },
+          { path: "tests.py", language: "Python" },
+        ],
+        links: [{ source: "tests.py", target: "basket.py", line: 1 }],
+        matchesAudit: true,
+        truncated: false,
+        scope: "pinned",
+      },
+    }),
+  );
+  await page.getByRole("link", { name: "Trace impact" }).click();
+  await expect(page.locator(".viz-tools")).toContainText("1 other file");
+  await page.getByRole("link", { name: /Review proposed patch/ }).click();
+  await expect(page).toHaveURL(new RegExp(id + "/patches$"));
+  await expect(
+    page.getByRole("button", { name: "Approve export" }),
+  ).toBeVisible();
   patch.state = "Approved";
   await page.reload();
   const downloading = page.waitForEvent("download");

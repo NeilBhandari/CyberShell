@@ -4,7 +4,7 @@ import { Evidence, KeepTest } from "./ReviewTools";
 import { FindingCard } from "./FindingCard";
 import { ExportButton, Workspace } from "./Actions";
 import { useState, useContext } from "react";
-import { Code2, FileDown, Play, Search } from "lucide-react";
+import { Code2, FileDown, Play, Search, Network } from "lucide-react";
 import {
   api,
   active,
@@ -522,9 +522,28 @@ export function AuditView({
           )}
           {r.patches.map((p) => (
             <section className="card pad" key={p.id}>
-              <div className="row">
+              <div className="row wrap">
                 <h3>{p.path}</h3>
-                <Badge>{p.state}</Badge>
+                <div className="inline wrap">
+                  <a
+                    className="btn"
+                    href={
+                      "#Repositories/" +
+                      r.project +
+                      "?" +
+                      new URLSearchParams({
+                        view: "graph",
+                        file: p.path,
+                        audit: r.id,
+                        impact: "1",
+                      })
+                    }
+                  >
+                    <Network />
+                    Trace impact
+                  </a>
+                  <Badge>{p.state}</Badge>
+                </div>
               </div>
               <p>{p.rationale}</p>
               <PatchPreview patch={p} />

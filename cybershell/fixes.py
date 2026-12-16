@@ -355,6 +355,17 @@ class FixEngine(Engine):
         def record(item):
             identity = digest(f"{item['path']}:{item['line']}:{item['title']}")[:10]
             if not any(i["id"] == identity for i in r["findings"]):
+                origin = item.get("origin", "")
+                task = (
+                    origin
+                    if origin in ("Self-review", "Second opinion")
+                    else (
+                        "Regression"
+                        if origin.startswith("Isolated ")
+                        else "Check changes"
+                    )
+                )
+                r.setdefault("findingTasks", {})[identity] = task
                 r["findings"].append(
                     dict(
                         item,

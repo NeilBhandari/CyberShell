@@ -17,6 +17,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ArrowRight,
+  Network,
   Moon,
   Sun,
   Bell,
@@ -70,6 +71,7 @@ import "./styles.css";
 import { QuickGuide } from "./QuickGuide";
 import { useServer } from "./useServer";
 import "./source.css";
+import { RepositoryGraph } from "./RepositoryGraph";
 import { Source } from "./Source";
 import { roles, Badge, Icon, Modal, Severity } from "./components";
 import { UsageSummary } from "./UsageSummary";
@@ -218,6 +220,13 @@ function App() {
     const parameters = new URLSearchParams({ compact: "true" });
     if (/^[a-f0-9]{12}$/.test(view.split("/")[0]))
       parameters.set("focus", view.split("/")[0]);
+    const audit = new URLSearchParams(view.split("?")[1]).get("audit");
+    if (
+      view.startsWith("Repositories/") &&
+      audit &&
+      /^[a-f0-9]{12}$/.test(audit)
+    )
+      parameters.set("focus", audit);
     const target = findingRoute(view);
     if (target) parameters.set("focus", target[1]);
     if (view.startsWith("History/"))
@@ -315,6 +324,7 @@ function App() {
       setRoute(next);
       if (
         next === "Findings" ||
+        next.startsWith("Repositories/") ||
         findingRoute(next) ||
         next.startsWith("History/") ||
         /^[a-f0-9]{12}$/.test(next.split("/")[0])
@@ -449,6 +459,8 @@ function App() {
   const source = projects.find(
     (p) => route.split("?")[0] === "Repositories/" + p.id,
   );
+  const graphMode =
+    new URLSearchParams(route.split("?")[1]).get("view") === "graph";
   const viewedRevision =
     runs.find(
       (r) =>
@@ -966,7 +978,8 @@ function App() {
                             ? (source.authenticated
                                 ? "GitHub CLI · "
                                 : "GitHub · ") + viewedRevision?.slice(0, 8)
-                            : "Local repository") + " · Source code"
+                            : "Local repository") +
+                        (graphMode ? " · Dependency graph" : " · Source code")
                       : detail
                         ? "Audit " +
                           detail.id +
@@ -1085,7 +1098,18 @@ function App() {
                 </div>
               ))}
             {source ? (
-              <Source key={source.id} project={source} route={route} />
+              graphMode ? (
+                <RepositoryGraph
+                  key={route}
+                  live={streamStatus === "Live"}
+                  project={source}
+                  runs={runs}
+                  route={route}
+                  refresh={refresh}
+                />
+              ) : (
+                <Source key={source.id} project={source} route={route} />
+              )
             ) : detail?.brief ? (
               <p>Loading audit evidence…</p>
             ) : detail ? (
@@ -1156,6 +1180,13 @@ function App() {
                       <a className="btn" href={"#Repositories/" + p.id}>
                         <Code2 />
                         View code
+                      </a>
+                      <a
+                        className="btn"
+                        href={"#Repositories/" + p.id + "?view=graph"}
+                      >
+                        <Network />
+                        Graph
                       </a>
                       <ExportButton project={p} />
                       <SavedTests project={p.id} />

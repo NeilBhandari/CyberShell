@@ -58,6 +58,14 @@ Incremental checks include direct callers of changed or removed Python modules. 
 
 Targeted and Deep repairs use the same local checks on the original and candidate snapshots. Newly detected caller issues from a targeted edit keep the parent finding ID. A syntax repair may start from a file that failed parsing, but the proposal must parse and pass the subsequent checks.
 
+### Dependency graph and workflow replay
+
+The graph endpoint reads the same filtered files as the source viewer. It uses the Python AST and the bundled Tree-sitter parsers to match local imports to paths inside the snapshot. Each directed edge retains the first import line. The response contains file metadata, connections and a snapshot digest. It omits file contents. Unresolved imports have no edge. A five-second traversal budget and 5,000-edge cap bound the graph, and the UI marks truncated results.
+
+The browser checks the snapshot against the audit before attaching findings. A targeted repair uses the isolated candidate when available. A Deep proposal shows its original source until a change is applied. **Trace impact** walks reverse edges with a visited set before filtering or paging, so cycles and off-screen importers are included.
+
+Each audit event records changed task states, attempt counts, timing offsets and the number of findings and usage records so far. The workflow reads live updates from the existing event stream. Replay reconstructs those checkpoints in order in the browser, showing the recorded elapsed time at each step. Detailed finding links use the final report. Playback never resumes the job, submits model calls or reruns tests. Older audits without checkpoints keep their final task view.
+
 ### Audit state
 
 The store serializes each audit checkpoint in one SQLite transaction. The settings, registry of projects, audit history and analysis cache use separate document kinds. A future PostgreSQL implementation can replace the methods on `Store`. Multi-worker deployments would additionally require database leases and concurrency control.

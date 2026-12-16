@@ -80,6 +80,11 @@ def test_github_to_report(client, monkeypatch):
         .endswith("# a")
     )
     assert client.get(f"/api/projects/{key}/source").json()["text"].endswith("# b")
+    graph = f"/api/projects/{key}/graph"
+    historical = client.get(f"{graph}?audit={job}")
+    assert historical.json()["matchesAudit"] is True
+    assert historical.json()["scope"] != client.get(graph).json()["scope"]
+    assert "dummy-hidden-string" not in historical.text
     stale = {
         "project": key,
         "consent": True,

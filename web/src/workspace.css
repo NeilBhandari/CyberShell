@@ -502,8 +502,22 @@ tr:focus-visible {
     padding: 16px;
   }
 }
+.repositories > .card {
+  container: repository / inline-size;
+}
 .repositories .project-actions {
   gap: 6px;
+}
+@container repository (max-width: 609px) {
+  .repositories .project-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container repository (max-width: 340px) {
+  .repositories .project-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .repositories .project-actions :is(button, .btn) {
   font-size: 12px;
@@ -514,8 +528,10 @@ tr:focus-visible {
   width: 15px;
   height: 15px;
 }
-.repositories .project-actions button:last-child {
-  margin-left: auto;
+@container repository (min-width: 610px) {
+  .repositories .project-actions > button:last-child {
+    margin-left: auto;
+  }
 }
 .repositories .stack > .inline > .tag {
   margin-left: auto;

@@ -6,6 +6,7 @@ import {
   FileCode2,
   FolderOpen,
   LockKeyhole,
+  Network,
   RefreshCw,
   Search,
 } from "lucide-react";
@@ -133,7 +134,22 @@ export function Source({
           <ArrowLeft />
           All repositories
         </a>
-        <div className="inline">
+        <div className="inline wrap">
+          <a
+            className="btn"
+            href={
+              base +
+              "?" +
+              new URLSearchParams({
+                view: "graph",
+                ...(data ? { file: data.path } : {}),
+                ...(audit ? { audit } : {}),
+              })
+            }
+          >
+            <Network />
+            Dependency graph
+          </a>
           <small className="inline">
             <LockKeyhole />
             Read-only
