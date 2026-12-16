@@ -1,3 +1,4 @@
+import gzip
 import io
 import subprocess
 import tarfile
@@ -49,9 +50,13 @@ def test_only_runner_files_are_passed_to_build(monkeypatch):
     def run(cmd, **kw):
         calls.append(cmd)
         if "build" in cmd:
-            with tarfile.open(fileobj=io.BytesIO(kw["input"])) as tar:
+            archive = gzip.decompress(kw["input"])
+            assert archive.startswith(b"Dockerfile\0")
+            assert archive[156:157] == tarfile.REGTYPE
+            with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
                 assert set(tar.getnames()) == expected.pop(0)
                 assert all(member.isfile() for member in tar.getmembers())
+                assert tar.extractfile("Dockerfile").read().startswith(b"FROM ")
         if "pytest" in cmd:
             assert list(setup.CHECKS) == cmd[-3:]
             assert kw["env"]["CYBERSHELL_TEST_DOCKER"] == "1"

@@ -29,7 +29,9 @@ CHECKS = (
 
 def context(key):
     output = io.BytesIO()
-    with tarfile.open(fileobj=output, mode="w") as tar:
+    # Docker also accepts plain Dockerfiles on stdin. Use gzip magic and a
+    # regular first entry so it cannot mistake a PAX header for an instruction.
+    with tarfile.open(fileobj=output, mode="w:gz", format=tarfile.USTAR_FORMAT) as tar:
         for name in RECIPES[key]:
             path = ROOT / name
             if not path.is_file() or path.resolve() != path:
@@ -41,7 +43,10 @@ def context(key):
                 if path.name == "Dockerfile"
                 else (name if key == "webDocker" else path.name)
             )
-            tar.add(path, arcname=target, recursive=False)
+            content = path.read_bytes()
+            member = tarfile.TarInfo(target)
+            member.size = len(content)
+            tar.addfile(member, io.BytesIO(content))
     return output.getvalue()
 
 
@@ -76,7 +81,7 @@ def setup():
     if os.environ.get("CYBERSHELL_DOCKER_WSL"):
         env["CYBERSHELL_DOCKER_WSL"] = os.environ["CYBERSHELL_DOCKER_WSL"]
     subprocess.run(
-        [sys.executable, "-m", "pytest", "-q", *CHECKS],
+        [sys.executable, "-m", "pytest", "-v", *CHECKS],
         cwd=ROOT,
         env=env,
         check=True,
