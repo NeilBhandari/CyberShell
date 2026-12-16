@@ -8,6 +8,7 @@ __pycache__/
 .cybershell/
 *.sqlite*
 *.db
+*.db.lock
 node_modules/
 dist/
 test-results/

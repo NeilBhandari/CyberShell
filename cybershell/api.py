@@ -8,7 +8,7 @@ import os
 import threading
 import time
 import zipfile
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from typing import Literal
 
@@ -46,7 +46,6 @@ from .fixes import FixEngine, FixRequest, is_dependency, promote, size, start_fi
 from .languages import language
 from .models import (
     ROOT,
-    SAMPLE,
     Approval,
     Audit,
     Cloud,
@@ -67,6 +66,7 @@ from .runtime import (
 from .snapshot import digest, project_source, redact, repository, scope_id, snapshot
 from .store import Store
 from .tools import trivy
+from .workspace import exclusive_workspace
 
 
 class ApplyLocal(Strict):
@@ -348,31 +348,52 @@ def application(path=None):
     lock = threading.RLock()
     active = {}
     credential_versions = {}
+    closing = threading.Event()
+
+    @contextmanager
+    def accepting_jobs():
+        with lock:
+            if closing.is_set():
+                raise HTTPException(503, "CyberShell is shutting down.")
+            yield
+
+    def stop_workers():
+        closing.set()
+        with lock:
+            for stop in active.values():
+                stop.set()
 
     @asynccontextmanager
     async def lifespan(app):
         location = path or os.environ.get(
             "CYBERSHELL_DB", str(ROOT / ".cybershell" / "state.sqlite")
         )
-        Path(location).parent.mkdir(parents=True, exist_ok=True)
-        vault.directory = Path(location).resolve().parent / ".credentials"
-        db = Store(location)
-        app.state.db = db
-        for key in evaluation.FIXTURES:
-            if key != "sample" and not db.get("project", key):
-                db.put("project", key, evaluation.fixture(key))
-        if not db.get("project", "sample"):
-            db.put(
-                "project",
-                "sample",
-                dict(id="sample", name="orbit-api", path=str(SAMPLE), sample=True),
-            )
-            Engine(db, create(db, Audit(project="sample", mode="Quick"))).execute()
-        yield
-        for stop in list(active.values()):
-            stop.set()
-        if not active:
-            db.db.close()
+        with exclusive_workspace(location):
+            closing.clear()
+            vault.directory = Path(location).resolve().parent / ".credentials"
+            db = Store(location)
+            app.state.db = db
+            try:
+                new_sample = not db.get("project", "sample")
+                for key in evaluation.FIXTURES:
+                    fixture = evaluation.fixture(key)
+                    saved = db.get("project", key)
+                    if not saved:
+                        db.put("project", key, fixture)
+                    elif saved.get("sample") and saved["path"] != fixture["path"]:
+                        db.put("project", key, {**saved, "path": fixture["path"]})
+                if new_sample:
+                    Engine(
+                        db, create(db, Audit(project="sample", mode="Quick"))
+                    ).execute()
+                yield
+            finally:
+                await asyncio.to_thread(stop_workers)
+                # The last worker must finish its checkpoint before another
+                # server is allowed to perform crash recovery.
+                while active:
+                    await asyncio.sleep(0.05)
+                db.db.close()
 
     app = FastAPI(
         title="CyberShell",
@@ -381,6 +402,8 @@ def application(path=None):
         redoc_url=None,
         openapi_url=None,
     )
+
+    app.state.stop_workers = stop_workers
 
     def db():
         return app.state.db
@@ -450,7 +473,6 @@ def application(path=None):
         if active:
             raise HTTPException(409, "An audit is already in progress.")
         stop = threading.Event()
-        active[r["id"]] = stop
         r["state"] = "Queued"
         db().put("run", r["id"], r)
 
@@ -462,7 +484,14 @@ def application(path=None):
                 with lock:
                     active.pop(r["id"], None)
 
-        threading.Thread(target=worker, daemon=True).start()
+        active[r["id"]] = stop
+        try:
+            threading.Thread(target=worker, daemon=True).start()
+        except RuntimeError as exc:
+            active.pop(r["id"], None)
+            r.update(state="Paused", error="Worker unavailable. Resume to retry.")
+            db().put("run", r["id"], r)
+            raise HTTPException(503, r["error"]) from exc
         return {"id": r["id"]}
 
     def reviews():
@@ -574,6 +603,10 @@ def application(path=None):
     @app.post("/api/storage/clear")
     def clear(req: storage.Confirmation):
         return cleanup(req)
+
+    @app.get("/api/health")
+    def health():
+        return {"service": "CyberShell", "status": "ready"}
 
     @app.get("/api/state")
     def state(compact: bool = False, focus: str = "", history: int = -1):
@@ -1081,7 +1114,7 @@ def application(path=None):
 
     @app.post("/api/audits/{key}/fix/{issue}")
     def fix(key: str, issue: str, req: FixRequest, request: Request):
-        with lock:
+        with accepting_jobs():
             if active or req.settingsVersion != version(db().settings()):
                 raise HTTPException(
                     409, "Wait for active work or refresh your settings."
@@ -1100,7 +1133,7 @@ def application(path=None):
 
     @app.post("/api/audits")
     def start(req: Audit, request: Request):
-        with lock:
+        with accepting_jobs():
             if active:
                 raise HTTPException(409, "Wait for the active audit or cancel it.")
             if req.mode != "Quick" and not req.benchmark:
@@ -1137,7 +1170,7 @@ def application(path=None):
 
     @app.post("/api/audits/{key}/resume")
     def resume(key: str, req: Resume):
-        with lock:
+        with accepting_jobs():
             r = lookup("run", key)
             if r["state"] != "Paused" or active:
                 raise HTTPException(409, "Only paused audits can resume when idle.")
@@ -1231,7 +1264,7 @@ def application(path=None):
 
         async def changes():
             last = None
-            while True:
+            while not closing.is_set():
                 r = public(lookup("run", key), reviews())
                 if r != last:
                     yield "data: " + json.dumps(r) + "\n\n"

@@ -3,6 +3,7 @@ import io
 import json
 import subprocess
 import zipfile
+from contextlib import ExitStack
 
 import pytest
 from fastapi.testclient import TestClient
@@ -14,13 +15,20 @@ from cybershell.snapshot import digest
 
 
 @pytest.fixture
-def client(tmp_path):
-    with TestClient(
-        application(tmp_path / "db"),
-        base_url="http://127.0.0.1:8717",
-        headers={"x-cybershell": "local"},
-    ) as c:
-        yield c
+def server_lifetime():
+    with ExitStack() as stack:
+        yield stack
+
+
+@pytest.fixture
+def client(tmp_path, server_lifetime):
+    return server_lifetime.enter_context(
+        TestClient(
+            application(tmp_path / "db"),
+            base_url="http://127.0.0.1:8717",
+            headers={"x-cybershell": "local"},
+        )
+    )
 
 
 def state(c):
@@ -354,7 +362,7 @@ def local_copy(tmp_path, client, monkeypatch):
     )
 
 
-def test_local_apply_and_rollback(client, local_copy, tmp_path):
+def test_local_apply_and_rollback(client, local_copy, tmp_path, server_lifetime):
     root, base, req, audits = local_copy
     original = {p.name: p.read_bytes() for p in root.iterdir()}
     assert b"items=[]" in original["a.py"]
@@ -389,12 +397,14 @@ def test_local_apply_and_rollback(client, local_copy, tmp_path):
         assert b"items=None):\r\n" in (root / name).read_bytes()
     assert original["info.md"] == (root / "info.md").read_bytes()
     assert not any(p.name.startswith(".cybershell-") for p in root.iterdir())
-    # A fresh application loads the backup from SQLite.
+    # Shut down the original server before loading the backup from SQLite.
+    server_lifetime.close()
     with TestClient(
         application(tmp_path / "db"),
         base_url="http://127.0.0.1:8717",
         headers={"X-CyberShell": "local"},
     ) as reopened:
+        db = reopened.app.state.db
         undo = dict(backup=backup, confirm=True)
         assert reopened.post(base + "local/rollback", json=undo).is_success
         assert reopened.post(base + "local/rollback", json=undo).status_code == 409
