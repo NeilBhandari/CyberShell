@@ -35,11 +35,11 @@
   min-width: 0;
   border-right: 1px solid var(--border);
 }
-.file-panel h3 {
+.file-panel h2 {
   margin: 0 5px 18px;
   font-size: 14px;
 }
-.file-panel h3 svg,
+.file-panel h2 svg,
 .file-list svg {
   color: var(--accent);
 }
@@ -181,7 +181,7 @@
     border-bottom: 1px solid var(--border);
     padding: 14px;
   }
-  .file-panel h3 {
+  .file-panel h2 {
     margin-bottom: 12px;
   }
   .file-list {

@@ -110,18 +110,20 @@ export function Findings({
         </select>
       </div>
       {scope && (
-        <small role="status">
-          {rows.length}{" "}
-          {scope === "history"
-            ? "historical"
-            : scope === "verified"
-              ? "verified"
-              : disposition
-                ? "matching"
-                : "active"}{" "}
-          {rows.length === 1 ? "finding" : "findings"}
-          {scope === "history" ? " on this page" : ""}
-        </small>
+        <h2>
+          <small role="status">
+            {rows.length}{" "}
+            {scope === "history"
+              ? "historical"
+              : scope === "verified"
+                ? "verified"
+                : disposition
+                  ? "matching"
+                  : "active"}{" "}
+            {rows.length === 1 ? "finding" : "findings"}
+            {scope === "history" ? " on this page" : ""}
+          </small>
+        </h2>
       )}
       {!rows.length && <p className="empty">No matching findings.</p>}
       {rows.map(({ r, f }) => (
@@ -133,7 +135,9 @@ export function Findings({
           <summary>
             <Badge>{f.severity}</Badge>
             <span className="grow">
-              <strong>{f.title}</strong>
+              <strong role="heading" aria-level={3}>
+                {f.title}
+              </strong>
               <small>
                 {r.name} / {f.path}
                 {!f.unlocated && ":" + f.line} &nbsp;·&nbsp; {f.role}{" "}

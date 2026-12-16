@@ -1,7 +1,7 @@
 .bench {
   min-width: 0;
 }
-.bench h3 + small {
+.bench :is(h3, .section-title) + small {
   margin-top: 6px;
 }
 .bench-tabs {

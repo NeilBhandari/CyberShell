@@ -75,6 +75,56 @@ test("both Findings filters have readable labels on a phone", async ({
       );
   }
 });
+test("dialogs isolate the active task and return focus to the launcher", async ({
+  page,
+}) => {
+  await page.goto("/#Overview");
+  const dialog = page.getByRole("dialog");
+  const launch = page.getByRole("button", { name: "New audit", exact: true });
+  await launch.click();
+  await expect(dialog).toHaveAccessibleName("New audit");
+  await expect(dialog.locator(":focus")).toHaveCount(1);
+  await page.keyboard.press("Tab");
+  await expect(dialog.locator(":focus")).toHaveCount(1);
+  await page.keyboard.press("Control+k");
+  await expect(dialog).toHaveAccessibleName("New audit");
+  await dialog.getByRole("button", { name: "Import repository" }).click();
+  await expect(dialog.getByRole("textbox")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(launch).toBeFocused();
+  await page.keyboard.press("Control+k");
+  await expect(dialog).toHaveAccessibleName("Search");
+  await expect(dialog.getByRole("textbox")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(launch).toBeFocused();
+  await page.goto("/#Repositories");
+  const exportButton = page
+    .getByRole("button", { name: "Export", exact: true })
+    .first();
+  await exportButton.click();
+  await expect(
+    dialog.getByRole("button", { name: "Download ZIP" }),
+  ).toBeEnabled();
+  await page.keyboard.press("Meta+k");
+  await expect(dialog).toHaveCount(1);
+  await expect(dialog).toHaveAccessibleName("Export repository");
+  await page.keyboard.press("Escape");
+  await expect(exportButton).toBeFocused();
+});
+test("opening Help from the mobile menu keeps keyboard focus inside the guide", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 720 });
+  await page.goto("/#Overview");
+  const toggle = page.getByRole("button", { name: "Toggle sidebar" });
+  await toggle.click();
+  await page.getByRole("button", { name: "Help & guide" }).click();
+  const guide = page.getByRole("dialog", { name: "Quick guide" });
+  await expect(guide).toBeVisible();
+  await expect(guide.locator(":focus")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(toggle).toBeFocused();
+});
 test("tablet collapse and mobile drawer survive breakpoint changes", async ({
   page,
 }) => {

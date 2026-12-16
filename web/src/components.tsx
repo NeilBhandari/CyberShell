@@ -1,4 +1,4 @@
-import { type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import {
   Activity,
   Boxes,
@@ -74,19 +74,30 @@ export function Modal({
   close: () => void;
   children: ReactNode;
 }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const node = dialog.current!;
+    node.showModal();
+    node.querySelector<HTMLElement>("[data-initial-focus]")?.focus();
+    return () => node.close();
+  }, []);
   return (
-    <div
+    <dialog
+      role="dialog"
+      ref={dialog}
       className="overlay"
-      onMouseDown={(e) => {
+      aria-modal="true"
+      aria-label={title}
+      onCancel={(e) => {
+        // Keep the dialog mounted if the caller is finishing a busy operation.
+        e.preventDefault();
+        close();
+      }}
+      onClick={(e) => {
         if (e.target === e.currentTarget) close();
       }}
     >
-      <section
-        className="dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-      >
+      <section className="dialog">
         <div className="row">
           <h2>{title}</h2>
           <button className="bare" aria-label="Close" onClick={close}>
@@ -95,7 +106,7 @@ export function Modal({
         </div>
         {children}
       </section>
-    </div>
+    </dialog>
   );
 }
 export function Severity({ items }: { items: Finding[] }) {

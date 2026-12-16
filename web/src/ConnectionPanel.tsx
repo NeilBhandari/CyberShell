@@ -146,7 +146,9 @@ export function ConnectionPanel({
     <section className="card pad stack connections">
       <div className="row wrap">
         <div>
-          <h3>{second ? "Reviewer connection" : "Model connection"}</h3>
+          <h2 className="section-title">
+            {second ? "Reviewer connection" : "Model connection"}
+          </h2>
           <small>
             {second
               ? "Gets the same evidence in a separate call. Disagreements require review."

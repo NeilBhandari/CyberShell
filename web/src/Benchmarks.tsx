@@ -281,7 +281,7 @@ function ModelComparison({
     <div className="stack bench">
       <div className="row wrap">
         <div>
-          <h3>Original model comparison</h3>
+          <h2 className="section-title">Original model comparison</h2>
           <small>
             {new Date(data.started).toLocaleDateString(undefined, {
               month: "short",

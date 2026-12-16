@@ -141,7 +141,7 @@ export function Accuracy() {
     <div className="stack depth">
       <div className="row wrap">
         <div>
-          <h3>Paired detection suite</h3>
+          <h2 className="section-title">Paired detection suite</h2>
           <small role="status">
             {local ? "Local result" : "Recorded result"} · {languages.length}{" "}
             languages · {now.cases * 2} scans · No model calls
@@ -449,7 +449,7 @@ export function ReviewerImpact({ runs }: { runs: Run[] }) {
     <div className="stack depth">
       <div className="row wrap">
         <div>
-          <h3>Reviewer impact</h3>
+          <h2 className="section-title">Reviewer impact</h2>
           <small>
             {trial.rules} · GPT-6 Luna requested · Low effort ·{" "}
             {r.calls.identified === r.calls.calls

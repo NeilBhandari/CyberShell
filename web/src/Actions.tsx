@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect } from "react";
+import { createContext, useContext, useState } from "react";
 import {
   Wrench,
   TriangleAlert,
@@ -39,14 +39,6 @@ export function useDialog() {
   const [open, show] = useState(false),
     [busy, wait] = useState(false),
     [error, fail] = useState("");
-  useEffect(() => {
-    if (!open || busy) return;
-    const escape = (e: KeyboardEvent) => {
-      if (e.key === "Escape") show(false);
-    };
-    window.addEventListener("keydown", escape);
-    return () => window.removeEventListener("keydown", escape);
-  }, [open, busy]);
   async function act(fn: () => Promise<void>) {
     wait(true);
     fail("");

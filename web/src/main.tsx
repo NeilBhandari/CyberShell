@@ -267,7 +267,7 @@ function App() {
   }, [route]);
   const menuToggle = useRef<HTMLButtonElement>(null);
   const menuClose = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!mobile) return;
     const narrow = matchMedia("(max-width: 800px)");
     const close = () => mobileNav(false);
@@ -315,9 +315,9 @@ function App() {
     const keys = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "k") {
         e.preventDefault();
-        open("Search");
+        if (!document.querySelector("dialog[open]")) open("Search");
       }
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !document.querySelector("dialog[open]")) {
         open("");
         mobileNav(false);
       }
@@ -670,7 +670,7 @@ function App() {
   const table = (list: Run[], title: string, short = false) => (
     <section className="card table">
       <div className="row">
-        <h3>{title}</h3>
+        <h2 className="section-title">{title}</h2>
         {short && (
           <button className="link" onClick={() => go("Audits")}>
             View all <ArrowRight />
@@ -712,7 +712,9 @@ function App() {
                   "Started",
                   "",
                 ].map((v) => (
-                  <th key={v}>{v}</th>
+                  <th key={v} scope="col">
+                    {v || <span className="sr-only">Open audit</span>}
+                  </th>
                 ))}
               </tr>
             </thead>
@@ -1214,12 +1216,12 @@ function App() {
                   <div className="inline">
                     <Icon icon={Cpu} />
                     <div>
-                      <h3>
+                      <h2 className="section-title">
                         {pretty(settings.model)} ·{" "}
                         {settings.provider === "chatgpt"
                           ? settings.effort
                           : providerNames[settings.provider]}
-                      </h3>
+                      </h2>
                       <small>
                         {!health
                           ? "Checking provider…"
@@ -1661,6 +1663,7 @@ function App() {
                     : "Absolute folder path"}
                   <input
                     autoFocus
+                    data-initial-focus
                     disabled={busy}
                     type={github ? "url" : "text"}
                     key={String(github)}
@@ -1755,6 +1758,7 @@ function App() {
               <>
                 <input
                   autoFocus
+                  data-initial-focus
                   value={q}
                   onChange={(e) => search(e.target.value)}
                   placeholder="Find a page, repository or audit…"

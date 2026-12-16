@@ -168,10 +168,10 @@ export function Source({
           )}
           <section className="card explorer">
             <div className="file-panel">
-              <h3 className="inline">
+              <h2 className="inline section-title">
                 <FolderOpen />
                 Files <span className="tag">{data.paths.length}</span>
-              </h3>
+              </h2>
               <label className="input">
                 <Search />
                 <input

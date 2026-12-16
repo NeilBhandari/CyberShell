@@ -132,7 +132,8 @@ h2 {
   letter-spacing: -0.04em;
   font-weight: 550;
 }
-h3 {
+h3,
+.section-title {
   font-size: 16px;
   line-height: 1.375;
   letter-spacing: -0.028em;
@@ -425,7 +426,8 @@ tr:focus-visible {
   color: var(--text);
   max-width: 74ch;
 }
-.finding-list > small[role="status"] {
+.finding-list > h2 > small[role="status"] {
+  letter-spacing: normal;
   font-weight: 500;
 }
 @media (max-width: 850px) {

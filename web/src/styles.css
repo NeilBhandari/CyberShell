@@ -706,6 +706,33 @@ label {
 .role small {
   color: var(--accent);
 }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+dialog.overlay {
+  max-width: none;
+  max-height: none;
+  width: 100%;
+  height: 100%;
+  color: inherit;
+  margin: 0;
+  border: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+dialog.overlay:not([open]) {
+  display: none;
+}
+dialog.overlay::backdrop {
+  background: transparent;
+}
 .overlay,
 .veil {
   position: fixed;
@@ -724,7 +751,8 @@ label {
   box-shadow: 0 20px 95px #0009;
   width: min(100%, 500px);
   padding: 26px;
-  max-height: 92dvh;
+  max-height: min(92dvh, calc(100dvh - 32px));
+  overscroll-behavior: contain;
   overflow: auto;
 }
 label {

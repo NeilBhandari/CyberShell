@@ -496,7 +496,7 @@ export function UsageModels({
     <section className="card pad stack">
       <div className="row wrap">
         <div>
-          <h3>Available models</h3>
+          <h2 className="section-title">Available models</h2>
           <small>
             {providerNames[target.provider]} ·{" "}
             {!h
