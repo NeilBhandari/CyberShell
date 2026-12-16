@@ -258,11 +258,15 @@ export type State = {
   settings: Settings;
   skills: Record<string, string>;
 };
-export async function api<T>(path: string, body?: unknown): Promise<T> {
+export async function api<T>(
+  path: string,
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
   const response = await fetch(
     "/api/" + path,
     body === undefined
-      ? {}
+      ? { signal }
       : {
           method: "POST",
           headers: {

@@ -62,6 +62,8 @@ import { Benchmarks } from "./Benchmarks";
 import { Art } from "./Art";
 import { Storage } from "./Storage";
 import "./styles.css";
+import { QuickGuide } from "./QuickGuide";
+import { useServer } from "./useServer";
 import "./source.css";
 import { Source } from "./Source";
 import { roles, Badge, Icon, Modal, Severity } from "./components";
@@ -147,6 +149,7 @@ function App() {
     };
   }, [project, modal]);
   const requestId = useRef(0);
+  const [loadError, setLoadError] = useState("");
   const refresh = async () => {
     const id = ++requestId.current;
     const view = location.hash.slice(1);
@@ -159,12 +162,20 @@ function App() {
         String(Math.max(0, parseInt(view.split("/")[1]) || 0)),
       );
     try {
-      const next = await api<State>("state?" + parameters);
-      if (id === requestId.current) set(next);
+      const next = await api<State>(
+        "state?" + parameters,
+        undefined,
+        AbortSignal.timeout(15000),
+      );
+      if (id === requestId.current) {
+        set(next);
+        setLoadError("");
+      }
     } catch (e) {
-      if (id === requestId.current) fail((e as Error).message);
+      if (id === requestId.current) setLoadError((e as Error).message);
     }
   };
+  const { offline, retry } = useServer(refresh, !!data);
   const provider = draft?.provider ?? data?.settings.provider;
   useEffect(() => {
     if (!provider) return;
@@ -314,7 +325,23 @@ function App() {
     return (
       <div className="splash">
         <img width="42" src="/mark.svg" />
-        {error || "Opening CyberShell…"}
+        {loadError ? (
+          <div role="alert" className="startup-error">
+            <strong>Couldn’t open your workspace</strong>
+            <p>Check that CyberShell is running, then try again.</p>
+            <small>{loadError}</small>
+            <button
+              onClick={() => {
+                setLoadError("");
+                refresh();
+              }}
+            >
+              Retry connection
+            </button>
+          </div>
+        ) : (
+          "Opening CyberShell…"
+        )}
       </div>
     );
   const { runs, projects, settings } = data,
@@ -665,8 +692,8 @@ function App() {
             <span>
               <strong>Local workspace</strong>
               <small>
-                <i className="dot" />
-                Server online
+                <i className={offline ? "dot disconnected" : "dot"} />
+                {offline ? "Server offline" : "Server online"}
               </small>
             </span>
             <ChevronDown />
@@ -799,6 +826,18 @@ function App() {
                 </button>
               )}
             </div>
+            {(offline || loadError) && (
+              <div role="alert" className="warning reconnect">
+                <span>
+                  {offline
+                    ? "Server offline. Showing the last saved view."
+                    : "Couldn’t refresh this view. " + loadError}
+                </span>
+                <button onClick={offline ? retry : refresh}>
+                  Retry connection
+                </button>
+              </div>
+            )}
             {error && !modal && <p className="warning">{error}</p>}
             {source ? (
               <Source key={source.id} project={source} route={route} />
@@ -1525,33 +1564,15 @@ function App() {
                   </button>
                 ))
             ) : modal === "Quick guide" ? (
-              <>
-                <p>
-                  Import a GitHub URL or local folder from Repositories or use
-                  the included orbit-api sample. The first sample audit runs
-                  locally when the server starts.
-                </p>
-                <p>
-                  Quick runs local checks. Standard adds AI specialists. Deep
-                  can suggest patches for verified QA issues. Inspect the audit
-                  to export a report or approve a proposed diff.
-                </p>
-                <p>
-                  Open a finding and select Fix it now to request a reviewed
-                  change. Approve the diff in Patches. For a local folder,
-                  choose Apply to original repository to review and write the
-                  files. Roll back the last write in Repositories. Export lets
-                  you download the working copy or publish a GitHub branch.
-                </p>
-                <p>
-                  Settings lets you choose models, enter API keys and enable a
-                  second opinion. Only share code with authorized providers.
-                </p>
-                <button onClick={() => go("Settings")}>
-                  Open settings
-                  <ArrowRight />
-                </button>
-              </>
+              <QuickGuide
+                runs={runs}
+                go={go}
+                configure={() => {
+                  mobileNav(false);
+                  newAudit("sample");
+                  select("Quick");
+                }}
+              />
             ) : modal === "Run benchmark" ? (
               <>
                 <p>
