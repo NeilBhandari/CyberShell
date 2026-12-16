@@ -5,6 +5,7 @@ import re
 import subprocess
 import threading
 
+from . import __version__
 from .models import EFFORT_ID, MODEL_ID
 
 
@@ -84,7 +85,7 @@ def discover(cwd, env, executable="codex"):
                     "clientInfo": {
                         "name": "cybershell",
                         "title": "CyberShell",
-                        "version": "0.1.0",
+                        "version": __version__,
                     }
                 },
                 1,

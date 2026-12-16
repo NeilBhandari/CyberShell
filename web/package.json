@@ -1,6 +1,6 @@
 {
   "name": "cybershell-web",
-  "version": "0.1.0",
+  "version": "0.2.0-beta",
   "scripts": {
     "test": "python test_browser.py",
     "build": "tsc --noEmit && vite build",

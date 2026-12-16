@@ -1,6 +1,6 @@
 # CyberShell
 
-[Download v0.1.0-beta for Windows, macOS or Linux](https://github.com/NeilBhandari/CyberShell/releases/download/v0.1.0-beta/CyberShell-Release.zip) · [Setup](#run-locally) · [Release notes](https://github.com/NeilBhandari/CyberShell/releases/tag/v0.1.0-beta) · [MIT license](LICENSE)
+[Download v0.2.0-beta for Windows, macOS or Linux](https://github.com/NeilBhandari/CyberShell/releases/download/v0.2.0-beta/CyberShell-Release.zip) · [Setup](#run-locally) · [Release notes](https://github.com/NeilBhandari/CyberShell/releases/tag/v0.2.0-beta) · [MIT license](LICENSE)
 
 I wanted to be able to drop in a repo, see what I broke, and fix it before I push. I also wanted to know exactly what the AI was changing in my code.
 
@@ -44,13 +44,13 @@ If you want a compiler to check your code too, **New audit** has options for Jav
 
 ## How well does it work?
 
-I put together **120 small bugs across 10 languages** and a corrected version of each one. The public beta caught 69. The code on this branch caught **107** and flagged none of the 120 corrected examples. Most of the gain came from Python. The checker can now notice when you change a function in one file and leave a broken call in another.
+I put together **120 small bugs across 10 languages** and a corrected version of each one. The first beta caught 69. This release caught **107** and flagged none of the 120 corrected examples. Most of the gain came from Python. The checker can now notice when you change a function in one file and leave a broken call in another.
 
 I used some of these examples while writing the checks. Those numbers tell me if I broke something that used to work. I wouldn’t use them to predict what fraction of bugs CyberShell will find in your repo.
 
 ![Detection accuracy in light mode showing 107 of 120 defects caught and no alerts on the corrected examples](docs/accuracy.png)
 
-Open **Benchmarks → Detection accuracy** to rerun all 240 scans offline. Expand any of the 13 misses to see the code side by side. These tools are in the current source. The release link at the top still points to the earlier beta.
+Open **Benchmarks → Detection accuracy** to rerun all 240 scans offline. Expand any of the 13 misses to see the code side by side.
 
 ### Was a second reviewer worth it?
 

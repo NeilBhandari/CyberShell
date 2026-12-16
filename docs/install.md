@@ -2,7 +2,7 @@
 
 ## Start with the sample
 
-Download **CyberShell-Release.zip** from the [beta release](https://github.com/NeilBhandari/CyberShell/releases/tag/v0.1.0-beta). Compare the SHA-256 digest against the attached checksum using `Get-FileHash .\CyberShell-Release.zip -Algorithm SHA256` in PowerShell or `shasum -a 256 CyberShell-Release.zip` in a terminal.
+Download **CyberShell-Release.zip** from the [v0.2.0-beta release](https://github.com/NeilBhandari/CyberShell/releases/tag/v0.2.0-beta). Compare the SHA-256 digest against the attached checksum using `Get-FileHash .\CyberShell-Release.zip -Algorithm SHA256` in PowerShell or `shasum -a 256 CyberShell-Release.zip` in a terminal.
 
 Unpack the entire project into a writable folder. Use Python 3.12–3.14. From a clone or GitHub source archive, install Node.js 24 with npm as well. A prepared release already contains the web build.
 

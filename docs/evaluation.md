@@ -4,7 +4,7 @@
 
 I wanted a number I could check after each change. Each of [120 examples](../benchmarks/cases.json) has one expected defect and one corrected version. The input includes any supporting files. The engine sees only paths and source. The harness checks the fixture digest, runs the normal local comparison path twice per example, and refuses incomplete results. A hit needs an exact rule, file and line. Any additional finding counts against precision. The control alarm rate counts corrected examples with at least one finding.
 
-| Language | Examples | Beta v4.2 | v5.0 |
+| Language | Examples | First beta (rules v4.2) | Current (rules v5.0) |
 | --- | ---: | ---: | ---: |
 | Python | 37 | 4 | 33 |
 | Java | 22 | 12 | 20 |
@@ -18,7 +18,7 @@ I wanted a number I could check after each change. Each of [120 examples](../ben
 
 Both versions had zero unexpected findings and zero alarms on the 120 corrected examples. Recall rose from 57.5% to 89.2%. Python accounts for 29 of the 38 new hits. Examples include repeated patterns. I developed several rules against this set, so there is no held-out estimate of general performance. Scan times in the JSON cover both versions of each example and vary by machine. Each local run makes zero model calls.
 
-Open **Benchmarks → Detection accuracy** to rerun the suite and inspect misses, gains and corrected examples. The test suite compares all observed findings with the [v5.0 recording](../benchmarks/accuracy.json), ignoring timing. To reproduce the [beta recording](../benchmarks/baseline.json), run the current `benchmarks/accuracy.py` as an absolute script with `PYTHONPATH` pointing at a separate checkout of `v0.1.0-beta`. Confirm it prints v4.2. Use the same interpreter and installed packages for both runs.
+Open **Benchmarks → Detection accuracy** to rerun the suite and inspect misses, gains and corrected examples. The test suite compares all observed findings with the [v5.0 recording](../benchmarks/accuracy.json), ignoring timing. To reproduce the [first beta recording](../benchmarks/baseline.json), run the current `benchmarks/accuracy.py` as an absolute script with `PYTHONPATH` pointing at a separate checkout of `v0.1.0-beta`. Confirm it prints v4.2. Use the same interpreter and installed packages for both runs.
 
 ## Did verification change the result?
 
@@ -55,7 +55,7 @@ python -m benchmarks.reviewers --with-codex --rounds 1 --output .cybershell/pair
 
 [Read the original report](evaluation-results.md) · [Download its measurements](evaluation-results.json)
 
-**Beta update.** The recorded comparison used v4.1 of the local rules. A fresh Quick run with v4.2 found 4 of 5 in Orbit API, 0 of 5 in Ticket Desk and 5 of 5 in Ledger. The new hit was the integer division in `Invoice.java`. That case informed the new rule, so this result is a regression check. The two recorded model runs are unchanged.
+**First beta.** The recorded comparison used v4.1 of the local rules. A fresh Quick run with v4.2 found 4 of 5 in Orbit API, 0 of 5 in Ticket Desk and 5 of 5 in Ledger. The new hit was the integer division in `Invoice.java`. That case informed the new rule, so this result is a regression check. The two recorded model runs are unchanged.
 
 I wanted to know whether the extra calls found enough to justify running multiple agents. On these three projects the multi-agent workflow found 9 of 15 labeled lines. Local checks found 8, and the single agent found 7. The multi-agent run used 12 calls and 138,104 reported tokens across all three projects. The single agent used 3 calls and 35,192 reported tokens.
 

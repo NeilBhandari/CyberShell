@@ -161,9 +161,9 @@ export function Accuracy() {
           [
             "Defects caught",
             now.hits + " / " + now.cases,
-            before.hits + " in the beta",
+            before.hits + " in v0.1.0-beta",
           ],
-          ["Recall", pct(now.recall), pct(before.recall) + " in the beta"],
+          ["Recall", pct(now.recall), pct(before.recall) + " in v0.1.0-beta"],
           [
             "Control alarms",
             now.alarms + " / " + now.cases,
@@ -180,7 +180,7 @@ export function Accuracy() {
         <div className="row wrap">
           <h3>Detected by language</h3>
           <div className="inline depth-legend">
-            <small>Beta {baseline.rules}</small>
+            <small>Baseline {baseline.rules}</small>
             <small>{current.rules}</small>
           </div>
         </div>
@@ -266,7 +266,7 @@ export function Accuracy() {
                 <Code key={p} title={p} source={s} />
               ))}
             </div>
-            <p>Beta · {points(old.bad)}</p>
+            <p>v0.1.0-beta · {points(old.bad)}</p>
             <p>Current · {points(row.bad)}</p>
             <p>Control · {points(row.clean)}</p>
           </details>
