@@ -848,7 +848,11 @@ function App() {
                 key={route}
                 streamStatus={streamStatus}
                 openPatches={route.endsWith("/patches")}
-                focus={route.split("/finding/")[1]}
+                focus={
+                  route.endsWith("/first-finding")
+                    ? (active(detail)[0]?.id ?? detail.findings[0]?.id)
+                    : route.split("/finding/")[1]
+                }
                 run={detail}
                 action={action}
               />

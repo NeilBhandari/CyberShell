@@ -43,6 +43,37 @@ test("the guide opens actual source, a finding and a report without starting wor
   expect(writes).toEqual([]);
 });
 
+test("the guide can inspect an older Quick run when the overview only loads counts", async ({
+  page,
+}) => {
+  await page.route(
+    "**/api/state*",
+    async (route) => {
+      const response = await route.fetch();
+      const data = await response.json();
+      const quick = data.runs.find(
+        (r: any) =>
+          r.project === "sample" &&
+          r.mode === "Quick" &&
+          !r.fix &&
+          !r.benchmark &&
+          r.state === "Completed",
+      );
+      quick.openCount = quick.findings.length || quick.openCount;
+      quick.findings = [];
+      await route.fulfill({ json: data });
+    },
+    { times: 1 },
+  );
+  await page.goto("/#Overview");
+  await page.locator('button[title="Help"]').click();
+  await page.getByRole("button", { name: /Inspect a finding/ }).click();
+  await expect(page).toHaveURL(/\/first-finding$/);
+  await expect(
+    page.locator("details[open] .explanation").first(),
+  ).toBeVisible();
+});
+
 test("a stalled state request times out and allows a fresh read", async ({
   page,
 }) => {

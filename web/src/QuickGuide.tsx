@@ -27,6 +27,13 @@ export function QuickGuide({
       !r.benchmark,
   );
   const issue = sample && (active(sample)[0] ?? sample.findings[0]);
+  // An older Quick audit may have only a count until its detail page loads.
+  const hasFinding = !!issue || !!sample?.openCount;
+  const target = issue
+    ? "/finding/" + issue.id
+    : hasFinding
+      ? "/first-finding"
+      : "";
   return (
     <>
       <div className="tour-lead">
@@ -49,20 +56,17 @@ export function QuickGuide({
         </button>
         {sample && (
           <>
-            <button
-              onClick={() =>
-                go(sample.id + (issue ? "/finding/" + issue.id : ""))
-              }
-            >
+            <button onClick={() => go(sample.id + target)}>
               <ScanSearch />
               <span>
                 <strong>
-                  {issue ? "Inspect a finding" : "View the Quick audit"}
+                  {hasFinding ? "Inspect a finding" : "View the Quick audit"}
                 </strong>
                 <small>
-                  {issue
-                    ? issue.title
-                    : "See what the last Quick audit checked."}
+                  {issue?.title ??
+                    (hasFinding
+                      ? "Open the first unresolved issue from Quick."
+                      : "See what the last Quick audit checked.")}
                 </small>
               </span>
               <ChevronRight />
