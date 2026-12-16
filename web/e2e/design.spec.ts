@@ -14,11 +14,18 @@ test("the dashboard retains its links, data and both color themes", async ({
   await expect(
     page.getByRole("heading", { name: "Recent audits" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Use dark theme" }).click();
-  await page.reload();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await page.getByRole("button", { name: "Use light theme" }).click();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  const doc = page.locator("html");
+  await expect(doc).toHaveAttribute("data-theme", "dark");
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("cybershell.theme")))
+    .toBeNull();
+  for (const mode of ["light", "dark"]) {
+    await page.getByRole("button", { name: "Use " + mode + " theme" }).click();
+    await expect(doc).toHaveAttribute("data-theme", mode);
+    await page.reload();
+    await expect(page.locator(".panorama")).toBeVisible();
+    await expect(doc).toHaveAttribute("data-theme", mode);
+  }
   for (const name of ["Import repository", "New audit"]) {
     await page.getByRole("button", { name, exact: true }).click();
     await expect(page.getByRole("dialog")).toContainText(name);
@@ -31,6 +38,43 @@ test("the dashboard retains its links, data and both color themes", async ({
   await expect(page).toHaveURL(/#Repositories$/);
 });
 
+test("the first visit shows a starting point, with a working theme switch even without storage", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(window, "localStorage", {
+      get() {
+        throw new DOMException("Blocked", "SecurityError");
+      },
+    }),
+  );
+  await page.route("**/api/state*", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ json: { ...(await response.json()), runs: [] } });
+  });
+  await page.goto("/#Overview");
+  await expect(page.getByText("No audits yet")).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.getByRole("button", { name: "Use light theme" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.getByRole("button", { name: "Browse repositories" }).click();
+  await expect(page).toHaveURL(/#Repositories$/);
+});
+
+test("both Findings filters have readable labels on a phone", async ({
+  page,
+}) => {
+  await page.goto("/#Findings");
+  for (const width of [320, 375, 414, 540]) {
+    await page.setViewportSize({ width, height: 780 });
+    const filters = page.locator(".finding-list .filters select");
+    await expect(filters).toHaveCount(2);
+    for (const filter of await filters.all())
+      expect(await filter.evaluate((el) => el.clientWidth)).toBeGreaterThan(
+        128,
+      );
+  }
+});
 test("tablet collapse and mobile drawer survive breakpoint changes", async ({
   page,
 }) => {

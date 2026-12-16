@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   ArrowUpRight,
+  FolderInput,
   ArrowRight,
   Plus,
   Orbit,
@@ -40,20 +41,12 @@ export function Overview({
     <>
       <section className="panorama" aria-label="Workspace overview">
         <Art subject={subject} />
-        <div className="workspace-status">
-          <i className={offline ? "dot disconnected" : "dot"} />
-          <strong>Local workspace</strong>
-          <span>{offline ? "Server offline" : "Server online"}</span>
-        </div>
         <div className="cover-title">
-          <svg
-            className="terrace"
-            viewBox="0 0 460 212"
-            preserveAspectRatio="none"
-            aria-hidden="true"
-          >
-            <path d="M0 0 Q0 17 17 17 H306 Q325 17 325 36 V74 Q325 92 343 92 H376 Q394 92 394 110 V128 Q394 146 412 146 H424 Q442 146 442 164 V194 Q442 212 460 212 H0Z" />
-          </svg>
+          <div className="workspace-status">
+            <i className={offline ? "dot disconnected" : "dot"} />
+            <strong>Local workspace</strong>
+            <span>{offline ? "Server offline" : "Server online"}</span>
+          </div>
           <h1>Overview</h1>
           <p>{description}</p>
           <div className="cover-actions">
@@ -62,7 +55,7 @@ export function Overview({
               New audit
             </button>
             <button onClick={importProject}>
-              Import repository <ArrowUpRight />
+              <FolderInput /> Import repository
             </button>
           </div>
         </div>
@@ -92,11 +85,11 @@ export function Overview({
           </button>
         </div>
       </section>
-      <div className="stats" onPointerLeave={() => select(0)}>
+      <div className="stats metric-strip" onPointerLeave={() => select(0)}>
         {stats.map(([label, num, I, color, target], index) => (
           <button
             key={label}
-            className="card stat"
+            className="stat"
             onPointerEnter={(e) => {
               if (e.pointerType === "mouse") select((index + 1) % 4);
             }}

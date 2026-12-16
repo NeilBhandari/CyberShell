@@ -38,7 +38,12 @@ export const roles: Record<string, [LucideIcon, string, string]> = {
   ],
 };
 export const levels = ["Critical", "High", "Medium", "Low"];
-const colors = ["#e24d69", "#f58854", "#e8b24e", "#438ade"];
+const colors = [
+  "var(--danger)",
+  "var(--orange)",
+  "var(--chart-medium)",
+  "var(--blue)",
+];
 export function Badge({ children }: { children: string }) {
   return (
     <span className={"badge " + children.replaceAll(" ", "")}>
@@ -107,7 +112,7 @@ export function Severity({ items }: { items: Finding[] }) {
               r="64"
               fill="none"
               stroke="var(--border)"
-              strokeWidth="14"
+              strokeWidth="11"
             />
             {levels.map((level, i) => {
               const size =
@@ -123,7 +128,7 @@ export function Severity({ items }: { items: Finding[] }) {
                     cy="75"
                     r="64"
                     fill="none"
-                    strokeWidth="14"
+                    strokeWidth="11"
                     stroke={colors[i]}
                     pathLength="100"
                     strokeDasharray={

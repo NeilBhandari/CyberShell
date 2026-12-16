@@ -10,7 +10,7 @@ That’s why I built CyberShell. Open a local folder or paste a GitHub URL. You 
 
 [Example Deep audit](docs/example-report.md) · [Architecture and permissions](docs/architecture.md) · [Benchmark results](docs/evaluation.md) · [Security model](SECURITY.md)
 
-On **Overview**, hover over a stat or tab to it to see the shield change shape. Click the stat to open the data behind it. The pause button, theme switch and desktop sidebar setting all remember your choice in this browser. If you use reduced motion, the shield stays still.
+On **Overview**, hover over a stat or tab to it to see the shield change shape. Click the stat to open the data behind it. Dark mode is the default. Use the sun or moon in the top bar to switch themes. Your browser remembers the theme, desktop sidebar and animation settings. If you use reduced motion, the shield stays still.
 
 ## What does that look like?
 

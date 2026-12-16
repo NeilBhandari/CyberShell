@@ -1,6 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 
+// A feed reconnect or route change can trigger one more state request.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: "wait" });
+});
 const id = "fabc1234de50";
 function audit(changes: Record<string, unknown> = {}) {
   const started = Date.now() / 1000;
@@ -32,6 +36,31 @@ async function state(page: Page, runs: ReturnType<typeof audit>[]) {
     await route.fulfill({ json: { ...data, runs } });
   });
 }
+
+test("narrow recent audits show every column without horizontal scrolling", async ({
+  page,
+}) => {
+  await state(page, [
+    audit({
+      name: "a-very-long-sample-project-name-without-spaces-for-layout-testing",
+    }),
+  ]);
+  await page.goto("/#Overview");
+  const list = page.locator(".audit-list");
+  const row = list.locator("tbody tr").first();
+  await expect(row).toContainText("Completed");
+  for (const width of [320, 390, 640, 850, 1440]) {
+    await page.setViewportSize({ width, height: 780 });
+    expect(
+      await list.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    await expect(row.locator("td")).toHaveCount(7);
+    for (const td of await row.locator("td").all())
+      await expect(td).toBeVisible();
+  }
+  await row.press("Enter");
+  await expect(page).toHaveURL(new RegExp("#" + id + "$"));
+});
 
 test("live tasks keep time, retain their dependencies and flag a disconnected feed", async ({
   page,

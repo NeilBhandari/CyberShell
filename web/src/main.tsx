@@ -13,7 +13,7 @@ import { Activity } from "./Activity";
 import { CliVersions } from "./CliVersions";
 import { ConnectionPanel, SecondReviewer } from "./ConnectionPanel";
 import { providerNames } from "./api";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ArrowRight,
@@ -103,21 +103,33 @@ function preference(key: string) {
   }
 }
 function App() {
-  const [dark, setDark] = useState(() => preference("theme") === "dark");
+  const [dark, setDark] = useState(() => preference("theme") !== "light");
   const [docked, setDocked] = useState(() => preference("sidebar") === "true");
-  useEffect(() => {
-    const mode = dark ? "dark" : "light";
-    document.documentElement.dataset.theme = mode;
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = dark ? "dark" : "light";
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute("content", dark ? "#0c1320" : "#eef3fa");
+      ?.setAttribute(
+        "content",
+        getComputedStyle(root).getPropertyValue("--page").trim(),
+      );
+  }, [dark]);
+  function changeTheme() {
+    setDark(!dark);
     try {
-      localStorage.setItem("cybershell.theme", mode);
+      localStorage.setItem("cybershell.theme", dark ? "light" : "dark");
+    } catch {
+      /* Keep the choice for this visit if persistence is disabled. */
+    }
+  }
+  useEffect(() => {
+    try {
       localStorage.setItem("cybershell.sidebar", String(docked));
     } catch {
       /* Private windows may disallow persistence. */
     }
-  }, [dark, docked]);
+  }, [docked]);
   const [data, set] = useState<State>(),
     [health, setHealth] = useState<Health>(),
     [benchmarkProject, selectBenchmark] = useState("sample");
@@ -665,55 +677,80 @@ function App() {
           </button>
         )}
       </div>
-      <div className="scroll">
-        <table>
-          <thead>
-            <tr>
-              {[
-                "Repository",
-                "Mode",
-                "Status",
-                "Findings",
-                "Duration",
-                "Started",
-                "",
-              ].map((v) => (
-                <th key={v}>{v}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {list.map((r) => (
-              <tr
-                key={r.id}
-                tabIndex={0}
-                onClick={() => go(r.id)}
-                onKeyDown={(e) => e.key === "Enter" && go(r.id)}
-              >
-                <td>
-                  <div className="inline">
-                    <FolderGit2 />
-                    {r.name}
-                    {r.project === "sample" && (
-                      <span className="tag">Sample</span>
-                    )}
-                  </div>
-                </td>
-                <td>{r.mode}</td>
-                <td>
-                  <Badge>{r.state}</Badge>
-                </td>
-                <td>{r.openCount ?? active(r).length}</td>
-                <td>{duration(r)}</td>
-                <td>{date(r.started)}</td>
-                <td>
-                  <ChevronRight />
-                </td>
+      {!list.length ? (
+        <div className="audit-empty">
+          <Radar aria-hidden="true" />
+          <strong>
+            {runs.length ? "No audits on this page" : "No audits yet"}
+          </strong>
+          {runs.length ? (
+            <button className="link" onClick={() => go("Audits")}>
+              Back to recent audits
+            </button>
+          ) : (
+            <>
+              <p>
+                Run a Quick audit on a sample repository to see findings here.
+              </p>
+              <button onClick={() => go("Repositories")}>
+                Browse repositories <ArrowRight />
+              </button>
+            </>
+          )}
+        </div>
+      ) : (
+        <div className="scroll audit-list">
+          <table>
+            <thead>
+              <tr>
+                {[
+                  "Repository",
+                  "Mode",
+                  "Status",
+                  "Findings",
+                  "Duration",
+                  "Started",
+                  "",
+                ].map((v) => (
+                  <th key={v}>{v}</th>
+                ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {list.map((r) => (
+                <tr
+                  key={r.id}
+                  tabIndex={0}
+                  onClick={() => go(r.id)}
+                  onKeyDown={(e) => e.key === "Enter" && go(r.id)}
+                >
+                  <td>
+                    <div className="inline">
+                      <FolderGit2 />
+                      {r.name}
+                      {r.project === "sample" && (
+                        <span className="tag">Sample</span>
+                      )}
+                    </div>
+                  </td>
+                  <td data-label="Mode">{r.mode}</td>
+                  <td>
+                    <Badge>{r.state}</Badge>
+                  </td>
+                  <td data-label="Findings">
+                    {r.openCount ?? active(r).length}
+                  </td>
+                  <td data-label="Duration">{duration(r)}</td>
+                  <td data-label="Started">{date(r.started)}</td>
+                  <td>
+                    <ChevronRight />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </section>
   );
   const menu = (items: string[]) =>
@@ -878,7 +915,7 @@ function App() {
             </button>
             <button
               className="bare appearance"
-              onClick={() => setDark(!dark)}
+              onClick={changeTheme}
               title={dark ? "Use light theme" : "Use dark theme"}
               aria-label={dark ? "Use light theme" : "Use dark theme"}
             >
@@ -1061,7 +1098,7 @@ function App() {
                 </div>
               </>
             ) : page === "Repositories" ? (
-              <div className="grid">
+              <div className="grid repositories">
                 {projects.map((p) => (
                   <section className="card pad stack" key={p.id}>
                     <div className="inline">

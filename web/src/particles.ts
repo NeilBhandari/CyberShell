@@ -331,13 +331,9 @@ export function renderer(canvas: HTMLCanvasElement) {
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
       gl.viewport(0, 0, canvas.width, canvas.height);
-      const radius = Math.min(
-        0.398 * h,
-        0.254 * w,
-        w >= 760 ? 0.143 * w : Infinity,
-      );
+      const radius = Math.min(0.398 * h, 0.3 * w);
       gl.uniform2f(uScale, (2 * radius) / w, (2 * radius) / h);
-      gl.uniform2f(uShift, w >= 760 ? 0.08 : 0, -0.012);
+      gl.uniform2f(uShift, 0, -0.012);
       gl.uniform1f(uPixel, dpr * Math.max(0.7, radius / 122));
     },
     paint(dt: number, subject: number, still: boolean, dx: number, dy: number) {

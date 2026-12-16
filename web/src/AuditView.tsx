@@ -69,7 +69,7 @@ export function Findings({
           .includes(q.toLowerCase()),
     );
   return (
-    <div className="stack">
+    <div className="stack finding-list">
       <div className="row filters">
         <label className="input">
           <Search />
@@ -159,16 +159,26 @@ export function Findings({
             <ChevronDown />
           </summary>
           <div className="pad">
-            <h4>Evidence</h4>
-            <p>{f.evidence}</p>
-            <h4>Impact</h4>
-            <p>{f.impact}</p>
-            <h4>Recommendation</h4>
-            <p>{f.fix}</p>
-            <h4>Explanation</h4>
-            <p className="explanation" title={f.explanation}>
-              {f.explanation}
-            </p>
+            <div className="finding-notes">
+              <section>
+                <h4>Evidence</h4>
+                <p>{f.evidence}</p>
+              </section>
+              <section>
+                <h4>Impact</h4>
+                <p>{f.impact}</p>
+              </section>
+              <section>
+                <h4>Recommendation</h4>
+                <p>{f.fix}</p>
+              </section>
+              <section>
+                <h4>Explanation</h4>
+                <p className="explanation" title={f.explanation}>
+                  {f.explanation}
+                </p>
+              </section>
+            </div>
             <FixAction r={r} f={f} />
             <Decisions f={f} run={r} />
             {f.secondReview && (
